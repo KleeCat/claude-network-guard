@@ -1,0 +1,99 @@
+# Claude Network Guard v3.1.4 — Windows 编译准备 / 严格离线审查版
+
+**优先阅读**：`RELEASE_NOTES_v3.1.4.md`、`WINDOWS_VM_BUILD_CHECKLIST.md`。
+
+本版源于 v3.1.2，专门解决“源码结构看似正确但实际过滤条件不符合设计”的离线测试盲区，并把可执行构建与 WFP 写入 API 验证分离。
+
+- 默认编译的 `CNG-WfpLab.exe` **没有编译 WFP 写入路径**。即使传入 `--lab-apply` 也会返回 `APPLY_DISABLED_IN_BUILD`，不会打开 WFP 引擎。
+- 只有加上 `CNG_ENABLE_LAB_APPLY` 的单独 **.obj 对象编译** 才包含 WFP 写入源码，仅用来验证将来与 Windows SDK/MSVC 的兼容性；**不会链接成可执行文件，也不会运行**。
+- 新增严格的 C++ 替身 API 检查，验证每一条过滤器的 App ID、层、子层、匹配类型、地址、端口、协议和 BLOCK 动作。
+- 新增 7 种有意写错的过滤条件（变异测试），要求模拟器拒绝规则并回滚事务。
+- 整体 **97 项离线测试通过**（含新增硬阻止标志和临时目录一致性检查），仍然**没有** Windows SDK/MSVC 原生编译或 Windows WFP 拦截证据。
+
+**本项目不是已部署的 Kill Switch，不是 Claude、Clash、Codex 的配置程序。** 不要在当前远控宿主机、现有 Windows11-Dev 或 Claude Code 终端执行测试二进制。Windows 编译验证只能在新建的隔离测试虚拟机内进行。本版还显式将过滤器 flags 设为 0，避免设置 `FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT` 使 BLOCK 变成可覆盖的 soft block；构建脚本使用与 C++ `GetTempPathW` 对应的系统临时目录 API，避免 `%TEMP%` 与 `%TMP%` 不一致导致目标路径错位。当前无需用户操作。
+
+## 离线 Linux 测试（不需要网络）
+
+```bash
+python3 -m unittest discover -p 'test_*.py' -v
+```
+
+注意 `offline_wfp_mock/` 中的 `fwpmu.h`、`windows.h` 是**自编的极小替身**，并不是微软 SDK。GNU/Clang 通过只能验证模拟控制流程，不验证真实 Windows 头文件、ABI、编译或拦截。
+
+## Windows 隔离实验室编译（未来任务，不要在宿主机执行）
+
+独立隔离 Windows VM 中需 Visual Studio C++ Build Tools、Windows SDK 和 Developer PowerShell。包内 `wfp_lab/BUILD-AND-DRYRUN-VM-ONLY.ps1` 自动检查虚拟机身份后：
+
+1. 编译只能 dry-run 的 `CNG-WfpLab.exe`；
+2. 把 WFP 写入路径编译为 `CNG-WfpApi-CompileOnly.obj` **但不链接也不执行**；
+3. 编译仅支持回环目标的 `CNG-LabProbe.exe`；
+4. 仅执行默认 dry-run，记录哈希和 `BUILD_AND_DRYRUN_COMPLETE`。
+
+该脚本不调用 `--lab-apply`、不修改 Windows 防火墙或 WFP 规则；编译失败时不得宣称成功。虚拟机身份检测不是隔离证明，实际 VM 还应与生产网络隔离。
+
+---
+
+## 旧版材料
+
+以下保留历史说明以供审计，不代表当前安全状态。
+
+# 历史版本：v3.1.2（仅离线审查与模拟）
+
+请**先阅读 `RELEASE_NOTES_v3.1.2.md`**。新增 C++ Linux 模拟测试仅验证本地控制流程，绝不能当作 Windows 原生编译或 WFP 拦截已成功。**不要在现用宿主机、Claude Code 终端或 Windows11-Dev 中运行实验程序。**
+
+---
+
+# v3.1.1 离线源码审查与虚拟机构建准备版
+
+**本压缩包包含 v3.1 的历史说明。最新修复与真实验证范围请先阅读 `REVIEW_v3.1.1.md`。**
+
+# Claude Network Guard v3.1 — WFP 实验室原型源码
+
+> **状态：Windows 原生源码原型 + 离线模型检查；不是成品，不可在现用宿主机执行。**
+
+此包是 v3.0 离线设计的增量版本。内含 Windows WFP C++ 用户态实验代码，但**尚未在 Windows 编译或集成测试**。在当前 Linux 容器中运行的只是 Python 逻辑/静态断言，不能将结果描述为 WFP 真正拦截成功。
+
+## 主要内容
+
+- `DESIGN.md`：上一版架构/边界。
+- `policy_sim.py`、`test_policy_sim.py`：上一版 21 项纯逻辑测试。
+- `wfp_plan.py`、`test_wfp_plan.py`：v3.1 的四条 WFP 过滤器条件模型与源码安全检查。
+- `wfp_lab/CNG-WfpLab.cpp`：**只有在显式启用实验模式时**才会调用 `FwpmEngineOpen0`、`FwpmGetAppIdFromFileName0`、`FwpmSubLayerAdd0`、`FwpmFilterAdd0`。
+- `wfp_lab/CNG-LabProbe.cpp`：独立的 TCP 数字 IP 测试客户端，不访问 Claude 账号。
+- `wfp_lab/BUILD-LAB-ONLY.ps1`：仅编译，不运行实验程序。
+- `wfp_lab/VM_TEST_PLAN.md`：隔离虚拟机测试步骤、需要取得的证据和失败恢复策略。
+
+## 四条拟测试的临时 Block 过滤器
+
+1. `ALE_AUTH_CONNECT_V4`：测试 EXE + 目标 IPv4 != `127.0.0.1` → BLOCK。
+2. `ALE_AUTH_CONNECT_V4`：测试 EXE + 目标端口 != `7898` → BLOCK。
+3. `ALE_AUTH_CONNECT_V4`：测试 EXE + 协议 != TCP → BLOCK。
+4. `ALE_AUTH_CONNECT_V6`：测试 EXE 全部 IPv6 → BLOCK。
+
+以上都是**阻止规则**，没有另加 Allow 例外。其设计目标是在系统原有允许出站策略下，只为测试 EXE 留下 IPv4/TCP `127.0.0.1:7898` 这一种可能出口。原型使用独立动态会话及动态子层，没有创建任何持久化过滤器；进程结束或调用 `FwpmEngineClose0` 后由 BFE 删除此会话创建的对象。
+
+**警告：** `NO_BLOCK_RULE_MATCH` 不等于“必然允许”；其他 WFP 子层、已有安全策略、旧连接和重授权情况仍可能改变实际结果。UDP、ICMP 等协议层条件的真实匹配行为、IPv4-mapped IPv6 和网络组件协作也尚须 Windows 实测。
+
+## 安全保护
+
+- **不接受任意程序路径。** 只允许 `%TEMP%\CNG-Lab\CNG-LabProbe.exe`，不加载 Claude.exe、Cowork、Codex、Git、WSL 等路径。
+- 默认运行方式只打印 dry-run 计划。
+- 即使提供实验参数，也会通过只读 SMBIOS 标识检查是否为常见虚拟机；未识别则拒绝。此外仍要求独立实验 VM 环境变量确认及人工输入确认短语。检测到虚拟机并不等于证明与宿主机完全隔离。
+- 临时会话时长 25 秒，无内核驱动、无系统全局默认出站更改。
+- 不读取 Anthropic 账号、Token、Claude 配置或代理节点凭证。
+- **不要在你目前远程控制的 Windows 宿主机上运行 `--lab-apply`；不要在 Claude Code 内执行这些文件。**
+
+## 目前的验收边界
+
+本次完成：原有 21 项 Python 测试 + 新增 Python 规则模型及源代码静态检查。
+
+本次未完成：Windows SDK/MSVC 实机编译、真正的 WFP 过滤器安装/删除、Windows 网络隔离集成验收、Claude 实际防直连验证、代理故障测试。真实编译和运行如报错，不要在生产环境修补，先在隔离 VM 中定位。
+
+## 权威参考
+
+- Microsoft WFP dynamic session: https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_session0
+- Engine lifecycle: https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmengineopen0
+- App ID: https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmgetappidfromfilename0
+- Filtering conditions: https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-conditions-available-at-each-filtering-layer
+- Filter condition types: https://learn.microsoft.com/en-us/windows-hardware/drivers/network/filtering-condition-data-types
+- Filter arbitration: https://learn.microsoft.com/en-us/windows/win32/fwp/filter-arbitration

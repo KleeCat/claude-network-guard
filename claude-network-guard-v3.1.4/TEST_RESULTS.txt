@@ -1,0 +1,17 @@
+Claude Network Guard v3.1.4 — OFFLINE EVIDENCE SUMMARY
+====================================================
+
+Python unit tests: 97 passed.
+Linux C++ mock: g++ and clang++ compile/run passed.
+Mutation tests: 8 intentionally wrong filter shapes rejected and transaction aborted.
+Default build: --lab-apply rejected with APPLY_DISABLED_IN_BUILD.
+Mock transaction: four filters staged and committed only in the surrogate implementation; failure paths abort.
+
+Not tested:
+- Windows MSVC / Windows SDK compile.
+- Linking the WFP API object against Windows SDK libraries.
+- Any real WFP filter installation or network interception.
+- Behavior of already-established TCP flows.
+- Production Claude/Cowork/Codex traffic.
+
+This evidence does not prove Windows compatibility, real packet blocking, or a production kill switch.
