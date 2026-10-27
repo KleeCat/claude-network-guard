@@ -1,0 +1,29 @@
+# CNG v3.1.4 — A.7.3 私有仓库静态安全门槛
+
+**日期：** 2026-10-27（JST）  
+**状态：** 21/21 纯模拟回归测试 PASS；仓库只读安全预检 PASS；真实 WFP/Claude 保护仍 **PRODUCTION NO-GO**。  
+**执行环境：** GitHub Actions Ubuntu；**没有执行** Windows EXE/WFP writer/PowerShell HOST/VM，未修改 Claude、Clash、TUN、WSL、防火墙或 Hyper-V。
+
+## 交付及验证
+
+- [`a73_repository_guardrails.py`](a73_repository_guardrails.py) 是只读的 Python 标准库仓库检验器；不执行它检查的工作流、可执行文件或命令。
+- [`test_a73_repository_guardrails.py`](test_a73_repository_guardrails.py) 有 **21 项**虚构资料回归测试；验证源码哈希改变、隔离标志缺失、手动工作流被改成 push/schedule/PR、权限扩大、实验参数真正出现在执行命令、FIX6 上传实验二进制或缺少默认 PE 安全检查时必须报错。
+- [GitHub Actions run 40491629255](https://github.com/KleeCat/claude-network-guard/actions/runs/40491629255) **success**：`Ran 21 tests`、`A73_REPOSITORY_AUDIT_WORKFLOW_COUNT=17`、`A73_REPOSITORY_SAFETY_PREFLIGHT=PASSED`、`A73_PRODUCTION_AUTHORIZED=False`。
+- FIX5 维护源码 SHA-256 pin：`07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA`；FIX6 独立候选源码 pin：`D9F59A9856C441F4A0739CC210B9D01CB5319F48286236FF9440E1C3539D953E`。
+- 扫描所有 17 个 CI workflow；首次 bootstrap 时的 A7.3 self workflow 不纳入自动触发检查，随后已被恢复为仅 `workflow_dispatch`，并经 GitHub 回读验证。
+- 预检程序 SHA-256：`49ED213B47C1B1DE8AF0079745B61BB36E243F4114B47618674FDCCEC4FB1DD`（此处 SHA 仅为记录，真实引用请以对应 CI 日志为准）；测试 SHA-256 `6C8895154BB82B23AF176A96A975E5EEC0A73221E3BD4E05C6E59FFDDCB166D6`。
+
+## 发现并处理的 CI 误报
+
+首次 CI [run 40491318733](https://github.com/KleeCat/claude-network-guard/actions/runs/40491318733) 的 19 个合成测试均 PASS，**真实仓库预检报错**：旧版 `cng-windows-lab-binary-artifact.yml` 的安全告示文本中有 `- explicit --lab-apply argument`，检测器将其误当成执行调用。
+
+已更新为仅对真正的工作流参数用法拒绝、对**这一条特定安全说明**予以豁免，并添加反向测试，仍拒绝 `run: ... --lab-apply`。第二次 CI 21/21 PASS，仓库预检 PASS。**并没有实际运行过实验程序**。
+
+## 审计范围与局限
+
+- 这是**静态工作流文本和源码 hash 检查**，不是完整 YAML 语义解析，也不是对任意脚本或未来 GitHub runner 供给链的形式化安全证明。
+- 旧 FIX1–FIX5 的部分 **manual-only** 构建工作流保留原有 `actions/upload-artifact`；本次没有运行它们，也没有擅自删除用户已有工作流。新的 FIX6 workflow **不允许上传**实验二进制。
+- 成功并不证明 FIX6 的完整条件读回能在 BFE 上运行，更不证明 WFP 事件级归因或 Claude 的实际 IPv6/Fake-IP 出口安全。
+- WFP writer、真实 Claude 修改和共享 HOST 网络设置仍需事先单独授权；真实 Claude 的任何改动前必须先提醒用户正常退出 Claude 并等待确认。
+
+**当前结论：** A.7.3 静态预检具备可重复的离线验证标准，保留 FIX5/FIX6 的安全边界；不授权执行或部署实验程序。
