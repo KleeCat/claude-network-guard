@@ -1,0 +1,53 @@
+# A4 pure-logic Python test. Never execute any WFP executable or HOST command.
+name: CNG v3.1.4 A4 pure-offline safety-intent model test (NO WFP)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a4-offline-safety-model-test.yml'
+permissions:
+  contents: read
+jobs:
+  offline-only:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout private source (read only)
+        uses: actions/checkout@v4
+      - name: Reject dangerous imports or runtime APIs in A4 Python model
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          base = Path('claude-network-guard-v3.1.4')
+          sources = [base / 'a4_safety_policy_model.py',
+                     base / 'test_a4_safety_policy_model.py']
+          allowed = {'__future__','dataclasses','enum','unittest',
+                     'a4_safety_policy_model'}
+          for file in sources:
+              text = file.read_text(encoding='utf-8')
+              tree = ast.parse(text)
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.Import):
+                      for alias in node.names:
+                          assert alias.name.split('.')[0] in allowed, (file, alias.name)
+                  elif isinstance(node, ast.ImportFrom):
+                      assert node.module in allowed, (file, node.module)
+                  elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                      assert node.func.id not in {'eval','exec','open','__import__'}, (file, node.func.id)
+          print('A4_STATIC_IMPORT_AND_RUNTIME_ALLOWLIST_PASSED')
+          PY
+      - name: Run 20 local Python tests only (no host WFP, no network calls)
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a4_safety_policy_model
+          python3 -B a4_safety_policy_model.py
+          echo 'A4_OFFLINE_TESTS_COMPLETE_NO_HOST_CHANGES'
+      - name: Print source digests for traceability
+        shell: bash
+        run: |
+          sha256sum claude-network-guard-v3.1.4/a4_safety_policy_model.py
+          sha256sum claude-network-guard-v3.1.4/test_a4_safety_policy_model.py
