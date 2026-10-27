@@ -102,14 +102,18 @@ def assess(c: Case) -> Assessment:
     if c.socket_count == 0:
         return Assessment(Verdict.NOT_OBSERVED,
                           tuple(notes + ["SOCKET_NOT_OBSERVED_IS_NOT_BLOCKED"]))
-    if not c.app_identity_attributed:
-        return hold("WINDOWS_EXE_APPID_NOT_ATTRIBUTED")
-    if c.workload == Workload.SHARED_WSL and not c.linux_actor_attributed:
-        return Assessment(Verdict.OUT_OF_SCOPE,
-                          tuple(notes + ["WSL_WRAPPER_NOT_LINUX_FLOW_IDENTITY"]))
-    if c.workload == Workload.COWORK and not c.cowork_network_actor_attributed:
-        return Assessment(Verdict.OUT_OF_SCOPE,
-                          tuple(notes + ["COWORK_SERVICE_NOT_CHILD_FLOW_IDENTITY"]))
+    # A WSL Linux network actor must be attributed *inside Linux*.
+    # Requiring a Windows wsl.exe AppID here would be a category error.
+    if c.workload == Workload.SHARED_WSL:
+        if not c.linux_actor_attributed:
+            return Assessment(Verdict.OUT_OF_SCOPE,
+                              tuple(notes + ["WSL_WRAPPER_NOT_LINUX_FLOW_IDENTITY"]))
+    else:
+        if c.workload == Workload.COWORK and not c.cowork_network_actor_attributed:
+            return Assessment(Verdict.OUT_OF_SCOPE,
+                              tuple(notes + ["COWORK_SERVICE_NOT_CHILD_FLOW_IDENTITY"]))
+        if not c.app_identity_attributed:
+            return hold("WINDOWS_EXE_APPID_NOT_ATTRIBUTED")
     if c.peer == PeerBucket.V4_FAKEIP_CANDIDATE and not c.fakeip_mapping_correlated:
         return hold("FAKEIP_CANDIDATE_MAPPING_NOT_CORRELATED")
     if not c.captured_peer_to_boundary:
@@ -122,9 +126,11 @@ def assess(c: Case) -> Assessment:
         return hold("EGRESS_AND_SOCKET_TIME_WINDOW_NOT_ALIGNED")
 
     if c.egress_observed == Egress.PROXY_UPSTREAM:
-        if c.route_selected == Rule.DIRECT:
+        if c.route_selected in (Rule.DIRECT, Rule.REJECT):
+            reason = ("RULE_DIRECT_BUT_EGRESS_PROXY" if c.route_selected == Rule.DIRECT
+                      else "RULE_REJECT_BUT_EGRESS_PROXY")
             return Assessment(Verdict.ROUTE_EGRESS_CONFLICT,
-                              tuple(notes + ["RULE_DIRECT_BUT_EGRESS_PROXY"]))
+                              tuple(notes + [reason]))
         if c.route_selected != Rule.PROXY_NODE:
             return hold("PROXY_RULE_CHAIN_NOT_OBSERVED")
         if not c.proxy_ingress_owner_verified:
