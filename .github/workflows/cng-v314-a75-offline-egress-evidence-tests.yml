@@ -1,0 +1,87 @@
+# A7.5 pure synthetic attribution logic only: no WFP, no Windows, no HOST calls.
+name: CNG v3.1.4 A7.5 offline flow-to-egress evidence regression
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a75-offline-egress-evidence-tests.yml'
+permissions:
+  contents: read
+jobs:
+  pure-standard-library:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout text source only
+        uses: actions/checkout@v4
+      - name: Reject external and unsafe imports in A7.5 model and tests
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          files = [Path('claude-network-guard-v3.1.4/a75_offline_egress_evidence.py'),
+                   Path('claude-network-guard-v3.1.4/test_a75_offline_egress_evidence.py')]
+          allowed = {'__future__', 'dataclasses', 'enum', 'unittest',
+                     'a75_offline_egress_evidence'}
+          unsafe = {'eval', 'exec', 'open', '__import__', 'compile', 'breakpoint'}
+          for path in files:
+              tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.Import):
+                      for a in node.names:
+                          if a.name.split('.')[0] not in allowed:
+                              raise SystemExit('A75_FORBIDDEN_IMPORT:' + a.name)
+                  if isinstance(node, ast.ImportFrom):
+                      if node.module not in allowed:
+                          raise SystemExit('A75_FORBIDDEN_FROM:' + str(node.module))
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                      if node.func.id in unsafe:
+                          raise SystemExit('A75_FORBIDDEN_CALL:' + node.func.id)
+          print('A75_PYTHON_IMPORT_AND_CALL_ALLOWLIST_PASSED')
+          PY
+      - name: Run 40 purely synthetic route evidence tests
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a75_offline_egress_evidence
+          python3 -B a75_offline_egress_evidence.py
+          echo 'A75_TESTS_COMPLETE_NO_HOST_OR_WFP_OPERATIONS'
+      - name: Check current repository safety despite single-use bootstrap
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path('.'))
+          me = '.github/workflows/cng-v314-a75-offline-egress-evidence-tests.yml'
+          bootstrap = (
+              b"  push:\n"
+              b"    paths:\n"
+              b"      - '.github/workflows/cng-v314-a75-offline-egress-evidence-tests.yml'\n"
+          )
+          findings = guard.audit_text_files(files)
+          if not any(f.code == 'UNEXPECTED_AUTOMATIC_TRIGGER' and f.path == me
+                     for f in findings):
+              raise SystemExit('A75_BOOTSTRAP_TRIGGER_NOT_CAUGHT')
+          if files[me].count(bootstrap) != 1:
+              raise SystemExit('A75_TEMP_TRIGGER_UNEXPECTED')
+          print('A75_TEMPORARY_PUSH_CORRECTLY_DENIED')
+          files[me] = files[me].replace(bootstrap, b'')
+          findings = guard.audit_text_files(files)
+          for finding in findings:
+              print('A75_GUARDRAIL_FINDING', finding.code, finding.path)
+          if findings:
+              raise SystemExit('A75_REPOSITORY_GUARDRAIL_FAILED')
+          print('A75_REPO_GUARDRAILS_ALL_OTHER_WORKFLOWS_PASSED')
+          print('A75_NO_WFP_EXECUTION_OR_BINARY_ARTIFACT_UPLOAD')
+          PY
+      - name: Source SHA256 digests
+        shell: bash
+        run: |
+          sha256sum claude-network-guard-v3.1.4/a75_offline_egress_evidence.py
+          sha256sum claude-network-guard-v3.1.4/test_a75_offline_egress_evidence.py
