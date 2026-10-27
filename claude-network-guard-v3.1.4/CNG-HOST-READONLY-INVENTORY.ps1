@@ -20,7 +20,7 @@ Write-Host ('Timestamp UTC: ' + [DateTime]::UtcNow.ToString('o'))
 
 # Deliberately do not request CommandLine, environmental variables, credentials,
 # remote IP addresses, process memory, proxy configuration files or tokens.
-$all = @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)
+$all = @(Get-CimInstance -ClassName Win32_Process -Property Name,ProcessId,ParentProcessId,ExecutablePath -ErrorAction Stop)
 $parentNames = @{}
 foreach ($proc in $all) {
     $parentNames[[string]$proc.ProcessId] = $proc.Name
