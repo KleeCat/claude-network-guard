@@ -76,6 +76,30 @@ class RepositoryPreflightTests(unittest.TestCase):
         )
         self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
 
+    def test_inline_push_branch_mapping_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n",
+            b"  workflow_dispatch:\n  push: {branches: [main]}\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_inline_schedule_cron_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n",
+            b"  workflow_dispatch:\n  schedule: [{cron: '0 0 * * *'}]\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_inline_pull_request_target_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n",
+            b"  workflow_dispatch:\n  pull_request_target: {types: [opened]}\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
     def test_schedule_trigger_is_denied(self):
         files = dict(self.files)
         files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(

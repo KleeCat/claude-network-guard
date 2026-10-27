@@ -3,6 +3,11 @@
 name: CNG v3.1.4 A7.3 repository safety preflight (NO WFP)
 on:
   workflow_dispatch:
+  # Scoped, one-time synthetic test CI; remove this trigger in next commit.
+  push:
+    paths:
+      - 'claude-network-guard-v3.1.4/a73_repository_guardrails.py'
+      - 'claude-network-guard-v3.1.4/test_a73_repository_guardrails.py'
 permissions:
   contents: read
 jobs:
@@ -11,7 +16,7 @@ jobs:
     steps:
       - name: Checkout existing source, no binaries are run
         uses: actions/checkout@v4
-      - name: Run 21 fully synthetic regression tests
+      - name: Run 24 fully synthetic regression tests
         shell: bash
         run: |
           set -eu

@@ -21,7 +21,9 @@ PINNED = {
     FIX5: "07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA",
     FIX6: "D9F59A9856C441F4A0739CC210B9D01CB5319F48286236FF9440E1C3539D953E",
 }
-MANUAL_ONLY_TRIGGER = re.compile(r"(?m)^\s{2}(?:push|pull_request|schedule|workflow_run|repository_dispatch|workflow_call|release|issues|issue_comment|pull_request_target):\s*(?:#.*)?$")
+# Match event keys with either empty or inline YAML values (e.g. push: {branches: [main]}).
+# Exact two-space event indentation matches the repository workflow conventions.
+MANUAL_ONLY_TRIGGER = re.compile(r"(?m)^ {2}(?:push|pull_request|schedule|workflow_run|repository_dispatch|workflow_call|release|issues|issue_comment|pull_request_target):(?=[ \t]|$)")
 WORKFLOW_ON = re.compile(r"(?m)^(?:on|'on'|\"on\"):\s*$")
 WORKFLOW_DISPATCH = re.compile(r"(?m)^\s{2}workflow_dispatch:\s*$")
 READ_ONLY_PERMISSIONS = re.compile(r"(?m)^permissions:\s*\n\s{2}contents:\s*read\s*$")
