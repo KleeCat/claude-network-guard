@@ -2,11 +2,6 @@
 name: CNG v3.1.4 A7.2 offline WFP evidence completeness gate (NO WFP)
 on:
   workflow_dispatch:
-  # One-time validation of model-only regression tests; restore manual-only.
-  push:
-    paths:
-      - 'claude-network-guard-v3.1.4/a72_offline_wfp_evidence_gate.py'
-      - 'claude-network-guard-v3.1.4/test_a72_offline_wfp_evidence_gate.py'
 permissions:
   contents: read
 jobs:
