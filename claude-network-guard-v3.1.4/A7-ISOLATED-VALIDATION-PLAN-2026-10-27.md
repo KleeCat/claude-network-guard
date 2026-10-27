@@ -120,6 +120,7 @@
 - [FIX6 严格读回候选](wfp_lab/FIX6-STRICT-READBACK-COMPILE-ONLY-2026-10-27.md)：Windows CI 仅编译读回型与 lab-gated 型并检查导入表；**未执行/未交付二进制**。
 - [A.7.4 全仓库自检旁路修正](A74-SELF-AUDIT-AND-WORKFLOW-PRIVILEGES-2026-10-27.md)：**33/33** 纯离线测试；检查自己的工作流、包含行尾参数的触发器及 CI 权限放大。
 - [A.7.5 逐流出口证据模型](A75-PROXY-EGRESS-EVIDENCE-GATE-2026-10-27.md)：**42/42** 纯离线测试；严格区分 Windows socket、Fake-IP/TUN、可信代理入口、规则选择与独立上游出口；对 A.6.1 的 Desktop IPv6 / Code Fake-IP 桶仍输出 **INCONCLUSIVE**。
+- [A.7.5.1 拒绝事件与出口证据解耦](A751-WFP-PRECONNECT-DROP-EVIDENCE-2026-10-28.md)：**59/59** 纯离线测试（在原 42 项基础上增加 17 项）；WFP 可在建立 socket 前拒绝，不要求已有 ESTABLISHED/上游流；改为要求同一尝试、独立 WFP 分类事件、Filter ID 和时间窗口。汇总的多条 socket 计数不能冒充单条流完整归因。**原 A.7.5 42/42 为历史版本，最新验收以 59/59 为准**。
 - 上述结果仅表示设计/CI 门槛可用，**A7-01 至 A7-13 所有需要真实 WFP/隔离环境的验收案例均尚未执行**。不允许把 mock pass 当作网络泄漏证明，也不能据此部署到 HOST。
 
 **最终状态：** A.7 设计已准备好评审；没有任何 A.7 案例开始运行。原实验 VM 不开机、不接交换机，HOST、Claude、Clash、WSL 和所有防火墙保持原样。
