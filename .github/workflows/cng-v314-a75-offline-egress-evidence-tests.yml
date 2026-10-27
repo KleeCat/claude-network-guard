@@ -2,6 +2,9 @@
 name: CNG v3.1.4 A7.5 offline flow-to-egress evidence regression
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a75-offline-egress-evidence-tests.yml'
 permissions:
   contents: read
 jobs:
@@ -37,7 +40,7 @@ jobs:
                           raise SystemExit('A75_FORBIDDEN_CALL:' + node.func.id)
           print('A75_PYTHON_IMPORT_AND_CALL_ALLOWLIST_PASSED')
           PY
-      - name: Run 40 purely synthetic route evidence tests
+      - name: Run 42 purely synthetic route evidence tests
         shell: bash
         run: |
           set -eu
