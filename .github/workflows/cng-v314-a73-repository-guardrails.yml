@@ -1,0 +1,34 @@
+# One-time self-bootstrap uses push; after the first test restore manual-only.
+# Never execute Windows, WFP, compiled EXE, or user's HOST environment.
+name: CNG v3.1.4 A7.3 repository safety preflight (NO WFP)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a73-repository-guardrails.yml'
+permissions:
+  contents: read
+jobs:
+  repository-preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout existing source, no binaries are run
+        uses: actions/checkout@v4
+      - name: Run 19 fully synthetic regression tests
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a73_repository_guardrails
+          echo 'A73_SYNTHETIC_GUARDRAIL_TESTS_PASSED'
+      - name: Audit real checkout hashes and all existing workflows
+        shell: bash
+        run: |
+          set -eu
+          python3 -B claude-network-guard-v3.1.4/a73_repository_guardrails.py
+          echo 'A73_REPO_GUARDRAILS_CI_PASSED_NO_WFP_EXECUTION'
+      - name: Output source hash only
+        shell: bash
+        run: |
+          sha256sum claude-network-guard-v3.1.4/a73_repository_guardrails.py
+          sha256sum claude-network-guard-v3.1.4/test_a73_repository_guardrails.py
