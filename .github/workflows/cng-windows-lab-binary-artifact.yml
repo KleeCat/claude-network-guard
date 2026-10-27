@@ -1,0 +1,150 @@
+name: CNG v3.1.4 Windows LAB binary artifact (build only, never run)
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-lab-binaries:
+    name: Build isolated lab binaries; DO NOT EXECUTE
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+
+      - name: Validate v3.1.4 source checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $PWD 'claude-network-guard-v3.1.4'
+          $manifest = Join-Path $root 'SHA256SUMS.txt'
+          if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+            throw 'Missing SHA256SUMS.txt'
+          }
+          $count = 0
+          foreach ($line in (Get-Content -LiteralPath $manifest -Encoding UTF8)) {
+            if ($line -notmatch '^([0-9a-fA-F]{64})  \./(.+)$') {
+              throw 'Unexpected checksum manifest line'
+            }
+            $expected = $Matches[1]
+            $relative = $Matches[2]
+            if ($relative.Contains('..') -or [IO.Path]::IsPathRooted($relative)) {
+              throw 'Invalid manifest path'
+            }
+            $file = Join-Path $root $relative
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "Missing file: $relative"
+            }
+            $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+            if ($actual -ine $expected) {
+              throw "Checksum mismatch: $relative"
+            }
+            $count++
+          }
+          if ($count -ne 27) {
+            throw "Unexpected manifest file count: $count"
+          }
+          Write-Host "SOURCE_SHA256_OK: $count files"
+
+      - name: Compile and inspect binaries without executing them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $PWD 'claude-network-guard-v3.1.4'
+          $labSrc = Join-Path $root 'wfp_lab\CNG-WfpLab.cpp'
+          $probeSrc = Join-Path $root 'wfp_lab\CNG-LabProbe.cpp'
+          foreach ($file in @($labSrc, $probeSrc)) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "Missing source: $file"
+            }
+          }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw 'Missing Visual Studio installation locator'
+          }
+          $vs = (& $vswhere -latest -products '*' -requires 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' -property installationPath | Select-Object -First 1)
+          if (-not $vs) { throw 'MSVC toolchain unavailable' }
+          $devcmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          if (-not (Test-Path -LiteralPath $devcmd -PathType Leaf)) {
+            throw 'VsDevCmd.bat missing'
+          }
+
+          $tempDir = Join-Path $env:RUNNER_TEMP 'CNG-LAB-BUILD-TEMP'
+          $artifactDir = Join-Path $env:RUNNER_TEMP 'CNG-LAB-ARTIFACT'
+          New-Item -ItemType Directory -Path $tempDir,$artifactDir -Force | Out-Null
+          $labExe = Join-Path $tempDir 'CNG-WfpLab.exe'
+          $probeExe = Join-Path $tempDir 'CNG-LabProbe.exe'
+          $bat = Join-Path $tempDir 'compile-lab-only.cmd'
+          $imports = Join-Path $tempDir 'imports.txt'
+
+          try {
+            $lines = @(
+              '@echo off'
+              'setlocal'
+              ('call "' + $devcmd + '" -arch=amd64 -host_arch=amd64')
+              'if errorlevel 1 exit /b 21'
+              ('cl.exe /nologo /EHsc /std:c++17 /W4 /utf-8 /DCNG_ENABLE_LAB_APPLY /Fe:"' + $labExe + '" "' + $labSrc + '" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib')
+              'if errorlevel 1 exit /b 22'
+              ('cl.exe /nologo /EHsc /std:c++17 /W4 /utf-8 /Fe:"' + $probeExe + '" "' + $probeSrc + '" Ws2_32.lib')
+              'if errorlevel 1 exit /b 23'
+              ('dumpbin.exe /nologo /imports "' + $labExe + '" > "' + $imports + '"')
+              'if errorlevel 1 exit /b 24'
+              'exit /b 0'
+            )
+            $lines | Set-Content -LiteralPath $bat -Encoding ascii
+            & cmd.exe /d /c ('"' + $bat + '"')
+            if ($LASTEXITCODE -ne 0) {
+              throw "MSVC_LAB_BUILD_FAILED: exit=$LASTEXITCODE"
+            }
+            foreach ($file in @($labExe,$probeExe,$imports)) {
+              if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+                throw "Expected build output missing: $file"
+              }
+            }
+            $table = Get-Content -LiteralPath $imports -Raw -Encoding utf8
+            foreach ($symbol in @('FwpmEngineOpen0','FwpmFilterAdd0','FwpmTransactionCommit0','FwpmEngineClose0')) {
+              if (-not $table.Contains($symbol)) {
+                throw "Missing expected WFP import: $symbol"
+              }
+            }
+
+            Copy-Item -LiteralPath $labExe,$probeExe -Destination $artifactDir
+            $readme = @'
+          CNG v3.1.4 WFP LAB BINARIES — ISOLATED VM ONLY
+          These binaries were compiled and inspected by GitHub Actions.
+          Neither executable was run during the workflow.
+          Do not run CNG-WfpLab.exe on the host or any production machine.
+          Only use it in the isolated CNG-WFP-Lab VM, with no virtual switch connected.
+          CNG-WfpLab.exe has a WFP write path enabled at compile time. It requires:
+          - explicit --lab-apply argument
+          - recognized VM identity
+          - CNG_VM_LAB=I_ACKNOWLEDGE_ISOLATED_VM
+          - CNG-LabProbe.exe at %TEMP%\CNG-Lab\CNG-LabProbe.exe
+          - exact interactive confirmation: LAB ONLY - NO CLAUDE
+          The policy blocks non-loopback IPv4, IPv4 ports other than TCP 7898,
+          non-TCP IPv4, and all IPv6 for the probe executable only, in a dynamic
+          WFP session. Still review source and take a checkpoint before use.
+          This artifact is not production-ready and has not passed runtime WFP tests.
+          '@
+            Set-Content -LiteralPath (Join-Path $artifactDir 'README-LAB-ONLY.txt') -Value $readme -Encoding utf8NoBOM
+            $hashLines = foreach ($file in Get-ChildItem -LiteralPath $artifactDir -File | Sort-Object Name) {
+              '{0}  {1}' -f (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $file.Name
+            }
+            Set-Content -LiteralPath (Join-Path $artifactDir 'SHA256SUMS.txt') -Value $hashLines -Encoding utf8NoBOM
+            Write-Host 'LAB_BUILD_AND_IMPORT_CHECK_OK'
+            Write-Host 'LAB_BINARIES_NOT_EXECUTED'
+          }
+          finally {
+            Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload short-lived private workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CNG-v3.1.4-WFP-LAB-BINARIES-NOT-RUN
+          path: ${{ runner.temp }}\CNG-LAB-ARTIFACT\*
+          if-no-files-found: error
+          retention-days: 1
