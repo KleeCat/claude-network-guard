@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.4 self-auditing CI regression (NO WFP)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a74-self-audit-regression.yml'
 permissions:
   contents: read
 jobs:
