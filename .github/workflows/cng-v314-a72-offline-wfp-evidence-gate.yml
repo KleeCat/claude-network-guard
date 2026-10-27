@@ -1,0 +1,55 @@
+# Offline Python-only evidence audit. Never run Windows, WFP, VM or HOST scripts.
+name: CNG v3.1.4 A7.2 offline WFP evidence completeness gate (NO WFP)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a72-offline-wfp-evidence-gate.yml'
+permissions:
+  contents: read
+jobs:
+  offline-evidence-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout private source without executing any Windows binary
+        uses: actions/checkout@v4
+      - name: Audit Python model/test imports and dangerous direct calls
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          base = Path('claude-network-guard-v3.1.4')
+          paths = [base / 'a72_offline_wfp_evidence_gate.py',
+                   base / 'test_a72_offline_wfp_evidence_gate.py']
+          allowed = {'__future__', 'dataclasses', 'enum', 'unittest',
+                     'a72_offline_wfp_evidence_gate'}
+          blocked = {'eval','exec','open','compile','__import__','input','breakpoint'}
+          for path in paths:
+              tree = ast.parse(path.read_text(encoding='utf-8'))
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.Import):
+                      for alias in node.names:
+                          if alias.name.split('.')[0] not in allowed:
+                              raise SystemExit('A72_FORBIDDEN_IMPORT:' + alias.name)
+                  if isinstance(node, ast.ImportFrom) and node.module not in allowed:
+                      raise SystemExit('A72_FORBIDDEN_FROM:' + str(node.module))
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                      if node.func.id in blocked:
+                          raise SystemExit('A72_FORBIDDEN_CALL:' + node.func.id)
+          print('A72_PYTHON_IMPORT_AND_DIRECT_CALL_ALLOWLIST_PASSED')
+          PY
+      - name: Run 42 pure-offline evidence acceptance tests
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a72_offline_wfp_evidence_gate
+          python3 -B a72_offline_wfp_evidence_gate.py
+          echo 'A72_PURE_OFFLINE_TESTS_COMPLETE_NO_WFP_EXECUTION'
+      - name: Print source hashes
+        shell: bash
+        run: |
+          sha256sum claude-network-guard-v3.1.4/a72_offline_wfp_evidence_gate.py
+          sha256sum claude-network-guard-v3.1.4/test_a72_offline_wfp_evidence_gate.py
