@@ -130,11 +130,11 @@ jobs:
           Assert-A61 'otherport' 'PORT_OTHER' (Get-PortCategory 7899)
           Assert-A61 'established' 'ESTABLISHED' (Get-StateCategory 'Established')
           Assert-A61 'connecting' 'CONNECTING' (Get-StateCategory 'SynSent')
-          $parent = [pscustomobject]@{Name='claude.exe';ProcessId=10;ParentProcessId=0;ExecutablePath='C:\\Fake\\claude.exe'}
-          $helper = [pscustomobject]@{Name='bash.exe';ProcessId=11;ParentProcessId=10;ExecutablePath='C:\\Fake\\bash.exe'}
-          $desktop = [pscustomobject]@{Name='claude.exe';ProcessId=12;ParentProcessId=0;ExecutablePath='C:\\Program Files\\WindowsApps\\Claude_3.0\\app\\Claude.exe'}
-          $code = [pscustomobject]@{Name='claude.exe';ProcessId=13;ParentProcessId=0;ExecutablePath='C:\\Users\\Fake\\claude-code\\2.1\\claude.exe'}
-          $wsl = [pscustomobject]@{Name='wsl.exe';ProcessId=14;ParentProcessId=10;ExecutablePath='C:\\Fake\\wsl.exe'}
+          $parent = [pscustomobject]@{Name='claude.exe';ProcessId=10;ParentProcessId=0;ExecutablePath='C:\Fake\claude.exe'}
+          $helper = [pscustomobject]@{Name='bash.exe';ProcessId=11;ParentProcessId=10;ExecutablePath='C:\Fake\bash.exe'}
+          $desktop = [pscustomobject]@{Name='claude.exe';ProcessId=12;ParentProcessId=0;ExecutablePath='C:\Program Files\WindowsApps\Claude_3.0\app\Claude.exe'}
+          $code = [pscustomobject]@{Name='claude.exe';ProcessId=13;ParentProcessId=0;ExecutablePath='C:\Users\Fake\claude-code\2.1\claude.exe'}
+          $wsl = [pscustomobject]@{Name='wsl.exe';ProcessId=14;ParentProcessId=10;ExecutablePath='C:\Fake\wsl.exe'}
           $byPid = @{'10'=$parent}
           Assert-A61 'helperparent' 'CLAUDE_HELPER_PARENT_CANDIDATE' (Get-CngCategory $helper $byPid)
           Assert-A61 'msixdesktop' 'CLAUDE_DESKTOP_PATH_CANDIDATE' (Get-CngCategory $desktop $byPid)
