@@ -2,9 +2,6 @@
 name: CNG v3.1.4 A5 pure-offline Claude control-plane contract tests
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a5-control-plane-offline-test.yml'
 permissions:
   contents: read
 jobs:
