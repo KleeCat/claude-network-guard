@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.3 repository safety preflight (NO WFP)
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a73-repository-guardrails.yml'
 permissions:
   contents: read
 jobs:
@@ -11,7 +14,7 @@ jobs:
     steps:
       - name: Checkout existing source, no binaries are run
         uses: actions/checkout@v4
-      - name: Run 19 fully synthetic regression tests
+      - name: Run 21 fully synthetic regression tests
         shell: bash
         run: |
           set -eu
