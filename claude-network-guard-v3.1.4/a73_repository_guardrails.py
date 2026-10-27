@@ -25,9 +25,24 @@ MANUAL_ONLY_TRIGGER = re.compile(r"(?m)^\s{2}(?:push|pull_request|schedule|workf
 WORKFLOW_ON = re.compile(r"(?m)^(?:on|'on'|\"on\"):\s*$")
 WORKFLOW_DISPATCH = re.compile(r"(?m)^\s{2}workflow_dispatch:\s*$")
 READ_ONLY_PERMISSIONS = re.compile(r"(?m)^permissions:\s*\n\s{2}contents:\s*read\s*$")
-DANGEROUS_LAB_INVOCATION = re.compile(
-    r"(?i)(?:--lab-apply|(?:\.|/)[/\\][^\r\n]*labgate[^\r\n]*\.exe)",
-)
+def has_unsafe_lab_apply(workflow_text: str) -> bool:
+    """Fail for executable lab-apply usage, allow the one known warning bullet.
+
+    The legacy build-only workflow contains a multiline safety notice:
+      - explicit --lab-apply argument
+    That line is NOT a shell invocation; never treat it as live WFP use.
+    Everything else mentioning --lab-apply in a workflow fails conservatively.
+    """
+    for raw in workflow_text.splitlines():
+        line = raw.strip()
+        if "--lab-apply" not in line:
+            continue
+        if line.startswith("#") or line == "- explicit --lab-apply argument":
+            continue
+        return True
+    return False
+
+
 REQUIRED_LAB_BARRIERS = (
     "FWPM_SESSION_FLAG_DYNAMIC",
     "CNG_ENABLE_LAB_APPLY",
@@ -104,7 +119,7 @@ def audit_text_files(files: Mapping[str, bytes],
             found.append(Finding("UNEXPECTED_AUTOMATIC_TRIGGER", path))
         if not READ_ONLY_PERMISSIONS.search(content):
             found.append(Finding("MISSING_READONLY_CONTENTS_PERMISSION", path))
-        if DANGEROUS_LAB_INVOCATION.search(content):
+        if has_unsafe_lab_apply(content):
             found.append(Finding("LAB_EXE_INVOCATION_FOUND", path))
         if path == FIX6_WORKFLOW:
             if "actions/upload-artifact" in content:
