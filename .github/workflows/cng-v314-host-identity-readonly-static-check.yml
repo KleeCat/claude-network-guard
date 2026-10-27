@@ -1,0 +1,57 @@
+# Parse and statically audit the HOST identity script on Windows.
+# No WFP, no firewalls, no script execution; all checks are static.
+name: CNG v3.1.4 HOST Phase A.2 static-only identity audit (NEVER RUN SCRIPT)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-host-identity-readonly-static-check.yml'
+permissions:
+  contents: read
+jobs:
+  parse-only:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Parse and audit Windows PowerShell 5.1 AST ONLY
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = 'claude-network-guard-v3.1.4/CNG-HOST-READONLY-IDENTITY-AUDIT.ps1'
+          $path = (Resolve-Path -LiteralPath $file -ErrorAction Stop).Path
+          $sha = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+          Write-Host "SOURCE_SHA256=$sha"
+          $tokens = $null
+          $parseErrors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+              $path, [ref]$tokens, [ref]$parseErrors
+          )
+          if (@($parseErrors).Count -gt 0) {
+              foreach ($parseError in $parseErrors) {
+                  Write-Host ('PARSE_ERROR: ' + $parseError.Message)
+              }
+              throw 'HOST_A2_PARSE_FAILED'
+          }
+          Write-Host 'HOST_A2_WINDOWS_POWERSHELL_5_1_PARSE_PASSED'
+          $allowed = @(
+              'Get-CimInstance', 'Write-Host', 'Where-Object', 'ForEach-Object',
+              'Redact-Path', 'Add-FileCandidate', 'Service-ExeOnly', 'Sort-Object',
+              'Get-AppxPackage', 'Get-Item', 'Get-FileHash',
+              'Get-AuthenticodeSignature'
+          )
+          $commands = @(
+              $ast.FindAll({
+                  param($node)
+                  return ($node -is [System.Management.Automation.Language.CommandAst])
+              }, $true)
+          )
+          foreach ($command in $commands) {
+              $name = $command.GetCommandName()
+              if ([string]::IsNullOrWhiteSpace($name) -or $allowed -notcontains $name) {
+                  Write-Host ('UNAPPROVED: ' + $command.Extent.Text)
+                  throw 'HOST_A2_UNAPPROVED_COMMAND'
+              }
+          }
+          Write-Host 'HOST_A2_COMMAND_ALLOWLIST_PASSED'
+          Write-Host 'STATIC_ONLY_NO_SCRIPT_EXECUTION'
