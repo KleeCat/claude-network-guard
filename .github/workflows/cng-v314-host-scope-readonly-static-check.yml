@@ -1,0 +1,58 @@
+# Static-only syntax and command audit of host inventory.
+# NEVER execute the inventory script; NEVER modify firewall/WFP/Hyper-V.
+name: CNG v3.1.4 HOST inventory static syntax audit (NO EXECUTION)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-host-scope-readonly-static-check.yml'
+permissions:
+  contents: read
+jobs:
+  parse-only:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Parse with Windows PowerShell 5.1 without execution
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = 'claude-network-guard-v3.1.4/CNG-HOST-READONLY-INVENTORY.ps1'
+          $fullPath = (Resolve-Path -LiteralPath $file -ErrorAction Stop).Path
+          $tokens = $null
+          $parseErrors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+              $fullPath, [ref]$tokens, [ref]$parseErrors
+          )
+          if (@($parseErrors).Count -gt 0) {
+              $parseErrors | ForEach-Object { Write-Error $_.Message }
+              throw 'HOST_INVENTORY_POWERSHELL_PARSE_FAILED'
+          }
+          Write-Host 'HOST_INVENTORY_POWERSHELL_5_1_PARSE_PASSED'
+          $allowed = @(
+              'Get-CimInstance', 'Where-Object', 'Sort-Object',
+              'Write-Host', 'Format-Table', 'Hide-UserPath',
+              'Get-NetTCPConnection', 'Get-AppxPackage'
+          )
+          $allCommands = @(
+              $ast.FindAll({
+                  param($node)
+                  return ($node -is [System.Management.Automation.Language.CommandAst])
+              }, $true)
+          )
+          $blocked = @(
+              foreach ($commandAst in $allCommands) {
+                  $name = $commandAst.GetCommandName()
+                  if ([string]::IsNullOrWhiteSpace($name) -or
+                      $allowed -notcontains $name) {
+                      Write-Output $commandAst.Extent.Text
+                  }
+              }
+          )
+          if ($blocked.Count -gt 0) {
+              $blocked | ForEach-Object { Write-Host ('UNAPPROVED_COMMAND: ' + $_) }
+              throw 'HOST_INVENTORY_UNAPPROVED_COMMAND'
+          }
+          Write-Host 'HOST_INVENTORY_COMMAND_ALLOWLIST_PASSED'
+          Write-Host 'STATIC_ONLY_PASS_SCRIPT_NEVER_EXECUTED'
