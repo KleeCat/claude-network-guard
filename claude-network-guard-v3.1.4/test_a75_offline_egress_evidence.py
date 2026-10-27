@@ -71,6 +71,19 @@ class A75EgressEvidenceTests(unittest.TestCase):
         result = self.assessIs(wsl, Verdict.OUT_OF_SCOPE)
         self.assertIn("WSL_WRAPPER_NOT_LINUX_FLOW_IDENTITY", result.reasons)
 
+    def test_wsl_linux_attribution_does_not_use_windows_appid(self):
+        wsl = replace(self.proxy, workload=Workload.SHARED_WSL,
+                      app_identity_attributed=False,
+                      linux_actor_attributed=True)
+        self.assessIs(wsl, Verdict.SYNTHETIC_PROXY_PATH_CONSISTENT)
+
+    def test_wsl_wrapper_without_windows_appid_still_out_of_scope(self):
+        wsl = replace(self.proxy, workload=Workload.SHARED_WSL,
+                      app_identity_attributed=False,
+                      linux_actor_attributed=False)
+        result = self.assessIs(wsl, Verdict.OUT_OF_SCOPE)
+        self.assertIn("WSL_WRAPPER_NOT_LINUX_FLOW_IDENTITY", result.reasons)
+
     def test_wsl_hypothetical_actor_does_not_prove_production(self):
         wsl = replace(self.proxy, workload=Workload.SHARED_WSL,
                       linux_actor_attributed=True)
@@ -200,11 +213,11 @@ class A75EgressEvidenceTests(unittest.TestCase):
         result = self.assessIs(probe, Verdict.INCONCLUSIVE)
         self.assertIn("REJECT_RULE_ONLY_NOT_FILTER_DROP_PROOF", result.reasons)
 
-    def test_reject_route_but_upstream_proxy_is_not_accepted(self):
+    def test_reject_route_but_upstream_proxy_is_conflict(self):
         probe = replace(self.proxy, route_selected=Rule.REJECT,
                         egress_observed=Egress.PROXY_UPSTREAM)
-        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
-        self.assertIn("PROXY_RULE_CHAIN_NOT_OBSERVED", result.reasons)
+        result = self.assessIs(probe, Verdict.ROUTE_EGRESS_CONFLICT)
+        self.assertIn("RULE_REJECT_BUT_EGRESS_PROXY", result.reasons)
 
     def test_unknown_route_and_egress_is_inconclusive(self):
         probe = replace(self.proxy, route_selected=Rule.UNKNOWN,
