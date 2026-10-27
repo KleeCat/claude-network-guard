@@ -3,6 +3,9 @@
 name: CNG v3.1.4 LAB FIX6 strict condition readback compile-only (NEVER RUN)
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-lab-fix6-strict-readback-compile-only.yml'
 permissions:
   contents: read
 jobs:
@@ -33,7 +36,10 @@ jobs:
           foreach ($value in $mustHave) {
             if (-not $text.Contains($value)) { throw ('FIX6_SAFETY_INVARIANT_MISSING: ' + $value) }
           }
-          Write-Host ('FIX6_SOURCE_SHA256=' + (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash)
+          $actual = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          $expected = 'D9F59A9856C441F4A0739CC210B9D01CB5319F48286236FF9440E1C3539D953E'
+          if ($actual -ine $expected) { throw 'FIX6_SOURCE_HASH_MISMATCH' }
+          Write-Host ('FIX6_SOURCE_SHA256=' + $actual)
           Write-Host 'FIX6_LAB_SAFETY_SOURCE_INVARIANTS_PRESENT'
       - name: Locate Visual Studio MSVC compiler
         shell: pwsh
@@ -70,3 +76,39 @@ jobs:
             if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw ('FIX6_COMPILE_OUTPUT_MISSING ' + $name) }
           }
           Write-Host 'FIX6_COMPILE_ONLY_COMPLETE_NO_WFP_OR_WINDOWS_BINARY_EXECUTION'
+      - name: Inspect PE imports without executing binaries
+        shell: cmd
+        run: |
+          @echo off
+          if not defined CNG_FIX6_VCVARS64 exit /b 1
+          call "%CNG_FIX6_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "build\CNG-FIX6-Readonly.exe" > "build\FIX6-readonly-imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "build\CNG-FIX6-LabGate-NOT-RUN.exe" > "build\FIX6-lab-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo FIX6_PE_IMPORT_INSPECTION_ONLY
+      - name: Prove default binary imports no WFP write functions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $safeImports = Get-Content -LiteralPath 'build/FIX6-readonly-imports.txt' -Raw
+          $labImports = Get-Content -LiteralPath 'build/FIX6-lab-imports.txt' -Raw
+          $forbiddenInReadonly = @(
+            'FwpmFilterAdd0','FwpmSubLayerAdd0','FwpmEngineOpen0',
+            'FwpmTransactionBegin0','FwpmFilterDeleteById0',
+            'FwpmFilterDeleteByKey0','FwpmSubLayerDeleteByKey0'
+          )
+          foreach ($fn in $forbiddenInReadonly) {
+            if ($safeImports.Contains($fn)) {
+              throw ('READONLY_BINARY_HAS_WFP_WRITER_IMPORT:' + $fn)
+            }
+          }
+          Write-Host 'FIX6_READONLY_EXE_NO_WFP_WRITER_IMPORTS_PASSED'
+          foreach ($fn in @('FwpmFilterAdd0','FwpmSubLayerAdd0','FwpmEngineOpen0')) {
+            if (-not $labImports.Contains($fn)) {
+              throw ('LAB_BINARY_MISSING_EXPECTED_WFP_IMPORT:' + $fn)
+            }
+          }
+          Write-Host 'FIX6_LAB_GATE_EXE_WFP_IMPORTS_PRESENT_NOT_RUN'
+          Write-Host 'FIX6_PE_INSPECTION_COMPLETE_NO_EXE_EXECUTION'
