@@ -78,7 +78,7 @@ class Evidence:
 class Assessment:
     metadata_readback_ok: bool
     full_conditions_readback_ok: bool
-    baseline_active_behavior_ok: bool
+    active_probe_behavior_matches: bool
     observed_drop_attribution_ok: bool
     nonloopback_case_covered: bool
     name_marker_search_clean: bool
@@ -181,6 +181,19 @@ def assess(evidence: Evidence) -> Assessment:
 
     behavior_ok = True
     attribution_ok = True
+    expected_names = {case[0] for case in REQUIRED_CASES}
+    for probe in evidence.probes:
+        if probe.case_name not in expected_names:
+            gaps.append("UNEXPECTED_PROBE:" + probe.case_name)
+            behavior_ok = False
+            attribution_ok = False
+    allowed_drop_names = {
+        name for name, _, role in REQUIRED_CASES if role is not None
+    }
+    for event in evidence.drop_events:
+        if event.case_name not in allowed_drop_names:
+            gaps.append("UNEXPECTED_OR_ALLOW_CASE_DROP_EVENT:" + event.case_name)
+            attribution_ok = False
     missing_nonloopback = "TCP4-Block-NonLoopback" not in by_probe
     if missing_nonloopback:
         gaps.append("NONLOOPBACK_IPV4_CASE_NOT_RUN")
@@ -232,7 +245,7 @@ def assess(evidence: Evidence) -> Assessment:
     return Assessment(
         metadata_readback_ok=meta_ok,
         full_conditions_readback_ok=conditions_ok,
-        baseline_active_behavior_ok=behavior_ok,
+        active_probe_behavior_matches=behavior_ok,
         observed_drop_attribution_ok=attribution_ok,
         nonloopback_case_covered=not missing_nonloopback,
         name_marker_search_clean=marker_search_clean,
