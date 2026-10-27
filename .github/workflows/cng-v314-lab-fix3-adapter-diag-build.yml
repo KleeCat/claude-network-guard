@@ -2,9 +2,6 @@
 name: CNG v3.1.4 LAB FIX3 adapter and readback diagnostic Windows build (NEVER RUN)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-lab-fix3-adapter-diag-build.yml'
 permissions:
   contents: read
 jobs:
