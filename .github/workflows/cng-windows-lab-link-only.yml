@@ -1,0 +1,121 @@
+name: CNG v3.1.4 Windows LAB link check (never execute)
+
+# Manual trigger; independent from the already-passing read-only compile workflow.
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lab-link-only:
+    name: Compile and LINK lab code; DO NOT RUN
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+
+      - name: Validate v3.1.4 file checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $PWD 'claude-network-guard-v3.1.4'
+          $manifest = Join-Path $root 'SHA256SUMS.txt'
+          if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+            throw 'Missing SHA256SUMS.txt'
+          }
+          $count = 0
+          foreach ($line in (Get-Content -LiteralPath $manifest -Encoding UTF8)) {
+            if ($line -notmatch '^([0-9a-fA-F]{64})  \./(.+)$') {
+              throw 'Unexpected checksum manifest line'
+            }
+            $expected = $Matches[1]
+            $relative = $Matches[2]
+            if ($relative.Contains('..') -or [IO.Path]::IsPathRooted($relative)) {
+              throw 'Invalid manifest path'
+            }
+            $file = Join-Path $root $relative
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "Missing file: $relative"
+            }
+            $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+            if ($actual -ine $expected) {
+              throw "Checksum mismatch: $relative"
+            }
+            $count++
+          }
+          if ($count -ne 27) {
+            throw "Unexpected manifest file count: $count"
+          }
+          Write-Host "SOURCE_SHA256_OK: $count files"
+
+      - name: Compile and link LAB branch without executing it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $PWD 'claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab.cpp'
+          if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+            throw 'CNG-WfpLab.cpp missing'
+          }
+
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw 'Missing Visual Studio installation locator'
+          }
+          $vs = (& $vswhere -latest -products '*' -requires 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' -property installationPath | Select-Object -First 1)
+          if (-not $vs) { throw 'MSVC toolchain unavailable' }
+          $devcmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          if (-not (Test-Path -LiteralPath $devcmd -PathType Leaf)) {
+            throw 'VsDevCmd.bat missing'
+          }
+
+          $tempDir = Join-Path $env:RUNNER_TEMP 'CNG-LINK-ONLY-TEMP'
+          New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+          $exe = Join-Path $tempDir 'CNG-Lab-NEVER-RUN.exe'
+          $imports = Join-Path $tempDir 'imports.txt'
+          $bat = Join-Path $tempDir 'compile-link-only.cmd'
+
+          # The executable is created *only temporarily*, is never called,
+          # and is deleted even if compilation, inspection or logging fails.
+          try {
+            $lines = @(
+              '@echo off'
+              'setlocal'
+              ('call "' + $devcmd + '" -arch=amd64 -host_arch=amd64')
+              'if errorlevel 1 exit /b 21'
+              ('cl.exe /nologo /EHsc /std:c++17 /W4 /utf-8 /DCNG_ENABLE_LAB_APPLY /Fe:"' + $exe + '" "' + $src + '" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib')
+              'if errorlevel 1 exit /b 22'
+              ('dumpbin.exe /nologo /imports "' + $exe + '" > "' + $imports + '"')
+              'if errorlevel 1 exit /b 23'
+              'exit /b 0'
+            )
+            $lines | Set-Content -LiteralPath $bat -Encoding ascii
+            & cmd.exe /d /c ('"' + $bat + '"')
+            if ($LASTEXITCODE -ne 0) {
+              throw "MSVC_LAB_LINK_FAILED: exit=$LASTEXITCODE"
+            }
+            if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+              throw 'Link command did not create expected executable'
+            }
+            if (-not (Test-Path -LiteralPath $imports -PathType Leaf)) {
+              throw 'Import inspection output missing'
+            }
+            $table = Get-Content -LiteralPath $imports -Raw -Encoding utf8
+            foreach ($symbol in @('FwpmEngineOpen0','FwpmFilterAdd0','FwpmTransactionCommit0','FwpmEngineClose0')) {
+              if (-not $table.Contains($symbol)) {
+                throw "Missing expected WFP import: $symbol"
+              }
+            }
+            Write-Host 'WINDOWS_LAB_LINK_OK'
+            Write-Host 'WFP_IMPORTS_OK'
+            Write-Host 'LAB_BINARY_NEVER_EXECUTED'
+          }
+          finally {
+            Remove-Item -LiteralPath $exe,$imports,$bat -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $exe) {
+              throw 'LAB_TEMP_BINARY_CLEANUP_FAILED'
+            }
+            Write-Host 'LAB_TEMP_BINARY_REMOVED'
+          }
+          Write-Host 'CNG_LAB_LINK_ONLY_COMPLETE'
