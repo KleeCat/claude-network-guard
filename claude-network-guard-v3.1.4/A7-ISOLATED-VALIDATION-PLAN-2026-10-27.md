@@ -1,0 +1,116 @@
+# CNG v3.1.4 — A.7 隔离验证设计：IPv6 / Fake-IP / WFP 归因 / Cowork / WSL / 恢复
+
+**日期：** 2026-10-27（JST）  
+**状态：** **DESIGN ONLY**。本文件仅定义风险、实验优先级、验收证据与禁止项；不批准、不安排、不自动执行任何实验。  
+**当前生产结论：** **NO-GO**。A.4 的 20/20、A.5 的 33/33 是纯逻辑模型通过；FIX5 的三阶段 5/5 仅适用于离线 `CNG-LabProbe.exe`；A.6.1 的 Windows socket 快照不是实际出口归因。
+
+## 0. 安全停机线：所有阶段适用
+
+1. **HOST 冻结：** 不运行任何 WFP writer、`netsh wfp set`、`Set-NetFirewall*`、`Set-NetFirewallHyperV*` 或同类写入；不修改 Clash/Mihomo/TUN/WSL/Windows Firewall/远程控制、Hyper-V 虚拟交换机或网络。
+2. 原 `CNG-WFP-Lab` 保持 **Off**；永久不连接任何虚拟交换机；保留 `Before-WFP-Lab` 检查点。本计划**不要求**重新启动虚拟机、运行 FIX5 或修改实验现状。
+3. 任何要在未来实际修改、停止、重启、更新、安装真实 Claude Desktop/Claude Code/Cowork（含相关服务和配置）的操作，**必须事先明确通知用户正常关闭 Claude，并等待其明确确认**。本计划不会修改 Claude。
+4. 用户认可：为严格保护可以评估对 ChatGPT 的附带影响；**每次**涉及共享 WSL、系统服务或防火墙的实际扩大改动，仍须事先列出影响、可恢复路径和等待明确同意；不能因为一句“没事”就自动授权系统级规则。
+5. 只能在**另行核准的严格封闭测试环境**执行未来的非回环、代理故障、WSL 或持久策略实验。不允许为方便而把原 `CNG-WFP-Lab` 挂到 vSwitch；任何新测试网络的搭建本身也须另行审查，**本次不创建虚拟交换机或 VM**。
+6. 测试失败必须先执行当次隔离环境的停止/清理程序与只读核验，不能在运行中的规则之上反复试错。禁止把实验 writer 拷贝或用于生产 HOST。
+
+## 1. 证据优先级，避免把不同问题混为一谈
+
+| 等级 | 证据种类 | 能证明什么 | 不代表什么 |
+| --- | --- | --- | --- |
+| L0 | HOST A.6.1 被动 TCP/UDP 分组、Clash GUI 既有连接记录 | 某一瞬间的 socket 归属与被 GUI 捕捉的规则链 | **不证明**所有流量、真实外网出口或 WFP 归因 |
+| L1 | 未启用实验规则的隔离环境 baseline + 正式场景边界 | 证明测试设备/回环 echo 探针在基线具备正常行为 | 不证明任何规则有效 |
+| L2 | WFP 对象读回：Filter ID、GUID、Layer、Sublayer、Action、Conditions、flags、AppID | 证明创建/读回的对象与指定输入一致 | 不证明该 filter **被实际命中** |
+| L3 | 与测试案例和 Filter ID 关联的**WFP 网络/分类事件**，加上行为差异 | 支撑具体隔离过滤器参与分类/丢弃；需区分规则仲裁与其它系统过滤器 | 不能从单纯 WSA 10013/10060 反推唯一 filter |
+| L4 | 代理入口/出站代理链与独立出口证据，覆盖 TUN/Fake-IP/IPv6/DNS/UDP | 支撑**指定范围内**的端到端路径结论 | 不保证所有未观测进程或所有未来网络状态 |
+| L5 | 失效注入、开机/崩溃/恢复/撤销的独立对照记录 | 支撑可恢复性、受影响应用范围和守护进程生命周期 | 不是“生产可以安装”许可 |
+
+**验收原则：** 每个结论必须声明测试主体、准确软件身份、网络拓扑、协议、地址族、时间范围、期望行为、实际行为及独立恢复证据；不把“未观察到”写成“被 Block”。
+
+## 2. A.6.1 指向的四项高优先级空白
+
+### R1 — Claude Desktop 2 个 IPv6 Other-or-Global TCP/443 socket
+
+证据：A.6.1 只有 `CLAUDE_DESKTOP_PATH_CANDIDATE | V6_OTHER_OR_GLOBAL | 443 | ESTABLISHED = 2`。
+
+- `V6_OTHER_OR_GLOBAL` 是分类函数的剩余桶，**不证明全球可路由**。socket 的 RemoteAddress 也不等于 TUN 之后真正发出的远端报文。
+- 必须分离：Windows `Claude.exe` 身份 → Windows TCP socket → 可能存在的 TUN/重定向 → Mihomo 策略组 → 实际外部代理节点 / DIRECT。
+- A.7 仅可设计虚构进程与保留给文档的 IPv6 测试前缀；不把真实 Claude 发往 IPv6 的真实目标记录上传到公共 CI。
+- **通过门槛：** 独立隔离环境中对预设 IPv6 情景能把 socket 观察、WFP 规则归因与最终出口逐层对应；并明确 IPv4-mapped IPv6 的行为。
+- **现状：** `ROUTE_UNKNOWN`，**不是** `DIRECT_LEAK_CONFIRMED`。
+
+### R2 — Claude Code 3 个 IPv4 198.18.0.0/15 TCP/443 socket
+
+证据：A.6.1 仅提供 `CLAUDE_CODE_PATH_CANDIDATE | V4_BENCHMARK_FAKEIP_CANDIDATE | 443 | ESTABLISHED = 3`。
+
+- `198.18.0.0/15` 是基准测试地址区，**可能**被代理产品用于 Fake-IP，但不能由地址段推导域名、路由归属、是否走代理或是否真实泄漏。
+- 未来须在完全模拟环境中分别构造 Fake-IP 开启/关闭、DNS 解析路径、缓存与路由规则变化，记录虚构目标映射及**最终代理出口**。
+- **通过门槛：** 解释 `198.18/15` 在该模拟配置中的分配、重写、路由与可归因结果；明确同一证据在真实 HOST 中仍需独立验证。
+- **现状：** `FAKEIP_CANDIDATE_UNVERIFIED`。
+
+### R3 — Cowork/Windows helpers/WSL 未归因
+
+证据：`COWORK_SERVICE_NAME_CANDIDATE=1`，本次匹配的 Cowork TCP=0；`CLAUDE_HELPER_PARENT_CANDIDATE=0`，`WSL_WINDOWS_WRAPPER=13`，观察到 Claude 与 ChatGPT 均有 WSL 启动包装进程。
+
+- 0 是**瞬时未观察到**，不是“永不联网”，也不证明已经被过滤。
+- Windows 父进程 AppID / PID 不能自动归因 WSL Linux 出站、Cowork VM 内部活动或其它新启动的 helper。
+- 模拟必须区分 Windows EXE、Windows SYSTEM 服务、Child process、WSL/Linux 流、代理实际发送的上游流。
+- 对共享 WSL 的测试不得在当前 HOST 启用 Hyper-V firewall；当前只读观察显示 `Enabled=False`、`DefaultOutboundAction=Allow`，不能声明其已执行默认拒绝。
+- **通过门槛：** 为每个主体逐独立路径和独立恢复演练建立证据，且严格报告对 ChatGPT 的潜在附带影响。
+
+### R4 — 保留的 DIRECT 规则与代理失效
+
+- 用户明确保留既有 Mihomo `DIRECT` 规则及 `MATCH → 喵`；可见 Claude API 命中 `ChatGPT/Claude` 代理，GitHub 与日志流量命中通用 `喵` 代理，截图中未见实际 DIRECT。
+- 代理组选择可能变化、规则优先级可能改变、节点失败可能产生回退，或程序绕过代理面板。**不得**以当前截图作永久无泄漏证明。
+- 仅在独立隔离的**虚构代理/虚构客户端**环境模拟：入口进程停止、端口被替换、节点失败、通用组切到 DIRECT、规则顺序变化，以及已有连接重授权。
+- **通过门槛：** 对每个模拟事件有请求流、预期是否失败/降级、可归因路径与非网络依赖的恢复证据。不要在现用 HOST 真的停掉 Clash 或切换 DIRECT。
+
+## 3. 分阶段、条件触发的测试矩阵（全部尚未执行）
+
+| Case ID | 情景 / 主体 | 隔离环境前置条件 | 预期和充分证据 | 本次状态 |
+| --- | --- | --- | --- | --- |
+| A7-00 | 输入一致性、模拟主体表、测试数据隐私审查 | **离线文档/纯逻辑**，无需开 VM | 确认输入为虚构地址、伪造进程身份；拒绝泄露日志、密钥 | `DESIGN_ONLY` |
+| A7-01 | **FIX5 WFP Filter-ID 命中归因**（现有 4 条） | 日后如需，原实验 VM 只能维持无网卡 UP/无 vSwitch、独立确认和手动许可 | 除回环行为，还需 WFP 层、Filter ID、Action、AppID、时间、协议关联；原 FIX5 中非回环规则**没有正向触发证据** | `NOT_RUN` |
+| A7-02 | IPv4 非回环 **正向**规则命中 | **另行核准的完全隔离环境**，原实验 VM 不接 vSwitch | 同一条件下基线可观察、RuleActive 可归因拒绝、Recovered 正常恢复 | `BLOCKED_NO_ENV` |
+| A7-03 | IPv6 `::1` / 非回环 IPv6 / IPv4-mapped IPv6 | 按情景区分仅回环与非回环；后者须独立封闭网络 | IPv6 原始 socket、WFP Filter ID 和外侧报文/出口互相对应 | `NOT_RUN` |
+| A7-04 | TCP 7898 与其它本地合法 IPC（Cowork/Code） | **虚构应用/echo stub**，不修改真实 Claude | 预期允许/拒绝严格区分；避免把功能必需的 IPC 误判为泄漏 | `NOT_RUN` |
+| A7-05 | Fake-IP 候选 198.18/15 与 TUN/DNS 路由 | 虚构 DNS/TUN/代理模拟，封闭测试 | 明确 fake 地址分配、重定向、最终上游节点与拒绝例外 | `BLOCKED_NO_ENV` |
+| A7-06 | Windows 辅助 EXE 的路径/更新/签名/父子进程 | 虚构多 EXE 测试树，不能用真实 Claude 身份替代 | 每个 EXE 单独 AppID，路径变化后不能虚报已覆盖 | `NOT_RUN` |
+| A7-07 | Cowork SYSTEM 服务与子进程归因 | 独立模拟服务账号与虚构请求，不操作真实 `CoworkVMService` | 区分 SYSTEM 服务、helper 与用户态 EXE，不把 0 个 socket 当“无需保护” | `NOT_RUN` |
+| A7-08 | WSL mirrored/NAT、Linux 流量与 ChatGPT 附带影响 | 另行批准的封闭 WSL 测试环境，不动 HOST 共享 WSL | Linux 内身份、Windows wrapper、Hyper-V FW 与出口分别归因；恢复独立验收 | `BLOCKED_NO_ENV` |
+| A7-09 | Mihomo 上游 DIRECT、代理节点故障、端口抢占 | 只用虚构服务/虚构规则，无真实生产代理 | 不得从入口监听推导出口；降级状态可见，失败不转为意外直连 | `NOT_RUN` |
+| A7-10 | 旧连接、ALE Reauthorization、UDP/IPv6 | 严格隔离环境；实验期间采集 WFP 事件 | 证明策略变化后的具体 reauthorization，而不以短连接测试外推 | `NOT_RUN` |
+| A7-11 | 动态 Session 退出、守护进程崩溃、BFE/系统启动 | **独立一次性实验镜像**；事先有不依赖网络的恢复通道 | 明确 fail-open/fail-closed 窗口，重启和异常恢复记录 | `BLOCKED_NO_ENV` |
+| A7-12 | 仅删除本产品对象、避免误伤其他程序 | 全程只有虚构对象和非目标对照程序 | 精确对象 ID 列表，卸载后不残留，其他程序不受影响；恢复证据 | `NOT_RUN` |
+| A7-13 | 生产风险签署 | 所有前述阻断性 Case 独立验证且用户确认影响 | 明确列出已覆盖 EXE、未覆盖流量、系统救援路径以及风险签署 | **`PRODUCTION_NO_GO`** |
+
+**特别注释：** A7-01 现有 FIX5 过滤器与其行为已通过读回及 5 个 loopback cases，但还没有证据把四条过滤器分别关联到实际 WFP 事件；由于五例均为 loopback，`LAB block non-loopback IPv4` 的条件并未由非回环访问直接测试。已通过的实验不能伪装成 A7-02 已完成。
+
+## 4. 隔离执行前必须准备的“安全三联单”
+
+未来任何一个标记 `NOT_RUN` 或 `BLOCKED_NO_ENV` 的案例，都必须先有三份**先于运行产生且人工核验**的材料：
+
+1. **Scope card：** 精确测试机/账户/允许的可执行文件和哈希、网络拓扑、目标应用、唯一 WFP 对象标识、读回条件及退出条件。明确“不是 HOST”；不自动运行 CLI、PowerShell 或 WFP 可执行文件。
+2. **Rollback card：** 与应用数据/宿主机网络无关的独立救援路径、原始检查点、过滤器完整撤销与只读校验、基线对照、失败时禁止重试的停机条件。
+3. **Evidence card：** baseline / active / recovered 的程序输出、WFP 分类事件 (若启用需说明采集机制与其对网络配置/隐私的影响)、目标 socket 与实际出口证据、每个动作时间、失败码和人员确认。不能仅以 `exit 0` 或 WFP 名称搜索 0 个宣称过滤器归因和全面清理。
+
+`netsh wfp show state` 可以用于只读状态检查，`show netevents` 可查看已有网络事件。**但** `netsh wfp capture start/stop` 会启动和停止诊断采集，`netsh wfp set options netevents=on/off` 会修改 WFP 诊断选项，均不应被误认为“纯只读命令”；目前只在设计文档说明，不允许在 HOST 或现有 VM 直接执行。这些事件机制还须评估必要权限、日志保留与个人网络元数据泄漏风险。
+
+## 5. 什么时候必须停下
+
+- 原实验 VM 的 `Get-VMNetworkAdapter` 出现任何非空 SwitchName、GUEST 活跃适配器异常，或者意外显示 WFP 实验规则残留：**不得运行 writer**。
+- 测试依赖更改 HOST、打开真实 Claude 或停 Mihomo 才能进行：**停止，改为设计审查或模拟**。
+- 不能证明独立恢复/回滚，或无法将日志脱敏：**停止**。
+- 实际 Claude Desktop/Code/Cowork 将被修改/关闭：**先通知用户正常退出 Claude，等待用户确认**。本次不涉及。
+- 无法确定非目标应用/ChatGPT 的共享 WSL 影响：**不能扩大过滤范围**。
+
+## 6. 证据来源
+
+- [A.6.1 HOST 快照](A61-HOST-FLOW-OBSERVATION-2026-10-27.md)
+- [A.6 覆盖证据矩阵](A6-ACTUAL-FLOW-COVERAGE-MATRIX-2026-10-27.md)
+- [A.5 控制平面蓝图](A5-PRODUCTION-CONTROL-PLANE-BLUEPRINT-2026-10-27.md)
+- [FIX5 离线实验结果](wfp_lab/FIX5-LAB-VALIDATION-2026-10-27.md)
+- Microsoft [ALE reauthorization](https://learn.microsoft.com/en-us/windows/win32/fwp/ale-re-authorization)
+- Microsoft [WFP netsh 诊断命令](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-wfp)
+- Microsoft [WSL mirrored 网络和 DNS](https://learn.microsoft.com/en-us/windows/wsl/networking)
+
+**最终状态：** A.7 设计已准备好评审；没有任何 A.7 案例开始运行。原实验 VM 不开机、不接交换机，HOST、Claude、Clash、WSL 和所有防火墙保持原样。
