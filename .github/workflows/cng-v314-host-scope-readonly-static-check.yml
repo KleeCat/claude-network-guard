@@ -3,9 +3,6 @@
 name: CNG v3.1.4 HOST inventory static syntax audit (NO EXECUTION)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-host-scope-readonly-static-check.yml'
 permissions:
   contents: read
 jobs:
