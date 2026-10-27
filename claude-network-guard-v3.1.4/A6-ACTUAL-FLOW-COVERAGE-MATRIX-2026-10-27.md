@@ -12,6 +12,9 @@
 - 保留用户选择的 Clash `DIRECT` 规则和 `MATCH` → `喵` 路由；已有截图足够，不重复要求。
 - A.6 旨在限定**有证据的覆盖对象**，不能把“观察到连接”解释为“已拦截/已放行/无泄漏”。
 
+
+**后续验收更新（2026-10-27）：** A.6.1 已由操作者在 HOST 自主运行并通过（A61_EXIT_CODE=0），但该快照不能证明任何真实防直连策略。A.7 隔离实验仍全部未执行，当前文档中的部分小节保留为执行前采集规范。
+
 ## 1. 按主体划分的当前证据
 
 | 主体及身份 | 真实观察到的证据 | 能确认到哪一步 | 仍然不能确认 |
@@ -52,27 +55,27 @@
 | TCP 127.0.0.1 其它端口 | FIX5 仅 LabProbe 阻断 7899 | 是否观测到真实 Claude 的本地其它端口连接 | 可能有合法 Cowork/IPC；不得直接全拦 |
 | TCP 其它 IPv4 / IPv6 | 部分 Mihomo GUI 连接规则命中 | 瞬时 Windows socket 所属进程及地址/端口类别 | TUN/Fake-IP/WSL 出站语义、实际外部出口及例外 |
 | UDP/DNS | FIX5 LabProbe UDP ACK 超时 | Windows UDP 本地端点数量 | 不能从端点数量推断目的地/DNS 实际上行 |
-| 198.18.0.0/15 | 可能是 TUN Fake-IP，尚未取 HOST 此阶段实际证据 | 显示为 `V4_BENCHMARK_FAKEIP_CANDIDATE`，不武断判定直连 | Fake-IP 解释和上游出口 |
+| 198.18.0.0/15 | A.6.1 中 Claude Code 3 个 TCP/443 socket 落在 198.18/15 候选桶；不证明必然经过 TUN/Fake-IP | 显示为 `V4_BENCHMARK_FAKEIP_CANDIDATE`，不武断判定直连 | Fake-IP 解释和上游出口 |
 | WSL Linux / Cowork helper | 有服务及启动关系 | Windows 侧包装/服务进程快照 | 必须独立 Linux 出口归因与可恢复隔离设计 |
 
 ## 4. A.6.1 验收门槛
 
-- [ ] 安全的 `HOST_ONLY` 只读脚本准备好；无 WFP、Firewall、Clash、WSL 或 Hyper-V 修改操作；
-- [ ] GitHub Windows PowerShell 5.1 **仅静态**语法、命令白名单、只读数据边界、只读保留变量冲突检查通过；
-- [ ] 用户在 HOST **自行决定**是否运行，先校验 SHA-256；正常 Claude 无需关闭，实验 VM 无需开机；
-- [ ] 用户若贴回统计输出，报告需标注“单次快照、完整 IP 未显示、短连接可能漏报、未证明防直连”；
-- [ ] 实际**未观察到**某类连接必须写作 `NOT_OBSERVED`，而非 `BLOCKED` / `SAFE`；
-- [ ] 再进行 A.7 的**离线隔离验证计划设计**，绝不可直接将 A.6 观察用于 HOST 改防火墙规则。
+- [x] 安全的 `HOST_ONLY` 只读脚本准备好；无 WFP、Firewall、Clash、WSL 或 Hyper-V 修改操作；
+- [x] GitHub Windows PowerShell 5.1 **仅静态**语法、命令白名单、只读数据边界、只读保留变量冲突检查通过；
+- [x] 用户在 HOST **自行决定**是否运行，先校验 SHA-256；正常 Claude 无需关闭，实验 VM 无需开机；
+- [x] 用户若贴回统计输出，报告需标注“单次快照、完整 IP 未显示、短连接可能漏报、未证明防直连”；
+- [x] 实际**未观察到**某类连接必须写作 `NOT_OBSERVED`，而非 `BLOCKED` / `SAFE`；
+- [x] 再进行 A.7 的**离线隔离验证计划设计**，绝不可直接将 A.6 观察用于 HOST 改防火墙规则。
 
 ## 4.1 A.6.1 已交付的被动统计脚本及审查状态
 
 - 已提交 [`CNG-HOST-READONLY-FLOW-SNAPSHOT-A61.ps1`](CNG-HOST-READONLY-FLOW-SNAPSHOT-A61.ps1)，源文件 SHA-256 **`FF05A32FA55A41F88BAFD5CB18CBD86ACC58F82ABF431F70BA607EAFCC0B93E6`**。
 - [GitHub Actions Windows 静态/纯函数测试 run 40481168246](https://github.com/KleeCat/claude-network-guard/actions/runs/40481168246) **SUCCESS**。检查 Windows PowerShell 5.1 解析、只读命令白名单、保留变量、文件重定向、原始 IP/路径输出 guard；另对 16 项**虚构 IP/进程关系输入**运行仅抽取的纯分类函数，全部 PASS。
-- **从未在 GitHub CI 执行整份观察脚本**，也没有在用户 HOST 上执行任何新命令。上一轮初始静态审查 workflow [run 40480869445](https://github.com/KleeCat/claude-network-guard/actions/runs/40480869445) 同样通过；纯函数 fixture 曾因测试用的 Windows 路径写成双反斜杠而失败，已纠正 fixture，之后的 run 40481168246 通过。用户 HOST 尚未运行，**不能把 fixture 通过当作真实网路测量完成**。
+- **从未在 GitHub CI 执行整份观察脚本**，；后续操作者在 HOST 自主运行了经过哈希校验的 A.6.1，退出码为 0。上一轮初始静态审查 workflow [run 40480869445](https://github.com/KleeCat/claude-network-guard/actions/runs/40480869445) 同样通过；纯函数 fixture 曾因测试用的 Windows 路径写成双反斜杠而失败，已纠正 fixture，之后的 run 40481168246 通过。HOST 采集已经完成，但**不能把 fixture 或 socket 快照等同于真实网络出口的完整归因**。
 - GitHub workflow 已恢复为仅手动 `workflow_dispatch`，没有自动执行入口。
-- A.6.1 脚本默认不要求管理员，不触发网络探测或写盘；只打印匿名分组汇总。请操作者先确认 SHA-256，再自愿在 HOST 普通 PowerShell 单次执行。
+- A.6.1 脚本默认不要求管理员，不触发网络探测或写盘；只打印匿名分组汇总。操作者已验证 SHA-256，并在 HOST 普通 PowerShell 运行一次（UTC 2026-10-27T09:32:22Z），成功结束。
 - **任何 A.6.1 结果都只代表瞬时 Windows socket 元数据**；没有 TCP 连接/没有 UDP endpoint 记录可能只是短连接已关闭、未授权枚举或 Linux 侧不可见，不能推断安全。
 
 ## 5. 当前决定
 
-A.5 已完成 33/33 纯离线测试；A.6 需要一个额外的 HOST 被动网络快照来缩小真实进程联网覆盖缺口；严格维持 **PRODUCTION NO-GO**。不修改 Claude、Clash/TUN、ChatGPT、Codex 或共享 WSL。若未来操作 Claude 本体，先提醒关闭并等待确认。
+A.5 33/33 纯离线测试完成；**A.6.1 HOST 被动快照已完成**（进程类别、85 个 TCP socket、2 个 UDP 本地 endpoint），匿名结果见 [A.6.1 实测记录](A61-HOST-FLOW-OBSERVATION-2026-10-27.md)。**A.7 仅隔离测试设计文档已完成**，见 [A.7 计划](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md)；任何 A.7 实验均未启动。严格维持 **PRODUCTION NO-GO**，不修改 Claude、Clash/TUN、ChatGPT、Codex 或共享 WSL。若未来操作 Claude 本体，必须先提醒正常关闭并等待确认。
