@@ -32,31 +32,49 @@ jobs:
             if ($actual -ine $pins[$name]) { throw "Source hash mismatch: $path" }
             Write-Host "PIN VERIFIED: $name $actual"
           }
-      - name: Compile Windows binaries WITHOUT running them
+      - name: Discover MSVC developer environment
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          if (-not (Test-Path $vswhere)) { throw 'Missing vswhere.exe' }
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'VSWHERE_NOT_FOUND' }
           $vsroot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
-          if (-not $vsroot) { throw 'MSVC installation not located' }
+          if (-not $vsroot) { throw 'MSVC_INSTALLATION_NOT_FOUND' }
           $vcvars = Join-Path $vsroot 'VC\Auxiliary\Build\vcvars64.bat'
-          if (-not (Test-Path $vcvars)) { throw 'vcvars64.bat not found' }
-          $src = 'claude-network-guard-v3.1.4\wfp_lab'
-          $cmd = Join-Path $env:RUNNER_TEMP 'cng-lab-compile.cmd'
-          @(
-            '@echo off',
-            'call "' + $vcvars + '" >nul || exit /b 1',
-            'if not exist build mkdir build',
-            'cl /nologo /W4 /EHsc /std:c++17 /O2 /Fo:build\CNG-WfpLab-readonly.obj /Fe:build\CNG-WfpLab.exe "' + $src + '\CNG-WfpLab.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib || exit /b 1',
-            'cl /nologo /W4 /EHsc /std:c++17 /O2 /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /Fo:build\CNG-WfpLab-lab.obj /Fe:build\CNG-WfpLab-LabEnabled.exe "' + $src + '\CNG-WfpLab.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib || exit /b 1',
-            'cl /nologo /W4 /EHsc /std:c++17 /O2 /Fo:build\CNG-LabProbe.obj /Fe:build\CNG-LabProbe.exe "' + $src + '\CNG-LabProbe.cpp" Ws2_32.lib || exit /b 1',
-            'dumpbin /headers build\CNG-WfpLab.exe > build\WfpLab-readonly-pe.txt || exit /b 1',
-            'dumpbin /headers build\CNG-WfpLab-LabEnabled.exe > build\WfpLab-lab-pe.txt || exit /b 1',
-            'dumpbin /headers build\CNG-LabProbe.exe > build\LabProbe-pe.txt || exit /b 1'
-          ) | Set-Content -LiteralPath $cmd -Encoding ASCII
-          & cmd.exe /d /c "`"$cmd`""
-          if ($LASTEXITCODE -ne 0) { throw "MSVC compile/inspect failed: $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw 'VCVARS64_NOT_FOUND' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CNG_VCVARS64=$vcvars" -Encoding utf8
+          Write-Host 'MSVC developer environment path registered for next CMD step.'
+      - name: Compile Windows binaries WITHOUT running them
+        shell: cmd
+        run: |
+          @echo off
+          if not defined CNG_VCVARS64 (
+            echo ERROR: CNG_VCVARS64 was not exported
+            exit /b 1
+          )
+          call "%CNG_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          where cl.exe
+          if errorlevel 1 exit /b 1
+          where dumpbin.exe
+          if errorlevel 1 exit /b 1
+          if not exist build mkdir build
+          if errorlevel 1 exit /b 1
+
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /Fo"build\CNG-WfpLab-readonly.obj" /Fe"build\CNG-WfpLab.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /Fo"build\CNG-WfpLab-lab.obj" /Fe"build\CNG-WfpLab-LabEnabled.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /Fo"build\CNG-LabProbe.obj" /Fe"build\CNG-LabProbe.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-LabProbe.cpp" Ws2_32.lib
+          if errorlevel 1 exit /b 1
+
+          dumpbin /headers "build\CNG-WfpLab.exe" > "build\WfpLab-readonly-pe.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /headers "build\CNG-WfpLab-LabEnabled.exe" > "build\WfpLab-lab-pe.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /headers "build\CNG-LabProbe.exe" > "build\LabProbe-pe.txt"
+          if errorlevel 1 exit /b 1
+          echo COMPILE_ONLY_COMPLETE_NO_BINARY_WAS_EXECUTED
       - name: Package artifact and fresh hashes (no execution)
         shell: pwsh
         run: |
