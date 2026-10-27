@@ -113,4 +113,13 @@
 - Microsoft [WFP netsh 诊断命令](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-wfp)
 - Microsoft [WSL mirrored 网络和 DNS](https://learn.microsoft.com/en-us/windows/wsl/networking)
 
+## 7. 追加进度：离线验收工具（2026-10-27）
+
+- [A.7.1 FIX5 过滤器读回静态审查](A71-FIX5-STATIC-READBACK-AND-ATTRIBUTION-REVIEW-2026-10-27.md)：发现条件语义逐值读回与分类事件 ID 归因缺失，**不推翻原 FIX5 的 5/5 回环行为结论**。
+- [A.7.2 离线证据质量检查](A72-OFFLINE-EVIDENCE-GATE-RESULTS-2026-10-27.md)：已实现并测试；最新源测试文件有 **45 项**纯 Python 回归案例（早期报告记录的是初始 42/42 版本），不能由此宣称过滤器实际命中或生产安全。
+- [FIX6 严格读回候选](wfp_lab/FIX6-STRICT-READBACK-COMPILE-ONLY-2026-10-27.md)：Windows CI 仅编译读回型与 lab-gated 型并检查导入表；**未执行/未交付二进制**。
+- [A.7.4 全仓库自检旁路修正](A74-SELF-AUDIT-AND-WORKFLOW-PRIVILEGES-2026-10-27.md)：**33/33** 纯离线测试；检查自己的工作流、包含行尾参数的触发器及 CI 权限放大。
+- [A.7.5 逐流出口证据模型](A75-PROXY-EGRESS-EVIDENCE-GATE-2026-10-27.md)：**42/42** 纯离线测试；严格区分 Windows socket、Fake-IP/TUN、可信代理入口、规则选择与独立上游出口；对 A.6.1 的 Desktop IPv6 / Code Fake-IP 桶仍输出 **INCONCLUSIVE**。
+- 上述结果仅表示设计/CI 门槛可用，**A7-01 至 A7-13 所有需要真实 WFP/隔离环境的验收案例均尚未执行**。不允许把 mock pass 当作网络泄漏证明，也不能据此部署到 HOST。
+
 **最终状态：** A.7 设计已准备好评审；没有任何 A.7 案例开始运行。原实验 VM 不开机、不接交换机，HOST、Claude、Clash、WSL 和所有防火墙保持原样。
