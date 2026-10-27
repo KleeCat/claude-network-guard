@@ -125,6 +125,20 @@ class RepositoryPreflightTests(unittest.TestCase):
         )
         self.expect("LAB_EXE_INVOCATION_FOUND", files)
 
+    def test_legacy_safety_warning_bullet_is_not_executable(self):
+        files = dict(self.files)
+        files[".github/workflows/old-build-notice.yml"] = self.workflow + (
+            b"      - explicit --lab-apply argument\n"
+        )
+        self.assertEqual(self.audit(files), ())
+
+    def test_non_comment_lab_apply_in_ci_still_fails(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] += (
+            b"  run: echo ./CNG-WfpLab.exe --lab-apply\n"
+        )
+        self.expect("LAB_EXE_INVOCATION_FOUND", files)
+
     def test_fix6_artifact_upload_is_denied(self):
         files = dict(self.files)
         files[guard.FIX6_WORKFLOW] += b"    uses: actions/upload-artifact@v4\n"
