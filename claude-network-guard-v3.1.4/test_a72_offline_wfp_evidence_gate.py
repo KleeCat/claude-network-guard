@@ -195,6 +195,40 @@ class A72EvidenceGateTests(unittest.TestCase):
         self.assertIn("DUPLICATE_FILTER_ROLE", result.gaps)
         self.assertNeverHostAuthorized(result)
 
+    def test_duplicate_filter_id_with_consistent_events_is_not_attributed(self):
+        # Without the metadata gate, this forged one-to-many mapping looked OK.
+        changed = self.filterChange(Role.ALL_IPV6, filter_id=101)
+        events = tuple(
+            replace(e, filter_id=101)
+            if e.case_name in ("TCP6-Block-7898", "UDP6-Block-7898") else e
+            for e in changed.drop_events
+        )
+        result = assess(replace(changed, drop_events=events))
+        self.assertFalse(result.metadata_readback_ok)
+        self.assertFalse(result.observed_drop_attribution_ok)
+        self.assertIn("DROP_ATTRIBUTION_FILTER_MAP_NOT_TRUSTWORTHY", result.gaps)
+        self.assertNeverHostAuthorized(result)
+
+    def test_wrong_filter_action_cannot_be_attributed_as_block(self):
+        # Matching event IDs cannot prove a declared PERMIT rule was our BLOCK.
+        result = assess(self.filterChange(
+            Role.WRONG_PORT_V4, action="FWP_ACTION_PERMIT"
+        ))
+        self.assertFalse(result.metadata_readback_ok)
+        self.assertFalse(result.observed_drop_attribution_ok)
+        self.assertIn("DROP_ATTRIBUTION_FILTER_MAP_NOT_TRUSTWORTHY", result.gaps)
+        self.assertNeverHostAuthorized(result)
+
+    def test_duplicate_filter_role_with_matching_events_is_not_attributed(self):
+        changed = replace(self.complete, filters=(
+            self.complete.filters + (self.complete.filters[0],)
+        ))
+        result = assess(changed)
+        self.assertFalse(result.metadata_readback_ok)
+        self.assertFalse(result.observed_drop_attribution_ok)
+        self.assertIn("DROP_ATTRIBUTION_FILTER_MAP_NOT_TRUSTWORTHY", result.gaps)
+        self.assertNeverHostAuthorized(result)
+
     def test_drop_event_without_filter_id_is_unattributed(self):
         changed = self.eventChange("TCP4-Block-7899", filter_id=None)
         result = assess(changed)

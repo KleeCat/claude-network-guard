@@ -180,7 +180,12 @@ def assess(evidence: Evidence) -> Assessment:
         by_probe[probe.case_name] = probe
 
     behavior_ok = True
-    attribution_ok = True
+    # A classify-drop ID match cannot validate an ambiguous filterId/role map
+    # or a filter with invalid metadata (layer, action, flags, or condition count).
+    # Keep full condition-value readback independent: FIX5 never collected it.
+    attribution_ok = meta_ok
+    if not meta_ok:
+        gaps.append("DROP_ATTRIBUTION_FILTER_MAP_NOT_TRUSTWORTHY")
     expected_names = {case[0] for case in REQUIRED_CASES}
     for probe in evidence.probes:
         if probe.case_name not in expected_names:

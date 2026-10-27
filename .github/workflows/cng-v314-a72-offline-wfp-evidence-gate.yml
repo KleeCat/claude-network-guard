@@ -2,6 +2,11 @@
 name: CNG v3.1.4 A7.2 offline WFP evidence completeness gate (NO WFP)
 on:
   workflow_dispatch:
+  # One-time validation of model-only regression tests; restore manual-only.
+  push:
+    paths:
+      - 'claude-network-guard-v3.1.4/a72_offline_wfp_evidence_gate.py'
+      - 'claude-network-guard-v3.1.4/test_a72_offline_wfp_evidence_gate.py'
 permissions:
   contents: read
 jobs:
@@ -37,7 +42,7 @@ jobs:
                           raise SystemExit('A72_FORBIDDEN_CALL:' + node.func.id)
           print('A72_PYTHON_IMPORT_AND_DIRECT_CALL_ALLOWLIST_PASSED')
           PY
-      - name: Run 42 pure-offline evidence acceptance tests
+      - name: Run 45 pure-offline evidence acceptance tests
         shell: bash
         run: |
           set -eu
