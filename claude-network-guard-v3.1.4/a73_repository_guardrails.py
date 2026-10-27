@@ -23,10 +23,39 @@ PINNED = {
 }
 # Match event keys with either empty or inline YAML values (e.g. push: {branches: [main]}).
 # Exact two-space event indentation matches the repository workflow conventions.
-MANUAL_ONLY_TRIGGER = re.compile(r"(?m)^ {2}(?:push|pull_request|schedule|workflow_run|repository_dispatch|workflow_call|release|issues|issue_comment|pull_request_target):(?=[ \t]|$)")
-WORKFLOW_ON = re.compile(r"(?m)^(?:on|'on'|\"on\"):\s*$")
-WORKFLOW_DISPATCH = re.compile(r"(?m)^\s{2}workflow_dispatch:\s*$")
+# A narrow, fail-closed static contract for top-level YAML trigger event keys.
+# This is not a general YAML parser; unsupported syntax is rejected.
+WORKFLOW_ON = re.compile(r"""^(?:on|'on'|"on"):\s*(?:#.*)?$""")
+EVENT_KEY = re.compile(r"^  ([A-Za-z][A-Za-z0-9_-]*):(?:\s|$)")
 READ_ONLY_PERMISSIONS = re.compile(r"(?m)^permissions:\s*\n\s{2}contents:\s*read\s*$")
+WRITE_CAPABILITY = re.compile(
+    r"(?m)^\s+(?:actions|attestations|checks|contents|deployments|"
+    r"discussions|id-token|issues|models|packages|pages|pull-requests|"
+    r"repository-projects|security-events|statuses):\s*write\b"
+)
+WRITE_ALL_PERMISSION = re.compile(r"(?m)^\s*permissions:\s*write-all\b")
+
+
+def workflow_event_keys(workflow_text: str) -> tuple[str, ...] | None:
+    """Extract event keys from one top-level on: mapping (or fail closed)."""
+    lines = workflow_text.splitlines()
+    starts = [i for i, line in enumerate(lines) if WORKFLOW_ON.fullmatch(line)]
+    if len(starts) != 1:
+        return None
+    events: list[str] = []
+    for line in lines[starts[0] + 1:]:
+        if line and not line[0].isspace() and not line.lstrip().startswith("#"):
+            break
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = EVENT_KEY.match(line)
+        if match:
+            events.append(match.group(1))
+        elif line.startswith("  ") and not line.startswith("    "):
+            return None
+    return tuple(events)
+
+
 def has_unsafe_lab_apply(workflow_text: str) -> bool:
     """Fail for executable lab-apply usage, allow the one known warning bullet.
 
@@ -79,8 +108,7 @@ class Finding:
     path: str
 
 
-def audit_text_files(files: Mapping[str, bytes],
-                     ignored_workflow: str | None = None) -> tuple[Finding, ...]:
+def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
     """Validate only stated invariants; never call any compiler or OS API."""
     found: list[Finding] = []
     for path, expected in PINNED.items():
@@ -110,15 +138,14 @@ def audit_text_files(files: Mapping[str, bytes],
         found.append(Finding("NO_WORKFLOWS_FOUND", ".github/workflows/"))
 
     for path in workflow_paths:
-        if path == ignored_workflow:
-            # Only used during one-time CI bootstrap; the committed self
-            # workflow is checked after restoring it to manual-only.
-            continue
         content = files[path].decode("utf-8")
-        if not WORKFLOW_ON.search(content) or not WORKFLOW_DISPATCH.search(content):
+        events = workflow_event_keys(content)
+        if events is None or "workflow_dispatch" not in events:
             found.append(Finding("WORKFLOW_NOT_MANUAL_DISPATCH", path))
-        if MANUAL_ONLY_TRIGGER.search(content):
+        if events is None or any(event != "workflow_dispatch" for event in events):
             found.append(Finding("UNEXPECTED_AUTOMATIC_TRIGGER", path))
+        if WRITE_CAPABILITY.search(content) or WRITE_ALL_PERMISSION.search(content):
+            found.append(Finding("ELEVATED_GITHUB_PERMISSION_FOUND", path))
         if not READ_ONLY_PERMISSIONS.search(content):
             found.append(Finding("MISSING_READONLY_CONTENTS_PERMISSION", path))
         if has_unsafe_lab_apply(content):
@@ -153,7 +180,7 @@ def load_repo_text(root: Path) -> dict[str, bytes]:
 def main() -> int:
     root = Path(__file__).resolve().parent.parent
     files = load_repo_text(root)
-    findings = audit_text_files(files, ignored_workflow=A73_SELF_WORKFLOW)
+    findings = audit_text_files(files)
     print("A73_REPOSITORY_AUDIT_WORKFLOW_COUNT=" +
           str(sum(1 for p in files if p.startswith(".github/workflows/"))))
     for finding in findings:
