@@ -3,9 +3,6 @@
 name: CNG v3.1.4 LAB FIX6 strict condition readback compile-only (NEVER RUN)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-lab-fix6-strict-readback-compile-only.yml'
 permissions:
   contents: read
 jobs:
