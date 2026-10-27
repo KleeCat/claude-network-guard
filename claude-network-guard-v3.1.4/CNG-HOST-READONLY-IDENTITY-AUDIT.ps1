@@ -38,9 +38,9 @@ Write-Host 'WINDOWS_PARENT_PROCESS_DOES_NOT_IMPLY_WSL_NETWORK_POLICY_COVERAGE'
 
 function Redact-Path([string]$value) {
     if ([string]::IsNullOrWhiteSpace($value)) { return '[path unavailable]' }
-    $home = $env:USERPROFILE.TrimEnd('\')
-    if ($value.StartsWith($home, [StringComparison]::OrdinalIgnoreCase)) {
-        return '%USERPROFILE%' + $value.Substring($home.Length)
+    $userProfileRoot = $env:USERPROFILE.TrimEnd('\')
+    if ($value.StartsWith($userProfileRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        return '%USERPROFILE%' + $value.Substring($userProfileRoot.Length)
     }
     return [regex]::Replace($value, '(?i)\\Users\\[^\\]+\\', '\Users\[USER]\')
 }
