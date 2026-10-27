@@ -1,10 +1,15 @@
-// Claude Network Guard v3.1.4 - LAB ONLY WFP prototype.
-// Windows SDK + MSVC required. NOT validated on Windows; do not deploy on a live host.
-// No Windows firewall profile changes, no persistent WFP objects, no global rules.
-// Only CNG-LabProbe.exe under %TEMP%\CNG-Lab can ever be targeted.
+// Claude Network Guard v3.1.4 - ISOLATED LAB FIX 1 - SOURCE ONLY.
+// Default build is read-only. The WFP writer exists only in an explicitly
+// opt-in Windows/Hyper-V laboratory build. NOT production protection.
+// No persistent WFP objects, no global filters, no firewall-profile changes.
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <winsock2.h>       // Must precede windows.h and iphlpapi.h.
 #include <windows.h>
+#include <iphlpapi.h>
 #include <fwpmu.h>
 #include <rpcdce.h>
 #include <algorithm>
@@ -19,6 +24,11 @@
 #pragma comment(lib, "Fwpuclnt.lib")
 #pragma comment(lib, "Rpcrt4.lib")
 #pragma comment(lib, "Advapi32.lib")
+#pragma comment(lib, "Iphlpapi.lib")
+
+#if defined(CNG_ENABLE_LAB_APPLY) && !defined(CNG_ACK_LAB_BUILD)
+#error CNG_ENABLE_LAB_APPLY requires the second explicit CNG_ACK_LAB_BUILD flag.
+#endif
 
 namespace {
 #if defined(CNG_ENABLE_LAB_APPLY)
@@ -28,118 +38,171 @@ constexpr wchar_t kVmValue[] = L"I_ACKNOWLEDGE_ISOLATED_VM";
 constexpr UINT32 kDynamicSession = FWPM_SESSION_FLAG_DYNAMIC;
 constexpr UINT8 kTcp = 6;
 constexpr UINT16 kProxyPort = 7898;
-constexpr UINT32 kLoopbackV4 = 0x7F000001;  // 127.0.0.1 in HOST byte order.
+constexpr UINT32 kLoopbackV4 = 0x7F000001; // IPv4 host order: 127.0.0.1.
+constexpr int kLabSeconds = 120;
 
 std::string WfpError(const char* action, DWORD code) {
     std::ostringstream out;
-    out << action << " failed (WFP/Win32 status 0x"
-        << std::hex << std::uppercase << code << ")";
+    out << action << " failed (0x" << std::hex << std::uppercase << code << ")";
     return out.str();
-}
-
-// Treat the four rules as an atomic laboratory policy. A failed add leaves no
-// partially committed filters. The dynamic session also cleans up on exit.
-// The default build does not compile the WFP write path at all.
-// CNG_ENABLE_LAB_APPLY may only be set for a separate, never-linked API-check
-// object or for deliberate lab-only mock tests. It is not set by the build script
-// for the distributed executable.
-struct WfpTransaction {
-    HANDLE engine;
-    bool active = false;
-    explicit WfpTransaction(HANDLE value) : engine(value) {
-        DWORD status = FwpmTransactionBegin0(engine, 0);
-        if (status != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmTransactionBegin0", status));
-        active = true;
-    }
-    void Commit() {
-        DWORD status = FwpmTransactionCommit0(engine);
-        if (status != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmTransactionCommit0", status));
-        active = false;
-    }
-    ~WfpTransaction() { if (active) FwpmTransactionAbort0(engine); }
-    WfpTransaction(const WfpTransaction&) = delete;
-    WfpTransaction& operator=(const WfpTransaction&) = delete;
-};
-
-std::wstring LabExePath() {
-    wchar_t buf[MAX_PATH + 2]{};
-    DWORD n = GetTempPathW(MAX_PATH, buf);
-    if (n == 0 || n >= MAX_PATH) throw std::runtime_error("GetTempPathW failed");
-    std::wstring p(buf);
-    if (p.back() != L'\\') p += L'\\';
-    return p + L"CNG-Lab\\CNG-LabProbe.exe";
-}
-
-// Fail closed if Windows does not clearly self-identify as a VM. This is only
-// a defense-in-depth check and is NOT proof of isolation from the host.
-bool IsRecognizedVirtualMachine() {
-    const wchar_t* valueNames[] = {L"SystemManufacturer", L"SystemProductName"};
-    std::wstring identity;
-    for (const auto* name : valueNames) {
-        wchar_t data[512]{};
-        DWORD bytes = sizeof(data);
-        DWORD type = 0;
-        auto status = RegGetValueW(HKEY_LOCAL_MACHINE,
-            L"HARDWARE\\DESCRIPTION\\System\\BIOS", name,
-            RRF_RT_REG_SZ, &type, data, &bytes);
-        if (status == ERROR_SUCCESS) {
-            identity += data;
-            identity += L" ";
-        }
-    }
-    std::transform(identity.begin(), identity.end(), identity.begin(),
-        [](wchar_t ch) { return static_cast<wchar_t>(towlower(ch)); });
-    const wchar_t* indicators[] = {
-        L"virtual machine", L"vmware", L"virtualbox", L"qemu",
-        L"kvm", L"parallels", L"bochs", L"xen"
-    };
-    for (const auto* needle : indicators) {
-        if (identity.find(needle) != std::wstring::npos) return true;
-    }
-    return false;
-}
-
-// No target path is accepted from arguments. The intended executable MUST be
-// exactly %TEMP%\CNG-Lab\CNG-LabProbe.exe; Claude or arbitrary EXEs cannot be supplied.
-void VerifyLabOnlyPreconditions(const std::wstring& path) {
-    if (!IsRecognizedVirtualMachine())
-        throw std::runtime_error("Machine is not recognized as an isolated test VM");
-
-    wchar_t env[128]{};
-    DWORD n = GetEnvironmentVariableW(kVmEnv, env, 128);
-    if (n == 0 || n >= 128 || wcscmp(env, kVmValue) != 0)
-        throw std::runtime_error("Missing explicit isolated-VM acknowledgement");
-
-    DWORD attrs = GetFileAttributesW(path.c_str());
-    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY))
-        throw std::runtime_error("CNG-LabProbe.exe absent at the exact lab path");
-
-    std::wcout << L"LAB TARGET: " << path << L"\n";
-    std::wcout << L"Type EXACTLY: " << kConfirm << L"\n> " << std::flush;
-    std::wstring input;
-    std::getline(std::wcin, input);
-    if (input != kConfirm)
-        throw std::runtime_error("Explicit operator acknowledgement missing");
 }
 
 struct Session {
     HANDLE engine = nullptr;
     FWP_BYTE_BLOB* appId = nullptr;
-    ~Session() {
-        if (appId) FwpmFreeMemory0(reinterpret_cast<void**>(&appId));
-        if (engine) FwpmEngineClose0(engine);  // Dynamic session deletes lab objects.
-    }
+    Session() = default;
     Session(const Session&) = delete;
     Session& operator=(const Session&) = delete;
-    Session() = default;
+    DWORD CloseEngine() {
+        if (!engine) return ERROR_SUCCESS;
+        const DWORD code = FwpmEngineClose0(engine);
+        if (code == ERROR_SUCCESS) engine = nullptr;
+        return code;
+    }
+    ~Session() {
+        if (appId) FwpmFreeMemory0(reinterpret_cast<void**>(&appId));
+        if (engine) {
+            const DWORD code = FwpmEngineClose0(engine);
+            if (code != ERROR_SUCCESS) {
+                std::cerr << "WARNING: FwpmEngineClose0 failed 0x"
+                          << std::hex << std::uppercase << code << "\n";
+            }
+        }
+    }
 };
 
-FWPM_FILTER_CONDITION0 AppIdentity(FWP_BYTE_BLOB* blob) {
+// Always roll back a transaction when any add/commit fails.
+// The Session destructor closes the dynamic session even after a commit.
+struct WfpTransaction {
+    HANDLE engine;
+    bool active = false;
+    explicit WfpTransaction(HANDLE value) : engine(value) {
+        const DWORD code = FwpmTransactionBegin0(engine, 0);
+        if (code != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmTransactionBegin0", code));
+        active = true;
+    }
+    WfpTransaction(const WfpTransaction&) = delete;
+    WfpTransaction& operator=(const WfpTransaction&) = delete;
+    void Commit() {
+        const DWORD code = FwpmTransactionCommit0(engine);
+        if (code != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmTransactionCommit0", code));
+        active = false;
+    }
+    ~WfpTransaction() {
+        if (active) {
+            const DWORD code = FwpmTransactionAbort0(engine);
+            if (code != ERROR_SUCCESS)
+                std::cerr << "WARNING: transaction abort failed 0x" << std::hex
+                          << std::uppercase << code << "\n";
+        }
+    }
+};
+
+std::wstring Lower(std::wstring value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](wchar_t c) { return static_cast<wchar_t>(towlower(c)); });
+    return value;
+}
+
+std::wstring BiosValue(const wchar_t* name) {
+    wchar_t text[512]{};
+    DWORD bytes = sizeof(text);
+    DWORD type = 0;
+    const DWORD code = RegGetValueW(HKEY_LOCAL_MACHINE,
+        L"HARDWARE\\DESCRIPTION\\System\\BIOS", name,
+        RRF_RT_REG_SZ, &type, text, &bytes);
+    if (code != ERROR_SUCCESS) throw std::runtime_error(WfpError("Read BIOS identity", code));
+    return Lower(std::wstring(text));
+}
+
+void RequireHyperVGuest() {
+    // Exact values were observed in the previously checked CNG-WFP-Lab VM.
+    // Neither value nor the environment token proves isolation by itself.
+    if (BiosValue(L"SystemManufacturer") != L"microsoft corporation" ||
+        BiosValue(L"SystemProductName") != L"virtual machine") {
+        throw std::runtime_error("LAB_ONLY: this is not the recognized Hyper-V guest");
+    }
+}
+
+void RequireNoLiveNetworkAdapters() {
+    // Defense in depth only: a guest cannot prove which Hyper-V switch is
+    // attached. The HOST must separately verify SwitchName is empty.
+    std::vector<unsigned char> memory(15 * 1024);
+    const ULONG options = GAA_FLAG_INCLUDE_ALL_INTERFACES |
+        GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+        GAA_FLAG_SKIP_DNS_SERVER;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        ULONG bytes = static_cast<ULONG>(memory.size());
+        const ULONG code = GetAdaptersAddresses(AF_UNSPEC, options, nullptr,
+            reinterpret_cast<PIP_ADAPTER_ADDRESSES>(memory.data()), &bytes);
+        if (code == ERROR_BUFFER_OVERFLOW) {
+            if (bytes <= memory.size() || bytes > (1024u * 1024u))
+                throw std::runtime_error("LAB_ONLY: adapter enumeration size is invalid");
+            memory.resize(bytes);
+            continue;
+        }
+        if (code != ERROR_SUCCESS)
+            throw std::runtime_error(WfpError("GetAdaptersAddresses", code));
+        for (auto* adapter = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(memory.data());
+             adapter != nullptr; adapter = adapter->Next) {
+            if (adapter->IfType != IF_TYPE_SOFTWARE_LOOPBACK &&
+                adapter->OperStatus == IfOperStatusUp) {
+                throw std::runtime_error("LAB_ONLY: non-loopback network adapter is UP");
+            }
+        }
+        return;
+    }
+    throw std::runtime_error("LAB_ONLY: adapter enumeration did not stabilize");
+}
+
+std::wstring LabExePath() {
+    wchar_t temp[MAX_PATH + 2]{};
+    const DWORD n = GetTempPathW(MAX_PATH, temp);
+    if (n == 0 || n >= MAX_PATH) throw std::runtime_error("GetTempPathW failed");
+    std::wstring path(temp);
+    if (path.empty() || path.compare(0, 2, L"\\\\") == 0)
+        throw std::runtime_error("LAB_ONLY: UNC temp path not permitted");
+    if (path.back() != L'\\') path += L'\\';
+    return path + L"CNG-Lab\\CNG-LabProbe.exe";
+}
+
+void RequireOrdinaryFile(const std::wstring& path, bool directory) {
+    const DWORD attrs = GetFileAttributesW(path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES)
+        throw std::runtime_error("LAB_ONLY: expected lab directory/file missing or inaccessible");
+    if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        ((attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) != directory) {
+        throw std::runtime_error("LAB_ONLY: unexpected directory/file or reparse point");
+    }
+}
+
+void VerifyLabOnlyPreconditions(const std::wstring& path) {
+    RequireHyperVGuest();
+    wchar_t token[128]{};
+    const DWORD n = GetEnvironmentVariableW(kVmEnv, token, 128);
+    if (n == 0 || n >= 128 || wcscmp(token, kVmValue) != 0)
+        throw std::runtime_error("LAB_ONLY: explicit environment acknowledgement missing");
+    const std::size_t pos = path.find_last_of(L'\\');
+    if (pos == std::wstring::npos || path.substr(pos + 1) != L"CNG-LabProbe.exe")
+        throw std::runtime_error("LAB_ONLY: unexpected probe name");
+    RequireOrdinaryFile(path.substr(0, pos), true);
+    RequireOrdinaryFile(path, false);
+    RequireNoLiveNetworkAdapters();
+    std::wcout << L"LAB TARGET: " << path << L"\n";
+    std::wcout << L"HOST must have verified CNG-WFP-Lab has NO connected virtual switch.\n";
+    std::wcout << L"Type EXACTLY: " << kConfirm << L"\n> " << std::flush;
+    std::wstring input;
+    if (!std::getline(std::wcin, input) || input != kConfirm)
+        throw std::runtime_error("LAB_ONLY: operator acknowledgement missing");
+    RequireNoLiveNetworkAdapters();
+}
+
+FWPM_FILTER_CONDITION0 AppIdentity(FWP_BYTE_BLOB* appId) {
     FWPM_FILTER_CONDITION0 c{};
     c.fieldKey = FWPM_CONDITION_ALE_APP_ID;
     c.matchType = FWP_MATCH_EQUAL;
     c.conditionValue.type = FWP_BYTE_BLOB_TYPE;
-    c.conditionValue.byteBlob = blob;
+    c.conditionValue.byteBlob = appId;
     return c;
 }
 
@@ -170,113 +233,140 @@ FWPM_FILTER_CONDITION0 NotTcp() {
     return c;
 }
 
-void AddBlock(Session& session, const GUID& layer, const GUID& sublayer,
-              const wchar_t* label, FWPM_FILTER_CONDITION0* conditions,
-              UINT32 count) {
+UINT64 AddBlock(Session& s, const GUID& layer, const GUID& sublayer,
+                const wchar_t* name, FWPM_FILTER_CONDITION0* conditions,
+                UINT32 conditionCount) {
     FWPM_FILTER0 filter{};
-    filter.displayData.name = const_cast<wchar_t*>(label);
-    // Zero flags deliberately omit FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT,
-    // keeping this BLOCK a hard block under WFP arbitration semantics.
+    filter.displayData.name = const_cast<wchar_t*>(name);
+    filter.displayData.description = const_cast<wchar_t*>(
+        L"CNG isolated lab, temporary app-specific hard block");
+    // Microsoft WFP: default FWP_ACTION_BLOCK is a hard block. Do NOT add
+    // FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT, which changes that behavior.
     filter.flags = 0;
-    filter.displayData.description = const_cast<wchar_t*>(L"CNG v3.1.4 lab-only dynamic filter; no persistent changes");
     filter.layerKey = layer;
     filter.subLayerKey = sublayer;
-    filter.weight.type = FWP_EMPTY;  // Automatically assigned weight.
-    filter.numFilterConditions = count;
+    filter.weight.type = FWP_EMPTY; // BFE assigns effective weight.
+    filter.numFilterConditions = conditionCount;
     filter.filterCondition = conditions;
     filter.action.type = FWP_ACTION_BLOCK;
-    DWORD code = FwpmFilterAdd0(session.engine, &filter, nullptr, nullptr);
+    UINT64 id = 0;
+    const DWORD code = FwpmFilterAdd0(s.engine, &filter, nullptr, &id);
     if (code != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmFilterAdd0", code));
-    std::wcout << L"Staged dynamic LAB filter (not yet committed): " << label << L"\n";
+    std::wcout << L"LAB_STAGED_FILTER " << name << L" id=" << id << L"\n";
+    return id;
 }
 
-void ApplyTemporaryFilters() {
+void CheckCommittedFilter(Session& s, UINT64 id, const GUID& layer,
+                          const GUID& sublayer, UINT32 conditionCount) {
+    FWPM_FILTER0* filter = nullptr;
+    const DWORD code = FwpmFilterGetById0(s.engine, id, &filter);
+    if (code != ERROR_SUCCESS || filter == nullptr)
+        throw std::runtime_error(WfpError("FwpmFilterGetById0", code));
+    const bool valid = (filter->flags == 0 &&
+        filter->action.type == FWP_ACTION_BLOCK &&
+        filter->numFilterConditions == conditionCount &&
+        IsEqualGUID(filter->layerKey, layer) &&
+        IsEqualGUID(filter->subLayerKey, sublayer));
+    FwpmFreeMemory0(reinterpret_cast<void**>(&filter));
+    if (!valid) throw std::runtime_error("LAB_ONLY: committed filter metadata differs");
+}
+
+void ApplyTemporaryFilters(const std::wstring& path) {
+    // Only called after all VM, path, adapter and interactive preconditions.
     Session s;
     FWPM_SESSION0 session{};
     session.flags = kDynamicSession;
-    session.displayData.name = const_cast<wchar_t*>(L"CNG v3.1.4 isolated lab ephemeral session");
+    session.displayData.name = const_cast<wchar_t*>(L"CNG v3.1.4-LAB-FIX1 dynamic VM session");
     DWORD code = FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, &session, &s.engine);
     if (code != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmEngineOpen0", code));
-
-    std::wstring path = LabExePath();
     code = FwpmGetAppIdFromFileName0(path.c_str(), &s.appId);
-    if (code != ERROR_SUCCESS || s.appId == nullptr)
-        throw std::runtime_error(WfpError("FwpmGetAppIdFromFileName0", code));
-
-    WfpTransaction txn(s.engine);
+    if (code != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmGetAppIdFromFileName0", code));
+    if (s.appId == nullptr) throw std::runtime_error("LAB_ONLY: WFP application ID was null");
 
     GUID sublayerKey{};
-    // In an isolated VM UuidCreate may return RPC_S_UUID_LOCAL_ONLY.
-    // This still produces a UUID usable as a machine-local sublayer key.
-    const RPC_STATUS uuidStatus = UuidCreate(&sublayerKey);
-    if (uuidStatus != RPC_S_OK && uuidStatus != RPC_S_UUID_LOCAL_ONLY)
-        throw std::runtime_error(WfpError("UuidCreate", static_cast<DWORD>(uuidStatus)));
-    FWPM_SUBLAYER0 sublayer{};
-    sublayer.subLayerKey = sublayerKey;
-    sublayer.displayData.name = const_cast<wchar_t*>(L"CNG v3.1.4 ISOLATED LAB sublayer");
-    sublayer.displayData.description = const_cast<wchar_t*>(L"Automatically removed at session end");
-    sublayer.weight = 0x100; // Lab only; exact arbitration must be tested on Windows.
-    code = FwpmSubLayerAdd0(s.engine, &sublayer, nullptr);
-    if (code != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmSubLayerAdd0", code));
+    const RPC_STATUS uuid = UuidCreate(&sublayerKey);
+    if (uuid != RPC_S_OK && uuid != RPC_S_UUID_LOCAL_ONLY)
+        throw std::runtime_error(WfpError("UuidCreate", static_cast<DWORD>(uuid)));
 
-    // WFP conditions within a single filter are ANDed. These 4 BLOCK filters
-    // collectively allow only NEW TCP/IPv4 connections to 127.0.0.1:7898,
-    // assuming no higher-priority conflicting policies. NO allow rules added.
-    FWPM_FILTER_CONDITION0 otherAddr[] = {AppIdentity(s.appId), NotV4ProxyAddress()};
-    AddBlock(s, FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey,
-             L"LAB block non-loopback IPv4", otherAddr, 2);
+    UINT64 ids[4]{};
+    {
+        WfpTransaction txn(s.engine);
+        FWPM_SUBLAYER0 sublayer{};
+        sublayer.subLayerKey = sublayerKey;
+        sublayer.displayData.name = const_cast<wchar_t*>(L"CNG ISOLATED LAB sublayer");
+        sublayer.displayData.description = const_cast<wchar_t*>(L"Deleted on dynamic session close");
+        sublayer.weight = 0x100; // Weight != proof of winning all classifications.
+        code = FwpmSubLayerAdd0(s.engine, &sublayer, nullptr);
+        if (code != ERROR_SUCCESS) throw std::runtime_error(WfpError("FwpmSubLayerAdd0", code));
 
-    FWPM_FILTER_CONDITION0 otherPort[] = {AppIdentity(s.appId), NotProxyPort()};
-    AddBlock(s, FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey,
-             L"LAB block all other IPv4 ports", otherPort, 2);
+        // Within a filter, conditions are ANDed. Four independent hard BLOCK
+        // filters collectively restrict only the exact LabProbe App ID.
+        FWPM_FILTER_CONDITION0 address[] = {AppIdentity(s.appId), NotV4ProxyAddress()};
+        ids[0] = AddBlock(s, FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey,
+            L"LAB block non-loopback IPv4", address, 2);
+        FWPM_FILTER_CONDITION0 port[] = {AppIdentity(s.appId), NotProxyPort()};
+        ids[1] = AddBlock(s, FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey,
+            L"LAB block other IPv4 ports", port, 2);
+        FWPM_FILTER_CONDITION0 protocol[] = {AppIdentity(s.appId), NotTcp()};
+        ids[2] = AddBlock(s, FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey,
+            L"LAB block non-TCP IPv4", protocol, 2);
+        FWPM_FILTER_CONDITION0 ipv6[] = {AppIdentity(s.appId)};
+        ids[3] = AddBlock(s, FWPM_LAYER_ALE_AUTH_CONNECT_V6, sublayerKey,
+            L"LAB block all IPv6", ipv6, 1);
 
-    FWPM_FILTER_CONDITION0 otherProtocol[] = {AppIdentity(s.appId), NotTcp()};
-    AddBlock(s, FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey,
-             L"LAB block non-TCP IPv4", otherProtocol, 2);
-
-    FWPM_FILTER_CONDITION0 anyV6[] = {AppIdentity(s.appId)};
-    AddBlock(s, FWPM_LAYER_ALE_AUTH_CONNECT_V6, sublayerKey,
-             L"LAB block all IPv6", anyV6, 1);
-
-    txn.Commit();  // All four rules enter force together, or none do.
-    std::wcout << L"LAB filters active only for CNG-LabProbe.exe for 25 seconds.\n";
-    std::wcout << L"They will be REMOVED when this dynamic session closes.\n";
-    Sleep(25000);
-    std::wcout << L"Closing dynamic WFP session now.\n";
+        RequireNoLiveNetworkAdapters(); // Repeat immediately before commit.
+        txn.Commit();
+    }
+    CheckCommittedFilter(s, ids[0], FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey, 2);
+    CheckCommittedFilter(s, ids[1], FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey, 2);
+    CheckCommittedFilter(s, ids[2], FWPM_LAYER_ALE_AUTH_CONNECT_V4, sublayerKey, 2);
+    CheckCommittedFilter(s, ids[3], FWPM_LAYER_ALE_AUTH_CONNECT_V6, sublayerKey, 1);
+    std::wcout << L"LAB_FILTERS_COMMITTED_AND_READBACK=4\n" << std::flush;
+    std::wcout << L"Temporary rules active for at most " << kLabSeconds
+               << L" seconds; only CNG-LabProbe.exe is targeted.\n" << std::flush;
+    for (int second = 0; second < kLabSeconds; ++second) {
+        Sleep(1000);
+        if (second % 2 == 0) RequireNoLiveNetworkAdapters();
+    }
+    const DWORD closeStatus = s.CloseEngine();
+    if (closeStatus != ERROR_SUCCESS)
+        throw std::runtime_error(WfpError("FwpmEngineClose0", closeStatus));
+    std::wcout << L"LAB_DYNAMIC_SESSION_CLOSED\n";
 }
-#endif  // CNG_ENABLE_LAB_APPLY
+#endif // CNG_ENABLE_LAB_APPLY
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    // No ambiguous options: a typo must not be reported as a successful test.
     if (argc != 1 && !(argc == 2 && wcscmp(argv[1], L"--lab-apply") == 0)) {
         std::wcerr << L"INVALID_ARGUMENT: use no arguments for dry-run; --lab-apply is VM-only.\n";
         return 2;
     }
-    const bool apply = argc == 2;
-    if (!apply) {
-        std::wcout << L"CNG WFP v3.1.4 LAB PROTOTYPE - DRY RUN ONLY\n"
-                   << L"No WFP operation performed.\n"
-                   << L"Test identity: %TEMP%\\CNG-Lab\\CNG-LabProbe.exe\n"
-                   << L"Planned dynamic, nonpersistent filters:\n"
-                   << L"  V4: app-id AND remote-address != 127.0.0.1 -> BLOCK\n"
-                   << L"  V4: app-id AND remote-port != 7898 -> BLOCK\n"
-                   << L"  V4: app-id AND protocol != TCP -> BLOCK\n"
-                   << L"  V6: app-id -> BLOCK\n"
-                   << L"This BUILD-ONLY executable cannot apply WFP policies.\n";
+    if (argc == 1) {
+        std::wcout << L"CNG WFP v3.1.4 LAB FIX 1 - DRY RUN\n"
+                   << L"No WFP API writes performed.\n"
+                   << L"Target: %TEMP%\\CNG-Lab\\CNG-LabProbe.exe (exact path)\n"
+                   << L"Planned app-ID hard BLOCK rules in temporary session:\n"
+                   << L"  IPv4 address != 127.0.0.1 -> BLOCK\n"
+                   << L"  IPv4 port != 7898 -> BLOCK\n"
+                   << L"  IPv4 protocol != TCP -> BLOCK\n"
+                   << L"  IPv6 any -> BLOCK\n";
+#if defined(CNG_ENABLE_LAB_APPLY)
+        std::wcout << L"Build mode: ISOLATED_VM_LAB_WRITER (can write only after gates).\n";
+#else
+        std::wcout << L"Build mode: READ_ONLY (no WFP write path compiled).\n";
+#endif
         return 0;
     }
 #if !defined(CNG_ENABLE_LAB_APPLY)
-    std::wcerr << L"APPLY_DISABLED_IN_BUILD: this executable has no WFP write path.\n";
+    std::wcerr << L"APPLY_DISABLED_IN_BUILD: no WFP write path exists.\n";
     return 2;
 #else
     try {
-        const auto path = LabExePath();
+        const std::wstring path = LabExePath();
         VerifyLabOnlyPreconditions(path);
-        ApplyTemporaryFilters();
+        ApplyTemporaryFilters(path);
         return 0;
     } catch (const std::exception& e) {
-        // Keep failures non-secret and noninteractive; destructors close dynamic sessions.
         std::cerr << "CNG_LAB_ABORT: " << e.what() << "\n";
         return 2;
     }

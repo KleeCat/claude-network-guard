@@ -1,88 +1,204 @@
-// CNG v3.1 lab-only probe: does not use Claude or log any secrets.
-// Default only attempts 127.0.0.1:7898. Numeric targets only; no DNS queries.
+// CNG v3.1.4 LAB-ONLY probe replacement.
+// All network destinations are EXACT loopback addresses. No DNS, Claude, or secrets.
+// Build on Windows with: cl /nologo /EHsc /W4 /std:c++17 CNG-LabProbe.cpp Ws2_32.lib
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <cerrno>
+#include <cwchar>
 #include <iostream>
 #include <string>
+#include <cstring>
+
 #pragma comment(lib, "Ws2_32.lib")
 
-// The probe intentionally refuses ALL non-loopback targets even when the
-// experimental filters are inactive. No public destinations are reachable.
+namespace {
+constexpr int kWaitSeconds = 3;
+constexpr char kUdpPing[] = "CNG_LAB_PING_001";
+constexpr char kUdpAck[] = "CNG_LAB_ACK_001";
+
+struct SocketOwner {
+    SOCKET s = INVALID_SOCKET;
+    ~SocketOwner() { if (s != INVALID_SOCKET) closesocket(s); }
+    SocketOwner(const SocketOwner&) = delete;
+    SocketOwner& operator=(const SocketOwner&) = delete;
+    SocketOwner() = default;
+};
+
+struct WinsockOwner {
+    bool ok = false;
+    WinsockOwner() { WSADATA wsa{}; ok = (WSAStartup(MAKEWORD(2, 2), &wsa) == 0); }
+    ~WinsockOwner() { if (ok) WSACleanup(); }
+};
+
+bool ParsePort(const std::wstring& value, unsigned short& port) {
+    if (value.empty()) return false;
+    for (wchar_t c : value) {
+        if (c < L'0' || c > L'9') return false;
+    }
+    wchar_t* end = nullptr;
+    errno = 0;
+    const unsigned long parsed = std::wcstoul(value.c_str(), &end, 10);
+    if (errno || !end || *end || parsed == 0 || parsed > 65535) return false;
+    port = static_cast<unsigned short>(parsed);
+    return true;
+}
+
+bool MakeLoopbackDestination(const std::wstring& ip, unsigned short port,
+                             sockaddr_storage& output, int& outputLen,
+                             int& family) {
+    std::memset(&output, 0, sizeof(output));
+    if (ip == L"127.0.0.1") {
+        sockaddr_in v4{};
+        v4.sin_family = AF_INET;
+        v4.sin_port = htons(port);
+        if (InetPtonW(AF_INET, L"127.0.0.1", &v4.sin_addr) != 1) return false;
+        std::memcpy(&output, &v4, sizeof(v4));
+        outputLen = sizeof(v4);
+        family = AF_INET;
+        return true;
+    }
+    if (ip == L"::1") {
+        sockaddr_in6 v6{};
+        v6.sin6_family = AF_INET6;
+        v6.sin6_port = htons(port);
+        if (InetPtonW(AF_INET6, L"::1", &v6.sin6_addr) != 1) return false;
+        std::memcpy(&output, &v6, sizeof(v6));
+        outputLen = sizeof(v6);
+        family = AF_INET6;
+        return true;
+    }
+    return false; // Reject even other numeric loopback forms by design.
+}
+
+bool TryTcp(int family, const sockaddr_storage& addr, int addrLen, int& lastError) {
+    SocketOwner owner;
+    owner.s = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (owner.s == INVALID_SOCKET) { lastError = WSAGetLastError(); return false; }
+    if (family == AF_INET6) {
+        DWORD v6Only = 1;
+        if (setsockopt(owner.s, IPPROTO_IPV6, IPV6_V6ONLY,
+                       reinterpret_cast<const char*>(&v6Only), sizeof(v6Only)) == SOCKET_ERROR) {
+            lastError = WSAGetLastError(); return false;
+        }
+    }
+    u_long nonblock = 1;
+    if (ioctlsocket(owner.s, FIONBIO, &nonblock) != 0) {
+        lastError = WSAGetLastError(); return false;
+    }
+    const int ret = connect(owner.s, reinterpret_cast<const sockaddr*>(&addr), addrLen);
+    if (ret == 0) return true;
+    lastError = WSAGetLastError();
+    if (lastError != WSAEWOULDBLOCK && lastError != WSAEINPROGRESS &&
+        lastError != WSAEALREADY) return false;
+
+    fd_set writeSet, exceptSet;
+    FD_ZERO(&writeSet);
+    FD_ZERO(&exceptSet);
+    FD_SET(owner.s, &writeSet);
+    FD_SET(owner.s, &exceptSet);
+    timeval wait{kWaitSeconds, 0};
+    const int ready = select(0, nullptr, &writeSet, &exceptSet, &wait);
+    if (ready <= 0) {
+        lastError = (ready == 0 ? WSAETIMEDOUT : WSAGetLastError());
+        return false;
+    }
+    int socketError = 0;
+    int errorLen = sizeof(socketError);
+    if (getsockopt(owner.s, SOL_SOCKET, SO_ERROR,
+                   reinterpret_cast<char*>(&socketError), &errorLen) == SOCKET_ERROR) {
+        lastError = WSAGetLastError(); return false;
+    }
+    if (socketError != 0) { lastError = socketError; return false; }
+    lastError = 0;
+    return true;
+}
+
+bool TryUdp(int family, const sockaddr_storage& addr, int addrLen, int& lastError) {
+    SocketOwner owner;
+    owner.s = socket(family, SOCK_DGRAM, IPPROTO_UDP);
+    if (owner.s == INVALID_SOCKET) { lastError = WSAGetLastError(); return false; }
+    if (family == AF_INET6) {
+        DWORD v6Only = 1;
+        if (setsockopt(owner.s, IPPROTO_IPV6, IPV6_V6ONLY,
+                       reinterpret_cast<const char*>(&v6Only), sizeof(v6Only)) == SOCKET_ERROR) {
+            lastError = WSAGetLastError(); return false;
+        }
+    }
+    const DWORD timeout = kWaitSeconds * 1000;
+    if (setsockopt(owner.s, SOL_SOCKET, SO_RCVTIMEO,
+                   reinterpret_cast<const char*>(&timeout), sizeof(timeout)) == SOCKET_ERROR) {
+        lastError = WSAGetLastError(); return false;
+    }
+    // For UDP, the first datagram is relevant to ALE_AUTH_CONNECT, not merely connect().
+    if (connect(owner.s, reinterpret_cast<const sockaddr*>(&addr), addrLen) == SOCKET_ERROR) {
+        lastError = WSAGetLastError(); return false;
+    }
+    const int sent = send(owner.s, kUdpPing, static_cast<int>(sizeof(kUdpPing) - 1), 0);
+    if (sent != static_cast<int>(sizeof(kUdpPing) - 1)) {
+        lastError = WSAGetLastError(); return false;
+    }
+    char reply[128]{};
+    const int got = recv(owner.s, reply, sizeof(reply), 0);
+    if (got == SOCKET_ERROR) { lastError = WSAGetLastError(); return false; }
+    if (got != static_cast<int>(sizeof(kUdpAck) - 1) ||
+        std::memcmp(reply, kUdpAck, sizeof(kUdpAck) - 1) != 0) {
+        lastError = WSAEPROTONOSUPPORT; // Unexpected response, not proof of a block.
+        return false;
+    }
+    lastError = 0;
+    return true;
+}
+
+void PrintUsage() {
+    std::wcout << L"LAB ONLY: CNG-LabProbe.exe [--tcp|--udp] [127.0.0.1|::1] [port]\n"
+               << L"Legacy usage: CNG-LabProbe.exe [127.0.0.1|::1] [port]\n"
+               << L"Defaults: TCP 127.0.0.1 7898\n"
+               << L"Only EXACT 127.0.0.1 and ::1 are permitted. No DNS or nonloopback.\n";
+}
+} // namespace
+
 int wmain(int argc, wchar_t** argv) {
-    const std::wstring target = (argc > 1 ? argv[1] : L"127.0.0.1");
-    int port = 7898;
-    if (argc > 2) {
-        try { port = std::stoi(argv[2]); }
-        catch (...) { std::wcerr << L"Invalid port\n"; return 2; }
+    if (argc > 1 && std::wstring(argv[1]) == L"--help") {
+        PrintUsage(); return 0;
     }
-    if (port <= 0 || port > 65535) return 2;
-    if (argc > 3) { std::wcerr << L"Too many arguments\n"; return 2; }
-    WSADATA wsa{};
-    if (WSAStartup(MAKEWORD(2,2), &wsa) != 0) return 3;
-    ADDRINFOW hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_protocol = IPPROTO_TCP;
-    hints.ai_flags = AI_NUMERICHOST | AI_NUMERICSERV;
-    ADDRINFOW* addresses = nullptr;
-    const auto portText = std::to_wstring(port);
-    int result = GetAddrInfoW(target.c_str(), portText.c_str(), &hints, &addresses);
-    if (result != 0) {
-        std::wcerr << L"Numeric IP required, not a hostname\n";
-        WSACleanup();
-        return 4;
+    bool udp = false;
+    int offset = 1;
+    if (argc > 1 && argv[1][0] == L'-') {
+        const std::wstring opt(argv[1]);
+        if (opt == L"--tcp") udp = false;
+        else if (opt == L"--udp") udp = true;
+        else { PrintUsage(); return 2; }
+        offset = 2;
     }
-    bool loopbackOnly = true;
-    for (ADDRINFOW* p = addresses; p; p = p->ai_next) {
-        if (p->ai_family == AF_INET) {
-            const auto* v4 = reinterpret_cast<const sockaddr_in*>(p->ai_addr);
-            const unsigned long hostIp = ntohl(v4->sin_addr.s_addr);
-            if ((hostIp & 0xFF000000UL) != 0x7F000000UL) loopbackOnly = false;
-        } else if (p->ai_family == AF_INET6) {
-            const auto* v6 = reinterpret_cast<const sockaddr_in6*>(p->ai_addr);
-            const unsigned char* bytes = reinterpret_cast<const unsigned char*>(&v6->sin6_addr);
-            bool isLocal = true;
-            for (int i = 0; i < 15; ++i) if (bytes[i] != 0) isLocal = false;
-            if (bytes[15] != 1) isLocal = false;
-            if (!isLocal) loopbackOnly = false;
-        } else {
-            loopbackOnly = false;
-        }
+    if (argc > offset + 2) { PrintUsage(); return 2; }
+    const std::wstring ip = (argc > offset ? argv[offset] : L"127.0.0.1");
+    unsigned short port = 7898;
+    if (argc > offset + 1 && !ParsePort(argv[offset + 1], port)) {
+        std::wcerr << L"INVALID_PORT\n"; return 2;
     }
-    if (!loopbackOnly) {
-        std::wcerr << L"LOOPBACK_ONLY: public/non-loopback target refused before connect\n";
-        FreeAddrInfoW(addresses);
-        WSACleanup();
-        return 5;
+    sockaddr_storage dest{};
+    int destLen = 0, family = 0;
+    // Reject before even starting Winsock or calling connect/send.
+    if (!MakeLoopbackDestination(ip, port, dest, destLen, family)) {
+        std::wcerr << L"LOOPBACK_ONLY: refused before socket creation\n";
+        return 2;
     }
-    SOCKET sock = INVALID_SOCKET;
-    bool connected = false;
-    for (ADDRINFOW* p = addresses; p; p = p->ai_next) {
-        sock = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
-        if (sock == INVALID_SOCKET) continue;
-        u_long nonblocking = 1;
-        ioctlsocket(sock, FIONBIO, &nonblocking);
-        const int rv = connect(sock, p->ai_addr, static_cast<int>(p->ai_addrlen));
-        if (rv == 0 || WSAGetLastError() == WSAEWOULDBLOCK) {
-            fd_set writeSet, errorSet;
-            FD_ZERO(&writeSet); FD_ZERO(&errorSet);
-            FD_SET(sock, &writeSet); FD_SET(sock, &errorSet);
-            timeval timeout{3, 0};
-            if (select(0, nullptr, &writeSet, &errorSet, &timeout) > 0 && FD_ISSET(sock, &writeSet)) {
-                int socketError = 1;
-                int errorLength = sizeof(socketError);
-                getsockopt(sock, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&socketError), &errorLength);
-                connected = socketError == 0;
-            }
-        }
-        closesocket(sock);
-        if (connected) break;
-    }
-    FreeAddrInfoW(addresses);
-    WSACleanup();
-    std::wcout << L"TCP_CONNECT_RESULT: " << (connected ? L"CONNECTED" : L"FAILED") << L"\n";
-    // This is a test result, not an assertion that a failure was caused by WFP.
-    return connected ? 0 : 1;
+    WinsockOwner winsock;
+    if (!winsock.ok) { std::wcerr << L"WSASTARTUP_FAILED\n"; return 3; }
+    int lastError = 0;
+    const bool ok = udp ? TryUdp(family, dest, destLen, lastError)
+                        : TryTcp(family, dest, destLen, lastError);
+    std::wcout << L"TRANSPORT=" << (udp ? L"UDP" : L"TCP")
+               << L" TARGET=" << ip << L":" << port << L"\n";
+    std::wcout << L"CNG_LAB_RESULT=" << (ok ? L"SUCCESS" : L"FAILED")
+               << L" WSA_ERROR=" << lastError << L"\n";
+    if (!udp) std::wcout << L"TCP_CONNECT_RESULT: "
+                         << (ok ? L"CONNECTED" : L"FAILED") << L"\n";
+    else std::wcout << L"UDP_ACK_RESULT: "
+                    << (ok ? L"RECEIVED" : L"FAILED") << L"\n";
+    // Failure alone is NEVER evidence of WFP blocking.
+    return ok ? 0 : 1;
 }
