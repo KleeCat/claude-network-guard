@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A6.1 HOST passive flow snapshot static audit (NO EXECUTION)
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-host-a61-flow-snapshot-static-check.yml'
 permissions:
   contents: read
 jobs:
@@ -82,3 +85,59 @@ jobs:
           }
           Write-Host 'A61_RAW_DATA_OUTPUT_GUARD_PASSED'
           Write-Host 'A61_STATIC_ONLY_SCRIPT_NEVER_EXECUTED'
+
+      - name: Execute isolated pure functions with fake addresses/processes ONLY
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'claude-network-guard-v3.1.4/CNG-HOST-READONLY-FLOW-SNAPSHOT-A61.ps1'
+          $tokens = $null
+          $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $source -ErrorAction Stop).Path,
+              [ref]$tokens, [ref]$errors
+          )
+          if (@($errors).Count -ne 0) { throw 'A61_FIXTURE_PARSE_FAILED' }
+          $names = @('Get-CngCategory','Get-AddressCategory',
+              'Get-PortCategory','Get-StateCategory')
+          $definitions = @($ast.FindAll({
+              param($node)
+              return ($node -is [System.Management.Automation.Language.FunctionDefinitionAst])
+          }, $true))
+          if ($definitions.Count -ne 4) { throw 'A61_UNEXPECTED_FUNCTION_COUNT' }
+          foreach ($def in $definitions) {
+              if ($names -notcontains $def.Name) { throw 'A61_UNEXPECTED_FUNCTION' }
+          }
+          # Only evaluate extracted function definitions, never the observer script.
+          $functionsOnly = ($definitions | ForEach-Object { $_.Extent.Text }) -join [Environment]::NewLine
+          $functionBlock = [ScriptBlock]::Create($functionsOnly)
+          . $functionBlock
+          function Assert-A61([string]$label,[string]$expected,[string]$observed) {
+              if ($expected -ne $observed) {
+                  throw ('A61_FIXTURE_MISMATCH ' + $label + ' expected=' + $expected + ' actual=' + $observed)
+              }
+              Write-Host ('A61_FIXTURE_PASS=' + $label)
+          }
+          Assert-A61 'v4loopback' 'V4_LOOPBACK' (Get-AddressCategory '127.0.0.1')
+          Assert-A61 'v4private' 'V4_PRIVATE' (Get-AddressCategory '10.10.0.1')
+          Assert-A61 'v4fakeipcandidate' 'V4_BENCHMARK_FAKEIP_CANDIDATE' (Get-AddressCategory '198.18.0.1')
+          Assert-A61 'v4internet' 'V4_OTHER_OR_GLOBAL' (Get-AddressCategory '1.1.1.1')
+          Assert-A61 'v6loopback' 'V6_LOOPBACK' (Get-AddressCategory '::1')
+          Assert-A61 'v6unique' 'V6_UNIQUE_LOCAL' (Get-AddressCategory 'fd00::1')
+          Assert-A61 'v4mapped' 'MAPPED_V4_LOOPBACK' (Get-AddressCategory '::ffff:127.0.0.1')
+          Assert-A61 'notanip' 'ADDRESS_UNKNOWN' (Get-AddressCategory 'not-an-address')
+          Assert-A61 'proxyport' 'PORT_7898_PROXY_CANDIDATE' (Get-PortCategory 7898)
+          Assert-A61 'otherport' 'PORT_OTHER' (Get-PortCategory 7899)
+          Assert-A61 'established' 'ESTABLISHED' (Get-StateCategory 'Established')
+          Assert-A61 'connecting' 'CONNECTING' (Get-StateCategory 'SynSent')
+          $parent = [pscustomobject]@{Name='claude.exe';ProcessId=10;ParentProcessId=0;ExecutablePath='C:\\Fake\\claude.exe'}
+          $helper = [pscustomobject]@{Name='bash.exe';ProcessId=11;ParentProcessId=10;ExecutablePath='C:\\Fake\\bash.exe'}
+          $desktop = [pscustomobject]@{Name='claude.exe';ProcessId=12;ParentProcessId=0;ExecutablePath='C:\\Program Files\\WindowsApps\\Claude_3.0\\app\\Claude.exe'}
+          $code = [pscustomobject]@{Name='claude.exe';ProcessId=13;ParentProcessId=0;ExecutablePath='C:\\Users\\Fake\\claude-code\\2.1\\claude.exe'}
+          $wsl = [pscustomobject]@{Name='wsl.exe';ProcessId=14;ParentProcessId=10;ExecutablePath='C:\\Fake\\wsl.exe'}
+          $byPid = @{'10'=$parent}
+          Assert-A61 'helperparent' 'CLAUDE_HELPER_PARENT_CANDIDATE' (Get-CngCategory $helper $byPid)
+          Assert-A61 'msixdesktop' 'CLAUDE_DESKTOP_PATH_CANDIDATE' (Get-CngCategory $desktop $byPid)
+          Assert-A61 'claudecode' 'CLAUDE_CODE_PATH_CANDIDATE' (Get-CngCategory $code $byPid)
+          Assert-A61 'wslwrapper' 'WSL_WINDOWS_WRAPPER_NOT_LINUX_ATTRIBUTION' (Get-CngCategory $wsl $byPid)
+          Write-Host 'A61_PURE_FIXTURES_PASSED_NO_LIVE_INVENTORY_EXECUTED'
