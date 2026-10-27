@@ -175,16 +175,78 @@ class RepositoryPreflightTests(unittest.TestCase):
         )
         self.expect("FIX6_PE_IMPORT_SAFETY_CHECK_MISSING", files)
 
-    def test_self_bootstrap_skip_applies_only_to_named_workflow(self):
-        own = guard.A73_SELF_WORKFLOW
+    def test_self_workflow_checked_including_inline_push(self):
         files = dict(self.files)
-        files[own] = self.workflow.replace(
-            b"  workflow_dispatch:\n", b"  workflow_dispatch:\n  push:\n"
+        files[guard.A73_SELF_WORKFLOW] = self.workflow.replace(
+            b"  workflow_dispatch:\n",
+            b"  workflow_dispatch:\n  push: [main]\n"
         )
-        with patch.dict(guard.PINNED, self.good_hashes, clear=True):
-            self.assertEqual(guard.audit_text_files(files, ignored_workflow=own), ())
-            errors = guard.audit_text_files(files)
-        self.assertIn("UNEXPECTED_AUTOMATIC_TRIGGER", [e.code for e in errors])
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_self_workflow_when_manual_only_is_accepted(self):
+        files = dict(self.files)
+        files[guard.A73_SELF_WORKFLOW] = self.workflow
+        self.assertEqual(self.audit(files), ())
+
+    def test_inline_push_list_is_rejected(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n",
+            b"  workflow_dispatch:\n  push: [main]\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_inline_push_mapping_is_rejected(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n",
+            b"  workflow_dispatch:\n  push: {branches: [main]}\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_unknown_automatic_trigger_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n",
+            b"  workflow_dispatch:\n  deployment_status:\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_scalar_on_shorthand_is_not_accepted(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"on:\n  workflow_dispatch:\n",
+            b"on: [workflow_dispatch, push]\n"
+        )
+        self.expect("WORKFLOW_NOT_MANUAL_DISPATCH", files)
+
+    def test_duplicate_on_sections_fail_closed(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] += (
+            b"on:\n  workflow_dispatch:\n"
+        )
+        self.expect("WORKFLOW_NOT_MANUAL_DISPATCH", files)
+
+    def test_nested_job_write_permission_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] += (
+            b"    permissions:\n      contents: write\n"
+        )
+        self.expect("ELEVATED_GITHUB_PERMISSION_FOUND", files)
+
+    def test_write_all_permission_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] += (
+            b"    permissions: write-all\n"
+        )
+        self.expect("ELEVATED_GITHUB_PERMISSION_FOUND", files)
+
+    def test_comment_with_push_keyword_is_not_a_trigger(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] += (
+            b"# push: [main] is forbidden; this is a comment\n"
+        )
+        self.assertEqual(self.audit(files), ())
 
     def test_an_other_workflow_cannot_bypass_manual_only_gate(self):
         files = dict(self.files)
