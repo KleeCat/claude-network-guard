@@ -3,9 +3,6 @@
 name: CNG v3.1.4 HOST Phase A.2 static-only identity audit (NEVER RUN SCRIPT)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-host-identity-readonly-static-check.yml'
 permissions:
   contents: read
 jobs:
