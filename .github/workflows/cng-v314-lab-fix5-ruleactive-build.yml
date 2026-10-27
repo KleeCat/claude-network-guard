@@ -1,0 +1,81 @@
+# Build-only isolated WFP FIX5 ruleactive one-shot loopback build. Never execute binaries in CI.
+name: CNG v3.1.4 LAB FIX5 RuleActive automated loopback Windows build (NEVER RUN)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-lab-fix5-ruleactive-build.yml'
+permissions:
+  contents: read
+jobs:
+  build-only:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout private repository
+        uses: actions/checkout@v4
+      - name: Verify FIX5 RuleActive source SHA-256 pin
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX5-RuleActiveAuto.cpp'
+          $expected = '07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA'
+          if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw 'FIX5_DIAGNOSTIC_SOURCE_MISSING' }
+          $actual = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          if ($actual -ine $expected) { throw 'FIX5_DIAGNOSTIC_SOURCE_HASH_MISMATCH' }
+          Write-Host "PIN VERIFIED: $source $actual"
+      - name: Discover MSVC developer environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'VSWHERE_NOT_FOUND' }
+          $vsroot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vsroot) { throw 'MSVC_INSTALLATION_NOT_FOUND' }
+          $vcvars = Join-Path $vsroot 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw 'VCVARS64_NOT_FOUND' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CNG_VCVARS64=$vcvars" -Encoding utf8
+          Write-Host 'MSVC environment registered.'
+      - name: Compile FIX5 RuleActive binaries WITHOUT running them
+        shell: cmd
+        run: |
+          @echo off
+          if not defined CNG_VCVARS64 exit /b 1
+          call "%CNG_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          where cl.exe
+          if errorlevel 1 exit /b 1
+          where dumpbin.exe
+          if errorlevel 1 exit /b 1
+          if not exist build mkdir build
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /Fo"build\CNG-WfpLab-FIX5-readonly.obj" /Fe"build\CNG-WfpLab-FIX5-Readonly.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-FIX5-RuleActiveAuto.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /Fo"build\CNG-WfpLab-FIX5-lab.obj" /Fe"build\CNG-WfpLab-FIX5-RuleActiveAuto-LabEnabled.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-FIX5-RuleActiveAuto.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /headers "build\CNG-WfpLab-FIX5-Readonly.exe" > "build\WfpLab-FIX5-readonly-pe.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /headers "build\CNG-WfpLab-FIX5-RuleActiveAuto-LabEnabled.exe" > "build\WfpLab-FIX5-lab-pe.txt"
+          if errorlevel 1 exit /b 1
+          echo COMPILE_ONLY_COMPLETE_NO_BINARY_WAS_EXECUTED
+      - name: Package hashes and RuleActive binaries without execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($exe in @('CNG-WfpLab-FIX5-Readonly.exe','CNG-WfpLab-FIX5-RuleActiveAuto-LabEnabled.exe')) {
+            if (-not (Test-Path -LiteralPath (Join-Path 'build' $exe) -PathType Leaf)) { throw "Missing $exe" }
+          }
+          $items = @(Get-ChildItem -LiteralPath build -File | Sort-Object Name)
+          $lines = @($items | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          })
+          $lines | Set-Content -LiteralPath 'build/SHA256SUMS.txt' -Encoding ASCII
+          Get-Content -LiteralPath 'build/SHA256SUMS.txt'
+          Write-Host 'COMPILE-ONLY: NO EXE WAS EXECUTED; NO WFP RULE WAS INSTALLED'
+      - name: Upload temporary private RuleActive artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CNG-v3.1.4-LAB-FIX5-RULEACTIVE-NOT-RUN
+          path: build/
+          retention-days: 1
+          if-no-files-found: error
