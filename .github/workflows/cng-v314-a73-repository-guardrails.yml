@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.3 repository safety preflight (NO WFP)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a73-repository-guardrails.yml'
 permissions:
   contents: read
 jobs:
