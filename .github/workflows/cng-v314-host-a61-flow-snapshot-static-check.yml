@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A6.1 HOST passive flow snapshot static audit (NO EXECUTION)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-host-a61-flow-snapshot-static-check.yml'
 permissions:
   contents: read
 jobs:
