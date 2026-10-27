@@ -11,6 +11,20 @@ from a75_offline_egress_evidence import (
 class A75EgressEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.proxy = synthetic_proxy_example()
+        # A WFP deny may precede ESTABLISHED socket creation and has no
+        # upstream egress or TUN/Mihomo boundary evidence.
+        self.drop = replace(
+            self.proxy,
+            socket_count=0,
+            route_selected=Rule.REJECT,
+            egress_observed=Egress.DENIED_WITH_FILTER_EVENT,
+            captured_peer_to_boundary=False,
+            independent_egress_witness=False,
+            proxy_ingress_owner_verified=False,
+            connection_attempt_observed=True,
+            independent_drop_event_witness=True,
+            wfp_drop_event_filter_attributed=True,
+        )
 
     def checkSafety(self, result: Assessment):
         self.assertFalse(result.host_mutation_authorized)
@@ -189,22 +203,15 @@ class A75EgressEvidenceTests(unittest.TestCase):
         self.assessIs(probe, Verdict.ROUTE_EGRESS_CONFLICT)
 
     def test_reject_rule_without_wfp_event_not_proven(self):
-        probe = replace(self.proxy, route_selected=Rule.REJECT,
-                        egress_observed=Egress.DENIED_WITH_FILTER_EVENT,
-                        wfp_drop_event_filter_attributed=False)
+        probe = replace(self.drop, wfp_drop_event_filter_attributed=False)
         result = self.assessIs(probe, Verdict.INCONCLUSIVE)
         self.assertIn("REJECT_FILTER_ID_EVENT_UNATTRIBUTED", result.reasons)
 
     def test_reject_wfp_event_with_id_can_only_prove_synthetic_case(self):
-        probe = replace(self.proxy, route_selected=Rule.REJECT,
-                        egress_observed=Egress.DENIED_WITH_FILTER_EVENT,
-                        wfp_drop_event_filter_attributed=True)
-        self.assessIs(probe, Verdict.SYNTHETIC_REJECT_PATH_CONSISTENT)
+        self.assessIs(self.drop, Verdict.SYNTHETIC_REJECT_PATH_CONSISTENT)
 
     def test_unknown_rule_with_wfp_drop_event_is_case_only(self):
-        probe = replace(self.proxy, route_selected=Rule.UNKNOWN,
-                        egress_observed=Egress.DENIED_WITH_FILTER_EVENT,
-                        wfp_drop_event_filter_attributed=True)
+        probe = replace(self.drop, route_selected=Rule.UNKNOWN)
         self.assessIs(probe, Verdict.SYNTHETIC_REJECT_PATH_CONSISTENT)
 
     def test_reject_rule_without_drop_event_not_proof(self):
@@ -240,6 +247,97 @@ class A75EgressEvidenceTests(unittest.TestCase):
         result = self.assessIs(probe, Verdict.OUT_OF_SCOPE)
         self.assertFalse(result.global_no_leak_proven)
 
+    # A7.5.1: isolate WFP denial from actual external egress.
+    def test_preconnect_wfp_drop_does_not_require_established_socket(self):
+        result = self.assessIs(
+            self.drop, Verdict.SYNTHETIC_REJECT_PATH_CONSISTENT
+        )
+        self.assertIn("ONE_SIMULATED_WFP_DENIAL_ONLY", result.reasons)
+
+    def test_preconnect_wfp_drop_does_not_require_proxy_upstream(self):
+        self.assertEqual(self.drop.socket_count, 0)
+        self.assertFalse(self.drop.independent_egress_witness)
+        self.assertFalse(self.drop.captured_peer_to_boundary)
+        self.assertFalse(self.drop.proxy_ingress_owner_verified)
+        self.assessIs(self.drop, Verdict.SYNTHETIC_REJECT_PATH_CONSISTENT)
+
+    def test_unobserved_connect_attempt_with_zero_socket_not_a_drop(self):
+        probe = replace(self.drop, connection_attempt_observed=False)
+        self.assessIs(probe, Verdict.NOT_OBSERVED)
+
+    def test_unobserved_attempt_with_stale_socket_is_inconclusive(self):
+        probe = replace(self.drop, socket_count=1,
+                        connection_attempt_observed=False)
+        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
+        self.assertIn("WFP_DENIED_ATTEMPT_NOT_OBSERVED", result.reasons)
+
+    def test_denied_attempt_requires_independent_event_witness(self):
+        probe = replace(self.drop, independent_drop_event_witness=False)
+        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
+        self.assertIn("INDEPENDENT_WFP_DROP_EVENT_MISSING", result.reasons)
+
+    def test_denied_attempt_requires_filter_id_attribution(self):
+        probe = replace(self.drop, wfp_drop_event_filter_attributed=False)
+        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
+        self.assertIn("REJECT_FILTER_ID_EVENT_UNATTRIBUTED", result.reasons)
+
+    def test_wfp_drop_event_must_match_same_attempt(self):
+        probe = replace(self.drop, same_flow_correlated=False)
+        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
+        self.assertIn("DROP_EVENT_NOT_SAME_CONNECTION_ATTEMPT", result.reasons)
+
+    def test_wfp_drop_event_window_must_match_attempt(self):
+        probe = replace(self.drop, synchronized_time_window=False)
+        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
+        self.assertIn("DROP_EVENT_AND_ATTEMPT_TIME_WINDOW_NOT_ALIGNED",
+                      result.reasons)
+
+    def test_wfp_block_without_fakeip_mapping_can_be_correlated(self):
+        probe = replace(self.drop, peer=PeerBucket.V4_FAKEIP_CANDIDATE,
+                        fakeip_mapping_correlated=False)
+        self.assessIs(probe, Verdict.SYNTHETIC_REJECT_PATH_CONSISTENT)
+
+    def test_preconnect_drop_with_proxy_rule_is_conflicting_evidence(self):
+        probe = replace(self.drop, route_selected=Rule.PROXY_NODE)
+        result = self.assessIs(probe, Verdict.ROUTE_EGRESS_CONFLICT)
+        self.assertIn("ROUTE_SELECTED_BUT_FILTER_DENIED_SAME_ATTEMPT",
+                      result.reasons)
+
+    def test_preconnect_drop_with_direct_rule_is_conflicting_evidence(self):
+        probe = replace(self.drop, route_selected=Rule.DIRECT)
+        self.assessIs(probe, Verdict.ROUTE_EGRESS_CONFLICT)
+
+    def test_aggregate_socket_bucket_cannot_claim_proxy_single_flow(self):
+        probe = replace(self.proxy, socket_count=2)
+        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
+        self.assertIn("AGGREGATE_SOCKETS_NOT_INDIVIDUAL_FLOW_EVIDENCE",
+                      result.reasons)
+
+    def test_aggregate_socket_bucket_cannot_claim_direct_single_flow(self):
+        probe = replace(self.proxy, socket_count=3,
+                        route_selected=Rule.DIRECT,
+                        egress_observed=Egress.CLIENT_DIRECT)
+        self.assessIs(probe, Verdict.INCONCLUSIVE)
+
+    def test_aggregate_socket_bucket_cannot_claim_wfp_drop_single_flow(self):
+        probe = replace(self.drop, socket_count=2)
+        self.assessIs(probe, Verdict.INCONCLUSIVE)
+
+    def test_positive_socket_count_zero_with_attempt_is_not_egress(self):
+        probe = replace(self.proxy, socket_count=0,
+                        connection_attempt_observed=True)
+        self.assessIs(probe, Verdict.NOT_OBSERVED)
+
+    def test_wfp_drop_without_windows_appid_is_not_attributed(self):
+        probe = replace(self.drop, app_identity_attributed=False)
+        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
+        self.assertIn("WINDOWS_EXE_APPID_NOT_ATTRIBUTED", result.reasons)
+
+    def test_wfp_drop_negative_socket_count_is_invalid(self):
+        probe = replace(self.drop, socket_count=-1)
+        result = self.assessIs(probe, Verdict.INCONCLUSIVE)
+        self.assertIn("INVALID_NEGATIVE_SOCKET_COUNT", result.reasons)
+
     def test_all_verdicts_are_non_authorizing(self):
         candidates = [
             self.proxy,
@@ -247,9 +345,7 @@ class A75EgressEvidenceTests(unittest.TestCase):
             replace(self.proxy, route_selected=Rule.DIRECT),
             replace(self.proxy, route_selected=Rule.DIRECT,
                     egress_observed=Egress.CLIENT_DIRECT),
-            replace(self.proxy, route_selected=Rule.REJECT,
-                    egress_observed=Egress.DENIED_WITH_FILTER_EVENT,
-                    wfp_drop_event_filter_attributed=True),
+            self.drop,
             replace(self.proxy, workload=Workload.NON_TARGET),
             replace(self.proxy, socket_count=0),
         ]
