@@ -109,6 +109,14 @@
 - 不为查网络而调用 `wsl.exe` 启动新的 WSL Linux 进程；不读任何 Linux 进程的会话内容。
 - **A.3.1 的结果仍是观察性证据**，不等于真正路由防泄漏验证。
 
+### A.3.1 脚本及静态审查交付（2026-10-27）
+
+- 已提交 [只读 HOST 状态观察脚本](CNG-HOST-READONLY-NETWORK-BOUNDARY-A31.ps1)；只检查本地 TCP 7898 监听、`%USERPROFILE%\.wslconfig` 中的白名单字段、WSL Hyper-V 防火墙 ActiveStore 的部分设置与规则数量。
+- Windows PowerShell 5.1 **仅解析/AST 检查** GitHub Actions [run 40476301602](https://github.com/KleeCat/claude-network-guard/actions/runs/40476301602) **success**：语法、只读命令白名单、保留变量冲突、文件重定向检查全部通过；**脚本未在 CI 执行**。
+- 源脚本 SHA-256：`5CF221E0CFDCB57086216F977E3C7DA0C6F321AEC7BDFAC880EE8AD7226CA8E8`。工作流已恢复为仅手动触发。
+- 尚未收到 HOST 执行输出；A.3.1 的 WSL 当前模式与防火墙状态仍为 **UNKNOWN**。只能用户在 HOST 普通 PowerShell 主动决定是否运行，并先核验下载文件哈希。
+- 工具只读、不会修改或关闭任何 Claude 进程；如未来需要修改 Claude 本体，必须先告知用户正常关闭 Claude 并等待确认。
+
 ## 6. 后续 Go / No-Go
 
 A.3.1 只读观察 → A.4 零写入策略及失效状态模拟 → 独立隔离环境中的定向 WFP/WSL/代理异常对照 → 安全评审 → 才能讨论受控试点与 HOST 保护。缺少任意关键证据，结论仍为 **NO-GO**。
