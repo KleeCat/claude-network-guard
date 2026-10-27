@@ -1,0 +1,160 @@
+"""Synthetic-only regression tests for CNG A7.3 repository guardrails."""
+import hashlib
+import unittest
+from unittest.mock import patch
+
+import a73_repository_guardrails as guard
+
+
+class RepositoryPreflightTests(unittest.TestCase):
+    def setUp(self):
+        self.fix5 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n").encode()
+        self.fix6 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
+                     "\n".join(guard.REQUIRED_FIX6_EXTRA) + "\n").encode()
+        self.workflow = ("name: fixture\non:\n  workflow_dispatch:\n"
+                         "permissions:\n  contents: read\njobs:\n"
+                         "  static:\n    runs-on: ubuntu-24.04\n").encode()
+        self.fix6_workflow = self.workflow + (
+            b"FIX6_READONLY_EXE_NO_WFP_WRITER_IMPORTS_PASSED\n"
+            b"FIX6_PE_INSPECTION_COMPLETE_NO_EXE_EXECUTION\n"
+            b"FIX6_NO_EXE_EXECUTED_NO_BINARY_UPLOADED\n"
+        )
+        self.files = {guard.FIX5: self.fix5, guard.FIX6: self.fix6}
+        self.files.update({name: self.workflow for name in guard.REQUIRED_WORKFLOWS})
+        self.files[guard.FIX6_WORKFLOW] = self.fix6_workflow
+        self.good_hashes = {
+            guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
+            guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
+        }
+
+    def audit(self, files=None):
+        with patch.dict(guard.PINNED, self.good_hashes, clear=True):
+            return guard.audit_text_files(self.files if files is None else files)
+
+    def expect(self, expected_code, files=None):
+        findings = self.audit(files)
+        self.assertIn(expected_code, [f.code for f in findings])
+        return findings
+
+    def test_good_synthetic_repository_passes(self):
+        self.assertEqual(self.audit(), ())
+
+    def test_pinned_source_changed_is_detected(self):
+        files = dict(self.files)
+        files[guard.FIX5] += b"\n// unreviewed mutation"
+        self.expect("PINNED_SOURCE_HASH_CHANGED", files)
+
+    def test_missing_fix5_source_fails(self):
+        files = dict(self.files)
+        del files[guard.FIX5]
+        self.expect("PINNED_SOURCE_MISSING", files)
+
+    def test_missing_fix6_source_fails(self):
+        files = dict(self.files)
+        del files[guard.FIX6]
+        self.expect("PINNED_SOURCE_MISSING", files)
+
+    def test_lab_precondition_marker_missing_fails(self):
+        files = dict(self.files)
+        files[guard.FIX5] = files[guard.FIX5].replace(b"RequireNoLiveNetworkAdapters", b"REMOVED")
+        self.expect("LAB_ISOLATION_GUARD_MISSING", files)
+
+    def test_fix6_strict_readback_missing_fails(self):
+        files = dict(self.files)
+        files[guard.FIX6] = files[guard.FIX6].replace(b"StrictConditionsEqual", b"REMOVED")
+        self.expect("FIX6_STRICT_READBACK_MARKER_MISSING", files)
+
+    def test_missing_workflow_is_detected(self):
+        files = dict(self.files)
+        del files[guard.REQUIRED_WORKFLOWS[0]]
+        self.expect("REQUIRED_WORKFLOW_MISSING", files)
+
+    def test_push_trigger_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n", b"  workflow_dispatch:\n  push:\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_schedule_trigger_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n", b"  workflow_dispatch:\n  schedule:\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_pull_request_trigger_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n", b"  pull_request:\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+    def test_read_only_permissions_missing_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"contents: read", b"contents: write"
+        )
+        self.expect("MISSING_READONLY_CONTENTS_PERMISSION", files)
+
+    def test_no_manual_workflow_dispatch_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"  workflow_dispatch:\n", b""
+        )
+        self.expect("WORKFLOW_NOT_MANUAL_DISPATCH", files)
+
+    def test_quoted_on_trigger_is_accepted(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"on:\n", b"'on':\n"
+        )
+        self.assertEqual(self.audit(files), ())
+
+    def test_double_quoted_on_trigger_is_accepted(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] = self.workflow.replace(
+            b"on:\n", b'"on":\n'
+        )
+        self.assertEqual(self.audit(files), ())
+
+    def test_embedded_lab_apply_cli_run_is_denied(self):
+        files = dict(self.files)
+        files[guard.REQUIRED_WORKFLOWS[0]] += (
+            b"  run: .\\CNG-WfpLab-EXE.exe --lab-apply\n"
+        )
+        self.expect("LAB_EXE_INVOCATION_FOUND", files)
+
+    def test_fix6_artifact_upload_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX6_WORKFLOW] += b"    uses: actions/upload-artifact@v4\n"
+        self.expect("FIX6_EXE_ARTIFACT_UPLOAD_FOUND", files)
+
+    def test_fix6_pe_import_assertion_missing_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX6_WORKFLOW] = files[guard.FIX6_WORKFLOW].replace(
+            b"FIX6_READONLY_EXE_NO_WFP_WRITER_IMPORTS_PASSED", b"OMITTED"
+        )
+        self.expect("FIX6_PE_IMPORT_SAFETY_CHECK_MISSING", files)
+
+    def test_self_bootstrap_skip_applies_only_to_named_workflow(self):
+        own = guard.A73_SELF_WORKFLOW
+        files = dict(self.files)
+        files[own] = self.workflow.replace(
+            b"  workflow_dispatch:\n", b"  workflow_dispatch:\n  push:\n"
+        )
+        with patch.dict(guard.PINNED, self.good_hashes, clear=True):
+            self.assertEqual(guard.audit_text_files(files, ignored_workflow=own), ())
+            errors = guard.audit_text_files(files)
+        self.assertIn("UNEXPECTED_AUTOMATIC_TRIGGER", [e.code for e in errors])
+
+    def test_an_other_workflow_cannot_bypass_manual_only_gate(self):
+        files = dict(self.files)
+        files[".github/workflows/unexpected.yml"] = (
+            b"name: unexpected\non:\n  push:\npermissions:\n  contents: read\n"
+        )
+        self.expect("UNEXPECTED_AUTOMATIC_TRIGGER", files)
+
+
+if __name__ == "__main__":
+    unittest.main()
