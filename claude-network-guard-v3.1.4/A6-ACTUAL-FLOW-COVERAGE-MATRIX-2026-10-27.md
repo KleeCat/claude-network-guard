@@ -64,6 +64,15 @@
 - [ ] 实际**未观察到**某类连接必须写作 `NOT_OBSERVED`，而非 `BLOCKED` / `SAFE`；
 - [ ] 再进行 A.7 的**离线隔离验证计划设计**，绝不可直接将 A.6 观察用于 HOST 改防火墙规则。
 
+## 4.1 A.6.1 已交付的被动统计脚本及审查状态
+
+- 已提交 [`CNG-HOST-READONLY-FLOW-SNAPSHOT-A61.ps1`](CNG-HOST-READONLY-FLOW-SNAPSHOT-A61.ps1)，源文件 SHA-256 **`FF05A32FA55A41F88BAFD5CB18CBD86ACC58F82ABF431F70BA607EAFCC0B93E6`**。
+- [GitHub Actions Windows 静态/纯函数测试 run 40481168246](https://github.com/KleeCat/claude-network-guard/actions/runs/40481168246) **SUCCESS**。检查 Windows PowerShell 5.1 解析、只读命令白名单、保留变量、文件重定向、原始 IP/路径输出 guard；另对 16 项**虚构 IP/进程关系输入**运行仅抽取的纯分类函数，全部 PASS。
+- **从未在 GitHub CI 执行整份观察脚本**，也没有在用户 HOST 上执行任何新命令。上一轮初始静态审查 workflow [run 40480869445](https://github.com/KleeCat/claude-network-guard/actions/runs/40480869445) 同样通过；纯函数 fixture 曾因测试用的 Windows 路径写成双反斜杠而失败，已纠正 fixture，之后的 run 40481168246 通过。用户 HOST 尚未运行，**不能把 fixture 通过当作真实网路测量完成**。
+- GitHub workflow 已恢复为仅手动 `workflow_dispatch`，没有自动执行入口。
+- A.6.1 脚本默认不要求管理员，不触发网络探测或写盘；只打印匿名分组汇总。请操作者先确认 SHA-256，再自愿在 HOST 普通 PowerShell 单次执行。
+- **任何 A.6.1 结果都只代表瞬时 Windows socket 元数据**；没有 TCP 连接/没有 UDP endpoint 记录可能只是短连接已关闭、未授权枚举或 Linux 侧不可见，不能推断安全。
+
 ## 5. 当前决定
 
 A.5 已完成 33/33 纯离线测试；A.6 需要一个额外的 HOST 被动网络快照来缩小真实进程联网覆盖缺口；严格维持 **PRODUCTION NO-GO**。不修改 Claude、Clash/TUN、ChatGPT、Codex 或共享 WSL。若未来操作 Claude 本体，先提醒关闭并等待确认。
