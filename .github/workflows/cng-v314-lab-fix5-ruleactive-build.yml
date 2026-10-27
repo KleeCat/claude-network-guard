@@ -2,9 +2,6 @@
 name: CNG v3.1.4 LAB FIX5 RuleActive automated loopback Windows build (NEVER RUN)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-lab-fix5-ruleactive-build.yml'
 permissions:
   contents: read
 jobs:
