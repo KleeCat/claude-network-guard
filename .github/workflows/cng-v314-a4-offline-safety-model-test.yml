@@ -2,9 +2,6 @@
 name: CNG v3.1.4 A4 pure-offline safety-intent model test (NO WFP)
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a4-offline-safety-model-test.yml'
 permissions:
   contents: read
 jobs:
