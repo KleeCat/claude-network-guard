@@ -3,6 +3,9 @@
 name: CNG v3.1.4 HOST Phase A.2 static-only identity audit (NEVER RUN SCRIPT)
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-host-identity-readonly-static-check.yml'
 permissions:
   contents: read
 jobs:
@@ -51,4 +54,27 @@ jobs:
               }
           }
           Write-Host 'HOST_A2_COMMAND_ALLOWLIST_PASSED'
+          # Prevent recurrence of PowerShell's case-insensitive built-in
+          # read-only variable collision (e.g. $home == $HOME).
+          $protected = @('HOME', 'Host', 'PID', 'PSHOME', 'PSVersionTable',
+              'true', 'false', 'null', 'MyInvocation', 'PSCommandPath',
+              'PSScriptRoot', 'Input', 'Error')
+          $assignments = @(
+              $ast.FindAll({
+                  param($node)
+                  return ($node -is [System.Management.Automation.Language.AssignmentStatementAst])
+              }, $true)
+          )
+          foreach ($assignment in $assignments) {
+              $left = $assignment.Left
+              if ($left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                  $name = $left.VariablePath.UserPath
+                  if ($protected -contains $name) {
+                      Write-Host ('PROTECTED_VARIABLE_ASSIGNMENT: 
+ + $name)
+                      throw 'HOST_A2_PROTECTED_VARIABLE_ASSIGNMENT'
+                  }
+              }
+          }
+          Write-Host 'HOST_A2_PROTECTED_VARIABLE_ASSIGNMENT_CHECK_PASSED'
           Write-Host 'STATIC_ONLY_NO_SCRIPT_EXECUTION'
