@@ -2,9 +2,6 @@
 name: CNG v3.1.4 A7.5.1 offline outbound and WFP drop evidence regression
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a75-offline-egress-evidence-tests.yml'
 permissions:
   contents: read
 jobs:
