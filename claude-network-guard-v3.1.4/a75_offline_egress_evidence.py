@@ -97,7 +97,9 @@ def assess(c: Case) -> Assessment:
     if c.workload == Workload.NON_TARGET:
         return Assessment(Verdict.OUT_OF_SCOPE,
                           tuple(notes + ["NON_TARGET_APPLICATION_UNCHANGED"]))
-    if c.socket_count <= 0:
+    if c.socket_count < 0:
+        return hold("INVALID_NEGATIVE_SOCKET_COUNT")
+    if c.socket_count == 0:
         return Assessment(Verdict.NOT_OBSERVED,
                           tuple(notes + ["SOCKET_NOT_OBSERVED_IS_NOT_BLOCKED"]))
     if not c.app_identity_attributed:
