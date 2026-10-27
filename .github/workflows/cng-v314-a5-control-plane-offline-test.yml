@@ -1,0 +1,55 @@
+# A5 pure-offline Python readiness contract tests. NEVER run WFP or HOST tools.
+name: CNG v3.1.4 A5 pure-offline Claude control-plane contract tests
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a5-control-plane-offline-test.yml'
+permissions:
+  contents: read
+jobs:
+  source-and-unit-only:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code without running any EXE
+        uses: actions/checkout@v4
+      - name: Check Python source for OS access and unsafe imports
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          p = Path('claude-network-guard-v3.1.4')
+          sources = [p / 'a5_control_plane_design.py', p / 'test_a5_control_plane_design.py']
+          allowed = {'__future__', 'dataclasses', 'enum', 'unittest',
+                     'a5_control_plane_design'}
+          dangerous_names = {'eval', 'exec', 'open', '__import__', 'compile'}
+          for source in sources:
+              tree = ast.parse(source.read_text(encoding='utf-8'), filename=str(source))
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.Import):
+                      for alias in node.names:
+                          if alias.name.split('.')[0] not in allowed:
+                              raise SystemExit(f'UNAPPROVED_IMPORT {source}: {alias.name}')
+                  if isinstance(node, ast.ImportFrom):
+                      if node.module not in allowed:
+                          raise SystemExit(f'UNAPPROVED_FROM {source}: {node.module}')
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                      if node.func.id in dangerous_names:
+                          raise SystemExit(f'UNAPPROVED_CALL {source}: {node.func.id}')
+          print('A5_STATIC_OS_API_AND_IMPORT_ALLOWLIST_PASSED')
+          PY
+      - name: Run A5 tests with isolated Python standard library
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a5_control_plane_design
+          python3 -B a5_control_plane_design.py
+          echo 'A5_OFFLINE_TESTS_COMPLETE_NO_HOST_CHANGES'
+      - name: Print immutable A5 source SHA256 values
+        shell: bash
+        run: |
+          sha256sum claude-network-guard-v3.1.4/a5_control_plane_design.py
+          sha256sum claude-network-guard-v3.1.4/test_a5_control_plane_design.py
