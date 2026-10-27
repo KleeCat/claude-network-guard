@@ -68,7 +68,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $build)) {
             throw 'Build-only script missing'
           }
-          $line = 'call "' + $devcmd + '" -arch=amd64 -host_arch=amd64 && powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $build + '"'
+          $line = 'call "' + $devcmd + '" -arch=amd64 -host_arch=amd64 && pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $build + '"'
           & cmd.exe /d /c $line
           if ($LASTEXITCODE -ne 0) {
             throw "MSVC_BUILD_DRYRUN_FAILED: exit=$LASTEXITCODE"
