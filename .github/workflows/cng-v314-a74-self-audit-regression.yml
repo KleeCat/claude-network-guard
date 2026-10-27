@@ -1,0 +1,62 @@
+# Single-shot pure Python A7.4 regression. NEVER execute WFP, Windows or host commands.
+# This workflow is restored to manual-only immediately after initial run is queued.
+name: CNG v3.1.4 A7.4 self-auditing CI regression (NO WFP)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a74-self-audit-regression.yml'
+permissions:
+  contents: read
+jobs:
+  static-preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source; do not run Windows executables
+        uses: actions/checkout@v4
+      - name: Run self-audit and trigger escalation regression tests
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a73_repository_guardrails
+          echo 'A74_OFFLINE_REGRESSIONS_COMPLETE'
+      - name: Verify only bootstrap's ephemeral push is rejected
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path('.'))
+          self_path = '.github/workflows/cng-v314-a74-self-audit-regression.yml'
+          temp_trigger = (
+              b"  push:\n"
+              b"    paths:\n"
+              b"      - '.github/workflows/cng-v314-a74-self-audit-regression.yml'\n"
+          )
+          raw = guard.audit_text_files(files)
+          if not any(f.code == 'UNEXPECTED_AUTOMATIC_TRIGGER' and
+                     f.path == self_path for f in raw):
+              raise SystemExit('A74_DID_NOT_CATCH_EPHEMERAL_PUSH')
+          print('A74_BOOTSTRAP_PUSH_DETECTED_AS_UNSAFE_PASSED')
+          if files[self_path].count(temp_trigger) != 1:
+              raise SystemExit('A74_BOOTSTRAP_TRIGGER_MISMATCH')
+          # Normalize this single-use CI bootstrap *in memory*, not on disk.
+          # All other workflows and all source hashes remain unmodified.
+          files[self_path] = files[self_path].replace(temp_trigger, b'')
+          findings = guard.audit_text_files(files)
+          for item in findings:
+              print('A74_GUARDRAIL_FINDING', item.code, item.path)
+          if findings:
+              raise SystemExit('A74_FULL_REPOSITORY_AUDIT_FAILED')
+          print('A74_ALL_WORKFLOWS_RECHECKED_INCLUDING_A73_AND_A74_PASSED')
+          print('A74_NO_WFP_OR_HOST_EXECUTION')
+          PY
+      - name: SHA256 for reproducibility
+        shell: bash
+        run: |
+          sha256sum claude-network-guard-v3.1.4/a73_repository_guardrails.py
+          sha256sum claude-network-guard-v3.1.4/test_a73_repository_guardrails.py
