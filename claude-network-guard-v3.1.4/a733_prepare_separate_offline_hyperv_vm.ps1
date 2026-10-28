@@ -46,7 +46,7 @@ function CheckOldLab([guid] $ExpectedVMId, [guid] $ExpectedSnapshotId) {
 }
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-$admin = New-Object Security.Principal.WindowsPrincipal($identity)
+$admin = [Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $admin.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Fail 'ADMINISTRATOR_CONSOLE_REQUIRED'
 }
