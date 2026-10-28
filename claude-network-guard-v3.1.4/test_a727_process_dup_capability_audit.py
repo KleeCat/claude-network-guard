@@ -57,7 +57,7 @@ class A727Capabilities(unittest.TestCase):
     def test_error_access_denied_mandatory(self):
         self.assertIn("err == ERROR_ACCESS_DENIED", self.src)
         with self.assertRaisesRegex(ValueError, "REQUIRED_SELF_ONLY_SCOPE_MISSING"):
-            gate.verify_scope(self.src.replace("A727_REDUCED_SOURCE_DUP_ERROR=", "REMOVED", 1))
+            gate.verify_scope(self.src.replace('ExpectDenied("A727_REDUCED_SOURCE_DUP",', "REMOVED", 1))
 
     def test_full_exact_handle_same_event(self):
         self.assertIn("WaitForSingleObject(exactCopy.Get(), 0) == WAIT_TIMEOUT", self.src)
