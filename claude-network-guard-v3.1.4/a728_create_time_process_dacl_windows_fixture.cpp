@@ -72,6 +72,22 @@ std::vector<BYTE> TokenInfo(HANDLE token, TOKEN_INFORMATION_CLASS what) {
             "A728_TOKEN_INFORMATION_FAILED");
     return data;
 }
+bool HasEnabledSeDebug(HANDLE token) {
+    const std::vector<BYTE> privileges = TokenInfo(token, TokenPrivileges);
+    const auto* allPrivileges =
+        reinterpret_cast<const TOKEN_PRIVILEGES*>(privileges.data());
+    LUID debug{};
+    Require(LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &debug) != FALSE,
+            "A728_DEBUG_PRIVILEGE_ID_LOOKUP_FAILED");
+    for (DWORD i = 0; i < allPrivileges->PrivilegeCount; ++i) {
+        const LUID_AND_ATTRIBUTES& p = allPrivileges->Privileges[i];
+        if (p.Luid.LowPart == debug.LowPart &&
+            p.Luid.HighPart == debug.HighPart &&
+            (p.Attributes & SE_PRIVILEGE_ENABLED) != 0)
+            return true;
+    }
+    return false;
+}
 struct OwnToken {
     Handle token;
     std::vector<BYTE> groups;
@@ -82,10 +98,11 @@ struct OwnToken {
     PSID ownerRightsSid = nullptr;
     std::wstring logonString;
     LUID authId{};
+    bool initialDebugEnabled = false;
 
     OwnToken() {
         HANDLE raw = nullptr;
-        Require(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw) != FALSE,
+        Require(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &raw) != FALSE,
                 "A728_OWN_PROCESS_TOKEN_ONLY");
         token.Reset(raw);
         groups = TokenInfo(token.Get(), TokenGroups);
@@ -120,21 +137,52 @@ struct OwnToken {
                 sizeof(stats), &n) != FALSE && n == sizeof(stats),
                 "A728_OWN_LOGON_ID_QUERY_FAILED");
         authId = stats.AuthenticationId;
-        const std::vector<BYTE> privileges = TokenInfo(token.Get(), TokenPrivileges);
-        const auto* allPrivileges =
-            reinterpret_cast<const TOKEN_PRIVILEGES*>(privileges.data());
-        LUID debug{};
-        Require(LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &debug) != FALSE,
-                "A728_DEBUG_PRIVILEGE_ID_LOOKUP_FAILED");
-        for (DWORD i = 0; i < allPrivileges->PrivilegeCount; ++i) {
-            const LUID_AND_ATTRIBUTES& p = allPrivileges->Privileges[i];
-            Require(!(p.Luid.LowPart == debug.LowPart &&
-                      p.Luid.HighPart == debug.HighPart &&
-                      (p.Attributes & SE_PRIVILEGE_ENABLED) != 0),
-                    "A728_SEDEBUG_MUST_NOT_BE_ENABLED");
-        }
-        std::cout << "A728_SEDEBUG_NOT_ENABLED_CONFIRMED\n";
+        initialDebugEnabled = HasEnabledSeDebug(token.Get());
+        std::cout << "A728_ORIGINAL_RUNNER_SEDEBUG_ENABLED="
+                  << (initialDebugEnabled ? 1 : 0) << "\n";
     }
+};
+struct RestrictedSelfThread {
+    Handle reduced;
+    Handle impersonation;
+    bool active = false;
+    explicit RestrictedSelfThread(const OwnToken& own) {
+        HANDLE raw = nullptr;
+        Require(CreateRestrictedToken(own.token.Get(), DISABLE_MAX_PRIVILEGE,
+                    0, nullptr, 0, nullptr, 0, nullptr, &raw) != FALSE,
+                "A728_CREATE_SELF_RESTRICTED_TOKEN_FAILED");
+        reduced.Reset(raw);
+        HANDLE imp = nullptr;
+        Require(DuplicateTokenEx(reduced.Get(),
+                    TOKEN_QUERY | TOKEN_IMPERSONATE, nullptr,
+                    SecurityImpersonation, TokenImpersonation, &imp) != FALSE,
+                "A728_DUPLICATE_SELF_RESTRICTED_IMPERSONATION_FAILED");
+        impersonation.Reset(imp);
+        // Check the generated token before impersonation; the original
+        // process token is never modified, enabled or weakened.
+        Require(!HasEnabledSeDebug(impersonation.Get()),
+                "A728_RESTRICTED_THREAD_SEDEBUG_MUST_NOT_BE_ENABLED");
+        Require(ImpersonateLoggedOnUser(impersonation.Get()) != FALSE,
+                "A728_SELF_ONLY_IMPERSONATION_FAILED");
+        active = true; // no throwing operation after this in constructor
+    }
+    void VerifyActualThreadToken() const {
+        Require(active, "A728_RESTRICTED_TOKEN_NOT_ACTIVE");
+        HANDLE raw = nullptr;
+        Require(OpenThreadToken(GetCurrentThread(), TOKEN_QUERY,
+                    FALSE, &raw) != FALSE,
+                "A728_ACTUAL_THREAD_IMPERSONATION_TOKEN_MISSING");
+        Handle threadToken(raw);
+        Require(!HasEnabledSeDebug(threadToken.Get()),
+                "A728_THREAD_SEDEBUG_STILL_ENABLED");
+        std::cout << "A728_RESTRICTED_THREAD_SEDEBUG_DISABLED_CONFIRMED\n";
+    }
+    void Stop() noexcept {
+        if (!active) return;
+        if (!RevertToSelf()) ExitProcess(79); // disposable self only, fail closed
+        active = false;
+    }
+    ~RestrictedSelfThread() noexcept { Stop(); }
 };
 struct CreatedSecureDescriptor {
     Allocated allocation;
@@ -300,6 +348,16 @@ void RunOnlyOwnProcessSecurityCases() {
     hardened.VerifyLogon(own);
     VerifyActualProcessDacl(hardened, own);
     std::cout << "A728_CASE_PASSED HARDENED_CREATE_TIME_EXACT_PROCESS_DACL\n";
+    // Create both children using this disposable process's unchanged primary
+    // token before beginning the temporary restricted-thread access checks.
+    OwnSuspendedChild control(nullptr); // independent default process DACL
+    control.VerifyLogon(own);
+    const DWORD defaultPid = GetProcessId(control.process.Get());
+    Require(defaultPid == control.pid && defaultPid != hardened.pid &&
+            defaultPid != GetCurrentProcessId(),
+            "A728_CONTROL_DEFAULT_PID_NOT_OWN_DISTINCT_CHILD");
+    RestrictedSelfThread thread(own);
+    thread.VerifyActualThreadToken();
 
     const DWORD hardenedPid = GetProcessId(hardened.process.Get());
     Require(hardenedPid == hardened.pid &&
@@ -323,12 +381,6 @@ void RunOnlyOwnProcessSecurityCases() {
                       hardenedPid);
     std::cout << "A728_CASE_PASSED HARDENED_FRESH_TERMINATE_DENIED\n";
 
-    OwnSuspendedChild control(nullptr); // default process DACL control
-    control.VerifyLogon(own);
-    const DWORD defaultPid = GetProcessId(control.process.Get());
-    Require(defaultPid == control.pid && defaultPid != hardenedPid &&
-            defaultPid != GetCurrentProcessId(),
-            "A728_CONTROL_DEFAULT_PID_NOT_OWN_DISTINCT_CHILD");
     Handle controlFresh(OpenProcess(PROCESS_DUP_HANDLE |
            PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
            FALSE, defaultPid));
@@ -380,6 +432,8 @@ void RunOnlyOwnProcessSecurityCases() {
     Require(fromCreator.Close() && controlDuplicate.Close() &&
             event.Close() && controlFresh.Close() && narrow.Close(),
             "A728_OWN_TEST_HANDLES_NOT_CLOSED");
+    thread.Stop();
+    std::cout << "A728_THREAD_IMPERSONATION_REVERTED_CONFIRMED\n";
     hardened.Finish();
     control.Finish();
     Require(hardened.cleanupConfirmed && control.cleanupConfirmed,
@@ -387,7 +441,8 @@ void RunOnlyOwnProcessSecurityCases() {
     std::cout << "A728_CASE_PASSED BOTH_SUSPENDED_JOBS_KILL_CLOSE_CONFIRMED\n";
     std::cout << "A728_NINE_WFP_FREE_WINDOWS_CASES_PASSED=9\n";
     std::cout << "A728_NO_EXTERNAL_PROCESS_OPENED_OR_CHANGED\n";
-    std::cout << "A728_NO_PRIVILEGE_ENABLED_OR_MODIFIED\n";
+    std::cout << "A728_PROCESS_PRIMARY_TOKEN_UNMODIFIED\n";
+    std::cout << "A728_ONLY_DISPOSABLE_THREAD_RESTRICTED_IMPERSONATION\n";
     std::cout << "A728_CREATOR_HANDLE_AND_PRIVILEGED_ADMIN_REMAIN_RISKS\n";
     std::cout << "A728_NOT_CROSS_USER_OR_NAMED_PIPE_AUTHENTICATION\n";
     std::cout << "A728_NO_WFP_HOST_NETWORK_OR_REAL_CLAUDE\n";
