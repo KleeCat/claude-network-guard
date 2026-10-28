@@ -1,0 +1,94 @@
+# A.7.44 — Windows 11 独立零网卡 Guest 的正常关机、安装 ISO 弹出和干净检查点准备
+
+**2026-10-28 JST；HOST ACTION PREPARED / NOT EXECUTED；CHECKPOINT NOT CREATED；RESTORE DRILL NOT RUN；WFP NOT RUN；PRODUCTION NO-GO。**
+
+## 真实前置证据
+
+[A.7.43](A743-HOST-POWERSHELL-DIRECT-OFFLINE-GUEST-VERIFICATION-2026-10-28.md) Windows HOST 实测 `Invoke-Command -VMId` PowerShell Direct 成功，Guest `Microsoft Windows 11 专业版`，Build `26300.9457`，Windows Guest 物理网卡数 0，HOST Hyper-V 新 VM 网络适配器数 0。准确新 VM ID 为 `4fd64c9b-5e10-401a-a834-d3996200e315`，当前 Running、Gen2、固定 4GiB、vTPM True、正确唯一 64GiB VHDX；旧 Lab Off、原检查点、无连接 vSwitch。
+
+**新阶段有状态操作仅属于准确的新 VM**：先验证 Guest BitLocker 没有保护/未加密、宿主 D 盘至少剩余 20GiB、旧 VM 不变；调用不带 `-Force` / `-TurnOff` 的 `Stop-VM -VM $vm` 请求 Guest 正常关机，检查确实 Off；给新 VM 的唯一 DVD `Set-VMDvdDrive -Path $null` 弹出 ISO，保留整个 UEFI BootOrder（不把安装后的 Windows Boot Manager 入口误删或改写），从 Off 状态创建一个 Standard checkpoint：`A7-Clean-Win11-Offline-Baseline`；再读回准确唯一检查点、Off、无网卡和旧 VM 不变。
+
+操作约束：不关闭/不修改原 `CNG-WFP-Lab`、`Before-WFP-Lab`，不调整宿主/Guest 网卡、vSwitch、Clash、WSL、HOST WFP/防火墙，不安装真实 Claude，不运行或授权任何 WFP writer，不自动删除/恢复检查点，也不修改 vTPM 或密钥保护器。
+
+**硬门禁**：预检不匹配则在写入前停止；若已有新 VM checkpoint 则停止，防止建立无法归因的链；如果 Guest BitLocker `ProtectionStatus` 不是 `Off` 或 `EncryptionPercentage` 不为 0，就停止并先单独规划密钥/恢复，不打印 BitLocker 恢复密钥。`Stop-VM` 后如没有真实 Off 则不作任何强制断电。若 DVD 弹出、检查点创建或末尾核验有任何异常，则保留现状，不自行重跑或删除任何 `.avhdx` 文件。
+
+依据：微软 [Stop-VM](https://learn.microsoft.com/en-us/powershell/module/hyper-v/stop-vm) 文档说明默认采用客户机 OS 正常关机，`-TurnOff` 为断电模拟，不能代替。微软 [Set-VMDvdDrive](https://learn.microsoft.com/en-us/powershell/module/hyper-v/set-vmdvddrive) 的 Example 2 明确 `-Path $null` 弹出 ISO；微软 [Checkpoint-VM](https://learn.microsoft.com/en-us/powershell/module/hyper-v/checkpoint-vm) 支持指定 VM 和 `-SnapshotName`；[Hyper-V Checkpoints](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/checkpoints) 说明 Standard 检查点及其并非完整备份。考虑 EFI Windows Boot Manager 是 NVRAM 启动来源，当前阶段**刻意保留原 BootOrder**；ISO 已弹出，不需要把 HDD 强行放在第一位，后续通过实际 Guest 重启确认引导。
+
+## 宿主机管理员 PowerShell（每行以分号分隔，即使复制粘贴压成一行也不会损坏）
+
+**此脚本尚未在用户 HOST 执行。** 执行前在 Guest 中保存未保存文件。运行时将提示输入本机 Guest 凭据（例如 `\.\CNG-Lab`；不记录、不上传密码）。执行中 VMConnect 会断开连接，这是正常关机行为。所有输出只包含非密钥元信息。首次遇错即停，无重复执行建议。
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop';
+  Import-Module Hyper-V -ErrorAction Stop;
+  $id = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315';
+  $name = 'CNG-A7-Disposable-Offline-20261028';
+  $disk = 'D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028.vhdx';
+  $iso = 'D:\ISO\Windows11_Client_x64_zh-cn_26300_9457.iso';
+  $checkpoint = 'A7-Clean-Win11-Offline-Baseline';
+  $vm = Get-VM -Id $id -ErrorAction Stop;
+  if ($vm.Name -cne $name -or [string]$vm.State -ne 'Running' -or $vm.Generation -ne 2 -or @(Get-VMNetworkAdapter -VM $vm -ErrorAction Stop).Count -ne 0) { throw 'A744_ABORT_VM_ID_STATE_OR_NETWORK'; };
+  $mem = Get-VMMemory -VM $vm -ErrorAction Stop;
+  $sec = Get-VMSecurity -VM $vm -ErrorAction Stop;
+  $fw = Get-VMFirmware -VM $vm -ErrorAction Stop;
+  $hd = @(Get-VMHardDiskDrive -VM $vm -ErrorAction Stop);
+  $dvd = @(Get-VMDvdDrive -VM $vm -ErrorAction Stop);
+  if ($mem.Startup -ne 4GB -or $mem.DynamicMemoryEnabled -or -not $sec.TpmEnabled -or [string]$fw.SecureBoot -ne 'On' -or [string]$vm.CheckpointType -ne 'Standard' -or $vm.AutomaticCheckpointsEnabled -or $hd.Count -ne 1 -or -not [string]::Equals([string]$hd[0].Path,$disk,[StringComparison]::OrdinalIgnoreCase) -or $dvd.Count -ne 1 -or -not [string]::Equals([string]$dvd[0].Path,$iso,[StringComparison]::OrdinalIgnoreCase)) { throw 'A744_ABORT_CONFIG_DISK_DVD_OR_CHECKPOINT_TYPE'; };
+  $pre = @(Get-VMSnapshot -VM $vm -ErrorAction Stop);
+  if ($pre.Count -ne 0) { throw 'A744_ABORT_NEW_VM_ALREADY_HAS_CHECKPOINTS'; };
+  $old = Get-VM -Name 'CNG-WFP-Lab' -ErrorAction Stop;
+  $oldId = $old.Id;
+  $oldSnap = @(Get-VMSnapshot -VMName 'CNG-WFP-Lab' -ErrorAction Stop | Where-Object { $_.Name -ceq 'Before-WFP-Lab' });
+  if ([string]$old.State -ne 'Off' -or $oldSnap.Count -ne 1 -or @(Get-VMNetworkAdapter -VMName 'CNG-WFP-Lab' -ErrorAction Stop | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.SwitchName) }).Count -ne 0) { throw 'A744_ABORT_OLD_LAB_BASELINE'; };
+  $oldSnapId = $oldSnap[0].Id;
+  $freeGiB = [math]::Round((Get-Volume -DriveLetter D -ErrorAction Stop).SizeRemaining / 1GB,2);
+  if ($freeGiB -lt 20) { throw 'A744_ABORT_LOW_D_DRIVE_FREE_SPACE_UNDER_20GIB'; };
+  $cred = Get-Credential -Message '请输入新 VM 的本地账户与密码（例如 .\CNG-Lab）；不会显示或上传密码';
+  $bl = Invoke-Command -VMId $id -Credential $cred -ErrorAction Stop -ScriptBlock { $b = Get-BitLockerVolume -MountPoint 'C:' -ErrorAction Stop; [pscustomobject]@{ ProtectionStatus = [string]$b.ProtectionStatus; VolumeStatus = [string]$b.VolumeStatus; EncryptionPercentage = [int]$b.EncryptionPercentage } };
+  Write-Host ('A744_GUEST_BITLOCKER_PROTECTION=' + [string]$bl.ProtectionStatus);
+  Write-Host ('A744_GUEST_BITLOCKER_ENCRYPTION_PERCENT=' + [string]$bl.EncryptionPercentage);
+  if ([string]$bl.ProtectionStatus -ne 'Off' -or [int]$bl.EncryptionPercentage -ne 0) { throw 'A744_ABORT_BITLOCKER_ENCRYPTION_OR_PROTECTION_REVIEW'; };
+  Write-Host 'A744_ALL_PREWRITE_GATES_PASSED=True';
+  Stop-VM -VM $vm -Confirm:$false -ErrorAction Stop;
+  for ($i=0; $i -lt 60; $i++) { $now = Get-VM -Id $id -ErrorAction Stop; if ([string]$now.State -eq 'Off') { break; }; Start-Sleep -Seconds 2; };
+  $now = Get-VM -Id $id -ErrorAction Stop;
+  if ([string]$now.State -ne 'Off' -or @(Get-VMNetworkAdapter -VM $now -ErrorAction Stop).Count -ne 0) { throw 'A744_ABORT_GRACEFUL_SHUTDOWN_NOT_VERIFIED'; };
+  Write-Host 'A744_GUEST_GRACEFUL_SHUTDOWN_VERIFIED=True';
+  $currentDVD = @(Get-VMDvdDrive -VM $now -ErrorAction Stop);
+  if ($currentDVD.Count -ne 1 -or -not [string]::Equals([string]$currentDVD[0].Path,$iso,[StringComparison]::OrdinalIgnoreCase)) { throw 'A744_ABORT_DVD_CHANGED_AFTER_SHUTDOWN'; };
+  Set-VMDvdDrive -VMDvdDrive $currentDVD[0] -Path $null -ErrorAction Stop;
+  $ejectedDVD = @(Get-VMDvdDrive -VMName $name -ErrorAction Stop);
+  if ($ejectedDVD.Count -ne 1 -or -not [string]::IsNullOrWhiteSpace([string]$ejectedDVD[0].Path)) { throw 'A744_ABORT_ISO_EJECT_READBACK_FAILED_STOP_NO_RETRY'; };
+  Write-Host 'A744_INSTALL_ISO_EJECTED=True';
+  $boot = @((Get-VMFirmware -VM $now -ErrorAction Stop).BootOrder);
+  if ($boot.Count -lt 2) { throw 'A744_ABORT_BOOT_ORDER_UNEXPECTED_STOP_NO_RETRY'; };
+  Write-Host ('A744_FIRMWARE_FIRST_BOOT_TYPE_PRESERVED=' + [string]$boot[0].BootType);
+  $beforeCheckpoint = Get-VM -Id $id -ErrorAction Stop;
+  if ([string]$beforeCheckpoint.State -ne 'Off' -or @(Get-VMNetworkAdapter -VM $beforeCheckpoint -ErrorAction Stop).Count -ne 0 -or @(Get-VMSnapshot -VM $beforeCheckpoint -ErrorAction Stop).Count -ne 0) { throw 'A744_ABORT_PRECHECKPOINT_STATE_CHANGED'; };
+  Checkpoint-VM -VM $beforeCheckpoint -SnapshotName $checkpoint -ErrorAction Stop;
+  $after = Get-VM -Id $id -ErrorAction Stop;
+  $cp = @(Get-VMSnapshot -VM $after -ErrorAction Stop | Where-Object { $_.Name -ceq $checkpoint });
+  $dvdFinal = @(Get-VMDvdDrive -VM $after -ErrorAction Stop);
+  if ($after.Name -cne $name -or [string]$after.State -ne 'Off' -or @(Get-VMNetworkAdapter -VM $after -ErrorAction Stop).Count -ne 0 -or $cp.Count -ne 1 -or $dvdFinal.Count -ne 1 -or -not [string]::IsNullOrWhiteSpace([string]$dvdFinal[0].Path)) { throw 'A744_ABORT_CHECKPOINT_OR_OFFLINE_READBACK_FAILED_STOP_NO_RETRY'; };
+  $oldAfter = Get-VM -Name 'CNG-WFP-Lab' -ErrorAction Stop;
+  $oldSnapAfter = @(Get-VMSnapshot -VMName 'CNG-WFP-Lab' -ErrorAction Stop | Where-Object { $_.Name -ceq 'Before-WFP-Lab' });
+  if ($oldAfter.Id -ne $oldId -or [string]$oldAfter.State -ne 'Off' -or $oldSnapAfter.Count -ne 1 -or $oldSnapAfter[0].Id -ne $oldSnapId -or @(Get-VMNetworkAdapter -VMName 'CNG-WFP-Lab' -ErrorAction Stop | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.SwitchName) }).Count -ne 0) { throw 'A744_ABORT_OLD_LAB_CHANGED_POSTCHECK_STOP_NO_RETRY'; };
+  Write-Host 'A744_CLEAN_BASELINE_CHECKPOINT_VERIFIED=True';
+  Write-Host ('A744_VM_ID=' + [string]$after.Id);
+  Write-Host ('A744_VM_STATE=' + [string]$after.State);
+  Write-Host ('A744_CHECKPOINT_NAME=' + [string]$cp[0].Name);
+  Write-Host ('A744_CHECKPOINT_ID=' + [string]$cp[0].Id);
+  Write-Host 'A744_NEW_VM_NETWORK_ADAPTERS=0';
+  Write-Host 'A744_ORIGINAL_LAB_UNCHANGED=True';
+  Write-Host 'A744_RESTORE_DRILL_NOT_PERFORMED=True';
+  Write-Host 'A744_WFP_EXECUTION_AUTHORIZED=False';
+  Write-Host 'A744_PRODUCTION_AUTHORIZED=False';
+}
+```
+
+## 期待的准确输出与后续
+
+必须看到 `A744_ALL_PREWRITE_GATES_PASSED=True`、`A744_GUEST_GRACEFUL_SHUTDOWN_VERIFIED=True`、`A744_INSTALL_ISO_EJECTED=True`、`A744_CLEAN_BASELINE_CHECKPOINT_VERIFIED=True`、唯一检查点 ID、`VM_STATE=Off`、零网卡与旧实验机不变才能记为 SUCCESS。本仓库文件不能自行在 Windows HOST 执行脚本。
+
+完成此阶段后只把 checkpoint 当作实验回滚起点，**不能当完整独立备份**；随后 A.7.45 从 checkpoint 之后在新 Guest 里创建一个明确无害的标记文件，关闭 VM 并恢复这份独立 checkpoint，重新启动并独立核验标记文件不存在、同一 Guest 身份正常、零网卡与旧 Lab 不变。恢复演练不应跳过；WFP 始终 NO-GO。
