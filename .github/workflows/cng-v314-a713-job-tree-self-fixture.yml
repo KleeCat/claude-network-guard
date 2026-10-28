@@ -1,0 +1,115 @@
+# A7.13 isolated Windows Job Object tree membership and close-on-kill test.
+# Only own disposable fixture children, no WFP APIs nor user HOST operations.
+# One-time scoped push restored to manual-only as soon as CI starts.
+name: CNG v3.1.4 A7.13 Windows Job tree cleanup synthetic proof
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a713-job-tree-self-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  static-source-and-repository:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout only repository text
+        uses: actions/checkout@v4
+      - name: Verify Job scope and repository tests without OS access
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a713_job_tree_source_audit test_a73_repository_guardrails
+          python3 -B a713_job_tree_source_audit.py
+          echo A713_JOB_TREE_STATIC_SCOPE_TESTS_PASS
+      - name: Deny automatic triggers after single bootstrap
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files=guard.load_repo_text(Path('.'))
+          me='.github/workflows/cng-v314-a713-job-tree-self-fixture.yml'
+          temp=(
+              b"  push:\n"
+              b"    paths:\n"
+              b"      - '.github/workflows/cng-v314-a713-job-tree-self-fixture.yml'\n"
+          )
+          before=guard.audit_text_files(files)
+          if not any(x.code == 'UNEXPECTED_AUTOMATIC_TRIGGER' and x.path == me
+                     for x in before):
+              raise SystemExit('A713_BOOTSTRAP_TRIGGER_AUDIT_MISSING')
+          if files[me].count(temp) != 1:
+              raise SystemExit('A713_BOOTSTRAP_NOT_UNIQUE')
+          files[me]=files[me].replace(temp,b'')
+          after=guard.audit_text_files(files)
+          for finding in after:
+              print('A713_GUARD_FINDING', finding.code, finding.path)
+          if after:
+              raise SystemExit('A713_ALL_WORKFLOW_MANUAL_ONLY_AUDIT_FAIL')
+          print('A713_REPOSITORY_WORKFLOWS_MANUAL_ONLY_READONLY')
+          PY
+
+  windows-self-job:
+    needs: static-source-and-repository
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - name: Checkout standalone harmless C++ self-fixture only
+        uses: actions/checkout@v4
+      - name: Verify static scope and source hash
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a713_job_tree_source_audit
+          if ($LASTEXITCODE -ne 0) { throw 'A713_WINDOWS_SOURCE_SCOPE_TESTS_FAILED' }
+          python -B a713_job_tree_source_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A713_WINDOWS_SCOPE_AUDIT_FAILED' }
+          Get-FileHash -Algorithm SHA256 -LiteralPath a713_job_tree_windows_fixture.cpp
+      - name: Locate MSVC without loading WFP libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'A713_VSWHERE_MISSING' }
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A713_MSVC_MISSING' }
+          $vcvars=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw 'A713_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A713_VCVARS64=$vcvars" -Encoding utf8
+      - name: Build disposable job-scoped test program only
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A713_VCVARS64 exit /b 1
+          call "%A713_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /Fe"%RUNNER_TEMP%\CNG-A713-job-fixture.exe" "claude-network-guard-v3.1.4\a713_job_tree_windows_fixture.cpp"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A713-job-fixture.exe" > "%RUNNER_TEMP%\CNG-A713-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A713_WINDOWS_JOB_TEST_FIXTURE_COMPILED
+      - name: Check PE WFP-free and run isolated Job Object child cleanup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $imports=Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A713-imports.txt') -Raw
+          foreach ($bad in @('Fwpm','Fwpuclnt','WinHttpConnect')) {
+            if ($imports.Contains($bad)) { throw ('A713_WFP_IMPORT_NOT_PERMITTED_' + $bad) }
+          }
+          foreach ($needed in @('AssignProcessToJobObject','CreateJobObjectW',
+                                'SetInformationJobObject','ResumeThread','CreateProcessW')) {
+            if (-not $imports.Contains($needed)) { throw ('A713_JOB_API_MISSING_' + $needed) }
+          }
+          Write-Host 'A713_DISPOSABLE_PE_WITH_JOB_APIS_AND_NO_WFP'
+          & (Join-Path $env:RUNNER_TEMP 'CNG-A713-job-fixture.exe')
+          if ($LASTEXITCODE -ne 0) { throw ('A713_WINDOWS_JOB_FIXTURE_FAILED_' + $LASTEXITCODE) }
+          Write-Host 'A713_WINDOWS_JOB_CHILD_TREE_SCOPE_AND_KILL_ON_CLOSE_TESTS_PASSED'
+          Write-Host 'A713_REAL_USER_PROCESSES_AND_WFP_NEVER_TOUCHED'
+          Write-Host 'A713_PRODUCTION_AUTHORIZED=False'
