@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.33 offline VM creation SCRIPT STATIC ONLY
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a733-offline-vm-preparation-static-only.yml'
 permissions:
   contents: read
 
