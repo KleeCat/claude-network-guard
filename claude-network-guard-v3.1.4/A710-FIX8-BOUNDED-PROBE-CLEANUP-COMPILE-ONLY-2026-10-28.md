@@ -3,6 +3,8 @@
 **日期：** 2026-10-28（JST）  
 **结果：** **76/76 纯离线 Python 回归测试通过；Windows 两种 FIX8 配置编译与导入表检查通过；完整 Windows FIX8 从未运行；生产 NO-GO。**
 
+> **后续独立验证（A.7.11）：** [Windows 实际管道/子进程的 5/5 合成测试](A711-WINDOWS-PIPE-LIFECYCLE-ISOLATED-FIXTURE-2026-10-28.md) 已成功，另有 20/20 源码/fixture 安全测试。它运行的是从本 FIX8 原源码提取函数组装出的**无 WFP 临时测试 EXE**，不是完整 FIX8/WFP writer。故下文“尚未运行 Windows 行为测试”指**本 A.7.10 当次验收**，不再代表当前最新验证状态；多线程同步 `PeekNamedPipe` 可能阻塞、后代进程写端与 Probe TOCTOU 尚未解决，生产仍 NO-GO。
+
 ## 1. 上一版的剩余风险
 
 在 [FIX7 严格条件读回候选](wfp_lab/CNG-WfpLab-FIX7-UniqueFieldReadback-NotRun.cpp) 的 `RunPinnedProbe` 静态审查发现以下异常路径缺口（**仅由源代码推断，并非真实 Windows 重现**）：
