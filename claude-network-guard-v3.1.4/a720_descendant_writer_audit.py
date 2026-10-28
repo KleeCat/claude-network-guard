@@ -73,9 +73,9 @@ def verify_scope(source: str) -> None:
         raise ValueError("A720_UNEXPECTED_DUPLICATE_HANDLE_SITE")
     if source.count("UpdateProcThreadAttribute(") != 1:
         raise ValueError("A720_WHITELIST_NOT_UNIQUE")
-    if source.count("ObserveExactDescendantBeforeClose(job.Get(), child.Get(), obs)") != 2:
+    if source.count("ObserveExactDescendantBeforeClose(job.Get(), child.Get(), obs)") != 3:
         raise ValueError("A720_INCOMPLETE_NORMAL_OR_EXCEPTION_OBSERVATION")
-    if source.count("VerifyDescendantExitAfterClose(obs)") != 2:
+    if source.count("VerifyDescendantExitAfterClose(obs)") != 3:
         raise ValueError("A720_INCOMPLETE_POST_JOB_CLOSE_OBSERVATION")
     for name in a719.EXPECTED_CASES + NEW_CASES:
         if source.count('"' + name + '"') != 1:
