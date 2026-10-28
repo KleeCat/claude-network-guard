@@ -1,0 +1,126 @@
+# A7.14 exact-source audit and Windows FIX9 compile-only. NEVER execute FIX9.
+# One bootstrap scoped push removed after one CI run queues.
+name: CNG v3.1.4 A7.14 FIX9 scoped Job WFP writer compile-only
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a714-fix9-scoped-job-compile-only.yml'
+permissions:
+  contents: read
+jobs:
+  offline-source-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout text-only pinned sources
+        uses: actions/checkout@v4
+      - name: Run exact delta and independent Job fixture regressions
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a714_fix9_job_delta_audit test_a713_job_tree_source_audit test_a73_repository_guardrails
+          python3 -B a714_fix9_job_delta_audit.py
+          echo A714_FIX9_EXACT_DELTA_AND_REPO_GATES_PASS
+      - name: Enforce manual-only workflow policy after one-shot trigger removed
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0,'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files=guard.load_repo_text(Path('.'))
+          me='.github/workflows/cng-v314-a714-fix9-scoped-job-compile-only.yml'
+          boot=(
+              b"  push:\n"
+              b"    paths:\n"
+              b"      - '.github/workflows/cng-v314-a714-fix9-scoped-job-compile-only.yml'\n"
+          )
+          current=guard.audit_text_files(files)
+          if not any(x.code=='UNEXPECTED_AUTOMATIC_TRIGGER' and x.path==me
+                     for x in current):
+              raise SystemExit('A714_BOOTSTRAP_AUTO_TRIGGER_NOT_CAUGHT')
+          if files[me].count(boot)!=1:
+              raise SystemExit('A714_BOOTSTRAP_NOT_SINGLE_USE')
+          files[me]=files[me].replace(boot,b'')
+          findings=guard.audit_text_files(files)
+          for x in findings:
+              print('A714_GUARD_VIOLATION',x.code,x.path)
+          if findings:
+              raise SystemExit('A714_STATIC_REPO_PREFLIGHT_FAILED')
+          print('A714_ALL_WORKFLOWS_MANUAL_ONLY_READONLY')
+          print('A714_NO_WFP_WRITER_EXECUTION')
+          PY
+      - name: Print immutable FIX8 and candidate FIX9 source hashes
+        shell: bash
+        run: |
+          sha256sum claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX8-BoundedProbeCleanup-NotRun.cpp
+          sha256sum claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX9-ScopedJobTree-NotRun.cpp
+
+  windows-both-modes-never-run:
+    needs: offline-source-audit
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - name: Checkout only source not runnable artifacts
+        uses: actions/checkout@v4
+      - name: Prove exact delta from pinned FIX8 again on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cd claude-network-guard-v3.1.4
+          python -B a714_fix9_job_delta_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A714_FIX9_EXACT_DELTA_FAILED' }
+          Write-Host 'A714_WINDOWS_SOURCE_DELTA_AUDIT_PASSED'
+      - name: Locate MSVC for compile-only safety checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $vswhere=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'A714_VSWHERE_MISSING' }
+          $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A714_MSVC_MISSING' }
+          $vcvars=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw 'A714_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A714_VCVARS64=$vcvars" -Encoding utf8
+      - name: Compile read-only and lab gated FIX9 EXEs but never run
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A714_VCVARS64 exit /b 1
+          call "%A714_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          if not exist build mkdir build
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /Fo"build\FIX9-Readonly.obj" /Fe"build\FIX9-Readonly-NOT-RUN.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-FIX9-ScopedJobTree-NotRun.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /Fo"build\FIX9-Gated.obj" /Fe"build\FIX9-LabGate-NOT-RUN.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-FIX9-ScopedJobTree-NotRun.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "build\FIX9-Readonly-NOT-RUN.exe" > "build\FIX9-Readonly-Imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "build\FIX9-LabGate-NOT-RUN.exe" > "build\FIX9-LabGate-Imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A714_FIX9_WINDOWS_TWO_MODES_COMPILED_ONLY_NO_BINARY_EXECUTION
+      - name: Compare PE imports without invoking lab executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $safe=Get-Content -LiteralPath 'build/FIX9-Readonly-Imports.txt' -Raw
+          $lab=Get-Content -LiteralPath 'build/FIX9-LabGate-Imports.txt' -Raw
+          foreach ($bad in @('FwpmFilterAdd0','FwpmSubLayerAdd0','FwpmEngineOpen0',
+                             'FwpmTransactionBegin0','FwpmFilterDeleteById0',
+                             'FwpmSubLayerDeleteByKey0','CreateJobObjectW',
+                             'AssignProcessToJobObject')) {
+            if ($safe.Contains($bad)) { throw ('A714_READONLY_UNEXPECTED_WRITE_IMPORT_'+$bad) }
+          }
+          foreach ($wanted in @('CreateJobObjectW','AssignProcessToJobObject',
+                               'SetInformationJobObject','ResumeThread',
+                               'FwpmFilterAdd0','FwpmEngineOpen0')) {
+            if (-not $lab.Contains($wanted)) { throw ('A714_GATED_IMPORT_MISSING_'+$wanted) }
+          }
+          Write-Host 'A714_READONLY_EXE_NO_WFP_WRITER_OR_JOB_IMPORTS'
+          Write-Host 'A714_LAB_GATED_JOB_AND_WFP_IMPORTS_PRESENT_BUT_NEVER_EXECUTED'
+          Write-Host 'A714_NO_FIX9_BINARY_UPLOADED_OR_RUN'
