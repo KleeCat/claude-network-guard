@@ -26,6 +26,7 @@ FIX8_WORKFLOW = ".github/workflows/cng-v314-a710-fix8-bounded-probe-compile-only
 FIX9_WORKFLOW = ".github/workflows/cng-v314-a714-fix9-scoped-job-compile-only.yml"
 FIX10_WORKFLOW = ".github/workflows/cng-v314-a716-a717-cleanup-failure-validation.yml"
 FIX11_WORKFLOW = ".github/workflows/cng-v314-a718-fix11-post-io-deadline-validation.yml"
+A719_WORKFLOW = ".github/workflows/cng-v314-a719-overlapped-named-pipe-fixture.yml"
 A73_SELF_WORKFLOW = ".github/workflows/cng-v314-a73-repository-guardrails.yml"
 PINNED = {
     FIX5: "07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA",
@@ -140,6 +141,12 @@ REQUIRED_FIX11_EXTRA = REQUIRED_FIX10_EXTRA + (
     "FIX11: post-I/O completion gate",
     "LAB_ONLY: pinned probe deadline exceeded after pipe I/O",
 )
+REQUIRED_A719_WORKFLOW_MARKERS = (
+    "A719_WFP_FREE_FIXTURE_COMPILED_W4_WX",
+    "A719_NO_WFP_OR_NETWORK_IMPORTS",
+    "A719_EIGHT_WFP_FREE_WINDOWS_CASES_PASSED=8",
+    "A719_NO_FULL_WFP_BINARY_RUN_OR_UPLOADED",
+)
 REQUIRED_FIX11_WORKFLOW_MARKERS = (
     "A718_FIX11_TWO_WINDOWS_MODES_COMPILED_ONLY",
     "A718_FIXTURE_NO_WFP_OR_NETWORK_IMPORTS",
@@ -168,6 +175,7 @@ REQUIRED_WORKFLOWS = (
     FIX9_WORKFLOW,
     FIX10_WORKFLOW,
     FIX11_WORKFLOW,
+    A719_WORKFLOW,
 )
 
 
@@ -291,6 +299,12 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             for marker in REQUIRED_FIX11_WORKFLOW_MARKERS:
                 if marker not in content:
                     found.append(Finding("FIX11_COMPILE_ONLY_SAFETY_CHECK_MISSING", path))
+        if path == A719_WORKFLOW:
+            if "actions/upload-artifact" in content:
+                found.append(Finding("A719_FIXTURE_ARTIFACT_UPLOAD_FOUND", path))
+            for marker in REQUIRED_A719_WORKFLOW_MARKERS:
+                if marker not in content:
+                    found.append(Finding("A719_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", path))
     return tuple(found)
 
 

@@ -54,6 +54,7 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"A716_FIXTURE_NO_WFP_OR_NETWORK_IMPORTS\n"
         )
         self.fix11_workflow = self.workflow + ("\n".join(guard.REQUIRED_FIX11_WORKFLOW_MARKERS) + "\n").encode()
+        self.a719_workflow = self.workflow + ("\n".join(guard.REQUIRED_A719_WORKFLOW_MARKERS) + "\n").encode()
         self.files = {
             guard.FIX5: self.fix5, guard.FIX6: self.fix6,
             guard.FIX7: self.fix7, guard.FIX8: self.fix8,
@@ -67,6 +68,7 @@ class RepositoryPreflightTests(unittest.TestCase):
         self.files[guard.FIX9_WORKFLOW] = self.fix9_workflow
         self.files[guard.FIX10_WORKFLOW] = self.fix10_workflow
         self.files[guard.FIX11_WORKFLOW] = self.fix11_workflow
+        self.files[guard.A719_WORKFLOW] = self.a719_workflow
         self.good_hashes = {
             guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
             guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
@@ -112,6 +114,23 @@ class RepositoryPreflightTests(unittest.TestCase):
         name = guard.REQUIRED_FIX11_WORKFLOW_MARKERS[0].encode()
         files[guard.FIX11_WORKFLOW] = self.fix11_workflow.replace(name, b"REMOVED")
         self.expect("FIX11_COMPILE_ONLY_SAFETY_CHECK_MISSING", files)
+
+
+    def test_a719_missing_required_workflow_denied(self):
+        files = dict(self.files)
+        del files[guard.A719_WORKFLOW]
+        self.expect("REQUIRED_WORKFLOW_MISSING", files)
+
+    def test_a719_upload_artifact_refused(self):
+        files = dict(self.files)
+        files[guard.A719_WORKFLOW] += b"\nuses: actions/upload-artifact@v4\n"
+        self.expect("A719_FIXTURE_ARTIFACT_UPLOAD_FOUND", files)
+
+    def test_a719_scope_marker_missing_refused(self):
+        files = dict(self.files)
+        marker = guard.REQUIRED_A719_WORKFLOW_MARKERS[0].encode()
+        files[guard.A719_WORKFLOW] = self.a719_workflow.replace(marker, b"REMOVED", 1)
+        self.expect("A719_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", files)
 
     def test_good_synthetic_repository_passes(self):
         self.assertEqual(self.audit(), ())

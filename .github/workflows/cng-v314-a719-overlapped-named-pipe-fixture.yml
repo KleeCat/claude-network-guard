@@ -1,0 +1,137 @@
+# A.7.19: one-shot path-scoped push for validation only, then manual-only.
+# This workflow runs exclusively its WFP-free self-process fixture, never full WFP.
+name: CNG v3.1.4 A7.19 named pipe overlapped cancellation WFP-free fixture
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a719-overlapped-named-pipe-fixture.yml'
+permissions:
+  contents: read
+
+jobs:
+  source-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify source SHA, scope invariants, and repository guardrails
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a719_overlapped_pipe_audit test_a718_verify_pipe_deadline test_a73_repository_guardrails
+          python3 -B a719_overlapped_pipe_audit.py
+      - name: Audit repository after removing only reviewed one-shot bootstrap in memory
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "claude-network-guard-v3.1.4")
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path("."))
+          me = ".github/workflows/cng-v314-a719-overlapped-named-pipe-fixture.yml"
+          boot = (b"  push:\n    paths:\n"
+                  b"      - '.github/workflows/cng-v314-a719-overlapped-named-pipe-fixture.yml'\n")
+          if boot in files[me]:
+              if files[me].count(boot) != 1:
+                  raise SystemExit("A719_BOOTSTRAP_DUPLICATED")
+              before = guard.audit_text_files(files)
+              if guard.Finding("UNEXPECTED_AUTOMATIC_TRIGGER", me) not in before:
+                  raise SystemExit("A719_BOOTSTRAP_NOT_DETECTED")
+              files[me] = files[me].replace(boot, b"")
+          elif guard.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
+              raise SystemExit("A719_UNEXPECTED_AUTOMATIC_TRIGGER")
+          failures = guard.audit_text_files(files)
+          for finding in failures:
+              print("A719_GUARD_FAILURE", finding.code, finding.path)
+          if failures:
+              raise SystemExit("A719_REPOSITORY_SAFETY_DENIED")
+          print("A719_REPOSITORY_MANUAL_ONLY_READONLY_AFTER_BOOTSTRAP_REMOVAL")
+          print("A719_PRODUCTION_AUTHORIZED=False")
+          PY
+
+  windows-wfp-free-named-pipe:
+    needs: source-audit
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact source before any compiler invocation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a719_overlapped_pipe_audit
+          if ($LASTEXITCODE -ne 0) { throw 'A719_WINDOWS_SOURCE_TESTS_FAILED' }
+          python -B a719_overlapped_pipe_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A719_WINDOWS_SOURCE_AUDIT_FAILED' }
+      - name: Locate MSVC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $where -PathType Leaf)) { throw 'A719_VSWHERE_MISSING' }
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A719_MSVC_MISSING' }
+          $bat = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $bat -PathType Leaf)) { throw 'A719_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A719_VCVARS64=$bat" -Encoding utf8
+      - name: Compile only WFP-free IPC self-fixture with warnings as errors
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A719_VCVARS64 exit /b 1
+          call "%A719_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A719-overlapped.obj" /Fe"%RUNNER_TEMP%\CNG-A719-overlapped.exe" "claude-network-guard-v3.1.4\a719_overlapped_named_pipe_windows_fixture.cpp" Bcrypt.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A719-overlapped.exe" > "%RUNNER_TEMP%\CNG-A719-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A719_WFP_FREE_FIXTURE_COMPILED_W4_WX
+      - name: Assert PE has local IPC only, no WFP or network libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A719-imports.txt') -Raw
+          foreach ($bad in @('Fwpm','Fwpuclnt','WS2_32.dll','WINHTTP.dll','WININET.dll',
+                              'ADVAPI32.dll','IPHLPAPI.dll','CreateRemoteThread','WinHttp')) {
+            if ($imports.Contains($bad)) { throw ('A719_UNSAFE_FIXTURE_IMPORT_' + $bad) }
+          }
+          foreach ($need in @('BCryptGenRandom','CreateNamedPipeW','ConnectNamedPipe','ReadFile',
+                               'GetOverlappedResult','CancelIoEx','AssignProcessToJobObject',
+                               'CreateJobObjectW','IsProcessInJob','ResumeThread')) {
+            if (-not $imports.Contains($need)) { throw ('A719_REQUIRED_FIXTURE_IMPORT_MISSING_' + $need) }
+          }
+          Write-Host 'A719_NO_WFP_OR_NETWORK_IMPORTS'
+          Write-Host 'A719_LOCAL_IPC_AND_BCRYPT_IMPORTS_VERIFIED'
+      - name: Execute only synthetic fixture, require 8 unique cases and 2 true I/O abort completions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = Join-Path $env:RUNNER_TEMP 'CNG-A719-overlapped.exe'
+          $lines = @(& $exe 2>&1 | ForEach-Object { $_.ToString() })
+          $exit = $LASTEXITCODE
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($exit -ne 0) { throw ('A719_WIN32_FIXTURE_FAILED_' + $exit) }
+          $cases = @($lines | Where-Object { $_ -match '^A719_CASE_PASSED ' })
+          if ($cases.Count -ne 8 -or @($cases | Select-Object -Unique).Count -ne 8) { throw 'A719_EIGHT_UNIQUE_SCENARIOS_NOT_CONFIRMED' }
+          foreach ($marker in @('A719_EIGHT_WFP_FREE_WINDOWS_CASES_PASSED=8',
+                                'A719_NO_PEEKNAMEDPIPE_OR_ANONYMOUS_OVERLAPPED_FALLBACK',
+                                'A719_NO_FULL_WFP_BINARY_OR_VM_EXECUTION',
+                                'A719_PRODUCTION_AUTHORIZED=False')) {
+            if (@($lines | Where-Object { $_ -eq $marker }).Count -ne 1) { throw ('A719_RUNTIME_MARKER_MISSING_' + $marker) }
+          }
+          if (@($lines | Where-Object { $_ -eq 'A719_CANCELIOEX_OPERATION_ABORTED_CONFIRMED' }).Count -ne 2) {
+            throw 'A719_REAL_CANCELIOEX_OPERATION_ABORTED_NOT_CONFIRMED_TWICE'
+          }
+          Write-Host 'A719_EIGHT_WINDOWS_CASES_AND_TWO_CANCEL_ACKS_CONFIRMED'
+          Write-Host 'A719_WFP_FREE_IPC_ONLY_NOT_ABSOLUTE_HARD_TIMEOUT_PROOF'
+          Write-Host 'A719_NO_FULL_WFP_BINARY_RUN_OR_UPLOADED'
