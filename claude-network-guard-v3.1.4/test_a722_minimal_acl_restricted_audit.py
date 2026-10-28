@@ -89,6 +89,11 @@ class MinimalRightsRestrictedTokenAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "UNREVIEWED_RESTRICTED_TOKEN_SITE"):
             gate.verify_scope(self.src + "\nCreateRestrictedToken(")
 
+    def test_failed_minimal_open_has_win32_and_data_only_diagnostics(self):
+        self.assertIn("A722_MINIMAL_CLIENT_OPEN_WIN32=", self.src)
+        self.assertIn("DATA_ONLY_OPENED=", self.src)
+        self.assertIn("FILE_WRITE_DATA, dataOnlyOpened", self.src)
+
     def test_minimal_client_can_read_back_payload(self):
         self.assertIn("A722_FILE_WRITE_DATA_SYNCHRONIZE_WRITE_READ_CONFIRMED", self.src)
         self.assertIn("GetOverlappedResult(pipe.server.Get(), &ov", self.src)
