@@ -66,10 +66,16 @@ class DescendantWriterAuditTests(unittest.TestCase):
             gate.verify_scope(self.text + "\nCreateProcessW(")
 
     def test_forbid_network_and_wfp_import_scope(self):
-        for symbol in ("Fwpm", "WSAStartup(", "WinHttp", "CreatePipe(", "PeekNamedPipe("):
+        for symbol in ("Fwpm", "WSAStartup(", "WinHttp", "PeekNamedPipe("):
             with self.subTest(symbol=symbol):
                 with self.assertRaisesRegex(ValueError, "FORBIDDEN_API_OR_SCOPE"):
                     gate.verify_scope(self.text + "\n" + symbol)
+
+    def test_only_one_anonymous_stdin_eof_pipe_is_allowed(self):
+        self.assertEqual(self.text.count("CreatePipe("), 1)
+        self.assertIn("stdinWriter.Close(); // no one holds this write end", self.text)
+        with self.assertRaisesRegex(ValueError, "UNEXPECTED_ANONYMOUS_PIPE_SITE"):
+            gate.verify_scope(self.text + "\nCreatePipe(")
 
     def test_no_breakaway_or_remote_client_accept(self):
         self.assertNotIn("CREATE_BREAKAWAY_FROM_JOB", self.text)

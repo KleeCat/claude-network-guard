@@ -11,7 +11,7 @@ import a719_overlapped_pipe_audit as a719
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "a720_descendant_inherited_writer_windows_fixture.cpp"
-SOURCE_SHA256 = "3B54565A28F91E6C520309ACC1ACC3FC53F8E0F9E136261E68888CFB18135A1C"
+SOURCE_SHA256 = "726696D9328BDE22FEE4B39826770732C46538F8FCF367ED70050B7906E78FE7"
 BASE_SHA256 = "8FBEFCEEDB5535FBEEDE8DF3DDCCF533C6B1568BCB7372AC221842BB4610D04F"
 NEW_CASES = (
     "DESCENDANT_INHERITED_WRITER_CANCELLED",
@@ -28,6 +28,9 @@ REQUIRED = (
     "(obs.observeDescendant ?",
     "A720_INHERITABLE_SENTINEL_LEAKED_TO_DIRECT_CHILD",
     "A720_CREATEPROCESS_FAILED_WIN32=",
+    "CreatePipe(&stdinRead, &stdinWrite, &inherit, 0)",
+    "GetFileType(stdinNull.Get()) == FILE_TYPE_PIPE",
+    "stdinWriter.Close(); // no one holds this write end",
     "A720_PRE_CHILD_FAILURE=",
     "A720_NONSTANDARD_ERROR_PATH_CLEANUP_UNCONFIRMED",
     "A720_HANDLE_LIST_SENTINEL_DENIED_BY_CHILD_EXIT_CODE_ZERO",
@@ -65,8 +68,12 @@ def verify_scope(source: str) -> None:
         if required not in source:
             raise ValueError("A720_REQUIRED_SCOPE_MISSING_" + required)
     for forbidden in a719.FORBIDDEN:
+        if forbidden == "CreatePipe(":
+            continue  # exactly one anonymous stdin EOF pipe, never the stdout pump
         if forbidden in source:
             raise ValueError("A720_FORBIDDEN_API_OR_SCOPE_" + forbidden)
+    if source.count("CreatePipe(") != 1:
+        raise ValueError("A720_UNEXPECTED_ANONYMOUS_PIPE_SITE")
     if source.count("CreateProcessW(") != 3:
         raise ValueError("A720_UNEXPECTED_SELF_PROCESS_LAUNCH_SITE")
     if source.count("DuplicateHandle(") != 1:
