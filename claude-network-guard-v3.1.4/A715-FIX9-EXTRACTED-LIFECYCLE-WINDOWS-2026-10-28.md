@@ -90,3 +90,9 @@ A715_WINDOWS_THIRTEEN_CASES_PASSED
 - [AssignProcessToJobObject：分配和嵌套 Job 限制](https://learn.microsoft.com/en-us/windows/win32/api/jobapi2/nf-jobapi2-assignprocesstojobobject)
 - [ResumeThread：返回先前挂起计数，返回 1 才表示此次恢复执行](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-resumethread)
 - [PeekNamedPipe：同步句柄的多线程阻塞限制](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-peeknamedpipe)
+
+## 8. 后续补充：清理 API 自身失败（2026-10-28）
+
+[A.7.16](A716-FIX9-CLEANUP-FAILURE-COUNTEREXAMPLES-2026-10-28.md) 已补充本报告第 6 节第三项的指定失败组合：真实受保护 Job 句柄拒绝关闭、受限 PROCESS 句柄拒绝终止及初始化错误叠加。确认 FIX9 在 Job 关闭失败且后代仍存活时仍可返回成功；这不改变本报告十三项原基线通过的历史事实，但说明其证据不足以覆盖清理 API 自身失败。
+
+[A.7.17](A717-FIX10-EXPLICIT-CLEANUP-STATUS-2026-10-28.md) 增加独立 FIX10 候选，将清理结果变成显式返回门槛。最新组合 CI 的 142 项 Python 检查、FIX9/FIX10 各十九项同组 Windows 场景、修正名称后的旧模拟 fixture 十三加四项均通过。完整 FIX10 仍只编译和检查 PE；FIX9 原源码与本报告使用的 A.7.15 fixture 均未改变。失败可见不等于失败的清理请求已经成功；生产仍 NO-GO。
