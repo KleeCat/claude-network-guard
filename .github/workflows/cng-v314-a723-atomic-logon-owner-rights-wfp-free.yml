@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.23 create-time logon SID and OWNER RIGHTS WFP-free
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a723-atomic-logon-owner-rights-wfp-free.yml'
 permissions:
   contents: read
 jobs:
