@@ -47,7 +47,7 @@ class A728ProcessDaclTests(unittest.TestCase):
     def test_real_dacl_readback_needed(self):
         bad = self.source.replace("VerifyActualProcessDacl(hardened, own)",
                                   "SkipActualDacl()", 1)
-        with self.assertRaisesRegex(ValueError, "REQUIRED_CREATE_TIME_OR_OWNED_CHILD"):
+        with self.assertRaisesRegex(ValueError, "OBJECT_ACL_NOT_READ_BEFORE_FRESH_OPEN"):
             gate.verify_scope(bad)
 
     def test_logon_sid_not_only_token_user(self):
