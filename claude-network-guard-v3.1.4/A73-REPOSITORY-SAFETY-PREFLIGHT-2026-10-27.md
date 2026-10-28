@@ -2,6 +2,8 @@
 
 > **后续安全增补（2026-10-28）：** 本文的 21/21、17 个工作流为 **A.7.3 最初版本历史验收**，不是当前最新的总数。A.7.4 修复了以前的自身工作流豁免并扩充至 33 项；[A.7.9](A79-FIX7-UNIQUE-CONDITION-COMPILE-ONLY-2026-10-28.md) 又将独立的 **FIX7 NOT-RUN 实验候选**纳入源 SHA pin / 编译安全门禁，并将本文件对应的 `test_a73_repository_guardrails.py` 扩至 **40 项**。最终 [GitHub Actions run 40614765255](https://github.com/KleeCat/claude-network-guard/actions/runs/40614765255) **success**：40 项仓库门禁测试与 18 项溯源测试（共 58 项 Python）和 75 项 C++ mock 通过，Windows FIX7 仅编译未执行。**生产仍 NO-GO。**
 
+> **最新 A.7.10 追加（2026-10-28）：** [FIX8 独立 NOT-RUN 实验候选](A710-FIX8-BOUNDED-PROBE-CLEANUP-COMPILE-ONLY-2026-10-28.md) 已加入 SHA-256 pin 与工作流静态安全门槛；`test_a73_repository_guardrails.py` 从 40 项进一步增加至 **47 项**。GitHub Actions [run 40617156790](https://github.com/KleeCat/claude-network-guard/actions/runs/40617156790) 成功执行 29 项 FIX8 源码回归及 47 项仓库回归（合计 **76/76**），并通过 Windows FIX8 两种配置的**仅编译**和 PE 导入表检查。旧版历史测试数量保留作追溯；**实际 Windows WFP 保护与恢复行为仍未验证，生产 NO-GO**。
+
 **日期：** 2026-10-27（JST）  
 **状态：** 21/21 纯模拟回归测试 PASS；仓库只读安全预检 PASS；真实 WFP/Claude 保护仍 **PRODUCTION NO-GO**。  
 **执行环境：** GitHub Actions Ubuntu；**没有执行** Windows EXE/WFP writer/PowerShell HOST/VM，未修改 Claude、Clash、TUN、WSL、防火墙或 Hyper-V。
