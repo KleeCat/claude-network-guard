@@ -79,8 +79,9 @@ def verify_scope(text: str) -> None:
     if "ReadFile(pipe, buffer.data()" not in text or \
             "WaitForSingleObject(event.Get(), Remaining(began, limit))" not in text:
         raise ValueError("A719_BOUNDED_OVERLAPPED_READ_MISSING")
-    if "WaitForSingleObject(event.Get(), kCancelSettleMs)" not in text:
-        raise ValueError("A719_UNCONFIRMED_CANCELLATION_LIFETIME")
+    if text.count("CancelIoEx(pipe, &pending)") != 2 or \
+            text.count("WaitForSingleObject(event.Get(), kCancelSettleMs)") != 2:
+        raise ValueError("A719_REQUIRED_SCOPE_MISSING_EXACT_CANCEL_AND_SETTLE_SITE")
     if "BOOL inJob = FALSE;" not in text:
         raise ValueError("A719_JOB_MEMBERSHIP_NOT_OBSERVED")
     if text.count("std::cout << \"A719_CANCELIOEX_OPERATION_ABORTED_CONFIRMED") != 1:
