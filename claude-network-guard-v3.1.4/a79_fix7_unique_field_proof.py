@@ -126,6 +126,10 @@ def approved_mock_harness(harness: str) -> str:
         raise ValueError("A79_MOCK_EXTENSION_ANCHOR_CHANGED")
     harness = harness.replace(insert, EXTRA_MOCK_CASES + "\n" + insert)
     harness = harness.replace("A78_", "A79_").replace("FIX6", "FIX7")
+    # Preserve the A7.8 extractor's exact one-use insertion sentinel.
+    harness = harness.replace(
+        "A79_INSERT_PINNED_FIX7_COMPARATORS_VERBATIM", INJECTION_MARKER
+    )
     return harness
 
 
