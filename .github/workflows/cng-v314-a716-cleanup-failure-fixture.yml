@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.16 exact FIX9 cleanup failures self-fixture
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a716-cleanup-failure-fixture.yml'
 permissions:
   contents: read
 jobs:
