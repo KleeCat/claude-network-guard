@@ -15,6 +15,8 @@ class RepositoryPreflightTests(unittest.TestCase):
                      "\n".join(guard.REQUIRED_FIX7_EXTRA) + "\n").encode()
         self.fix8 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
                      "\n".join(guard.REQUIRED_FIX8_EXTRA) + "\n").encode()
+        self.fix9 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
+                     "\n".join(guard.REQUIRED_FIX9_EXTRA) + "\n").encode()
         self.workflow = ("name: fixture\non:\n  workflow_dispatch:\n"
                          "permissions:\n  contents: read\njobs:\n"
                          "  static:\n    runs-on: ubuntu-24.04\n").encode()
@@ -34,19 +36,28 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"A710_GATED_PE_IMPORTS_PRESENT_NOT_EXECUTED_NOT_UPLOADED\n"
             b"A710_WINDOWS_EXACT_DELTA_AUDIT_PASSED\n"
         )
+        self.fix9_workflow = self.workflow + (
+            b"A714_FIX9_WINDOWS_TWO_MODES_COMPILED_ONLY_NO_BINARY_EXECUTION\n"
+            b"A714_READONLY_EXE_NO_WFP_WRITER_OR_JOB_IMPORTS\n"
+            b"A714_LAB_GATED_JOB_AND_WFP_IMPORTS_PRESENT_BUT_NEVER_EXECUTED\n"
+            b"A714_NO_FIX9_BINARY_UPLOADED_OR_RUN\n"
+        )
         self.files = {
             guard.FIX5: self.fix5, guard.FIX6: self.fix6,
             guard.FIX7: self.fix7, guard.FIX8: self.fix8,
+            guard.FIX9: self.fix9,
         }
         self.files.update({name: self.workflow for name in guard.REQUIRED_WORKFLOWS})
         self.files[guard.FIX6_WORKFLOW] = self.fix6_workflow
         self.files[guard.FIX7_WORKFLOW] = self.fix7_workflow
         self.files[guard.FIX8_WORKFLOW] = self.fix8_workflow
+        self.files[guard.FIX9_WORKFLOW] = self.fix9_workflow
         self.good_hashes = {
             guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
             guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
             guard.FIX7: hashlib.sha256(self.fix7).hexdigest().upper(),
             guard.FIX8: hashlib.sha256(self.fix8).hexdigest().upper(),
+            guard.FIX9: hashlib.sha256(self.fix9).hexdigest().upper(),
         }
 
     def audit(self, files=None):
@@ -167,6 +178,48 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"A710_READONLY_PE_NO_WFP_WRITE_IMPORTS", b"REMOVED"
         )
         self.expect("FIX8_COMPILE_ONLY_SAFETY_CHECK_MISSING", files)
+
+    def test_missing_fix9_source_is_denied(self):
+        files = dict(self.files)
+        del files[guard.FIX9]
+        self.expect("PINNED_SOURCE_MISSING", files)
+
+    def test_fix9_hash_changed_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX9] += b"\n// unreviewed change"
+        self.expect("PINNED_SOURCE_HASH_CHANGED", files)
+
+    def test_fix9_job_scope_marker_missing_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX9] = files[guard.FIX9].replace(
+            b"AssignProcessToJobObject(scopedJob.handle, child.handle)",
+            b"UNSAFE_REPLACEMENT",
+        )
+        self.expect("FIX9_SCOPED_JOB_GUARD_MISSING", files)
+
+    def test_fix9_missing_lab_barrier_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX9] = files[guard.FIX9].replace(
+            b"RequireNoLiveNetworkAdapters", b"REMOVED",
+        )
+        self.expect("LAB_ISOLATION_GUARD_MISSING", files)
+
+    def test_fix9_workflow_absent_is_denied(self):
+        files = dict(self.files)
+        del files[guard.FIX9_WORKFLOW]
+        self.expect("REQUIRED_WORKFLOW_MISSING", files)
+
+    def test_fix9_executable_artifact_upload_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX9_WORKFLOW] += b"    uses: actions/upload-artifact@v4\n"
+        self.expect("FIX9_EXE_ARTIFACT_UPLOAD_FOUND", files)
+
+    def test_fix9_compile_only_safety_assertion_missing_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX9_WORKFLOW] = files[guard.FIX9_WORKFLOW].replace(
+            b"A714_NO_FIX9_BINARY_UPLOADED_OR_RUN", b"MISSING",
+        )
+        self.expect("FIX9_COMPILE_ONLY_SAFETY_CHECK_MISSING", files)
 
     def test_missing_workflow_is_detected(self):
         files = dict(self.files)
