@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.21 explicit pipe ACL and exact client PID WFP-free
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a721-explicit-acl-client-pid-wfp-free.yml'
 permissions:
   contents: read
 
