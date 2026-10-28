@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.19 named pipe overlapped cancellation WFP-free fixture
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a719-overlapped-named-pipe-fixture.yml'
 permissions:
   contents: read
 
