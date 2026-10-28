@@ -19,6 +19,8 @@ class RepositoryPreflightTests(unittest.TestCase):
                      "\n".join(guard.REQUIRED_FIX9_EXTRA) + "\n").encode()
         self.fix10 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
                       "\n".join(guard.REQUIRED_FIX10_EXTRA) + "\n").encode()
+        self.fix11 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
+                      "\n".join(guard.REQUIRED_FIX11_EXTRA) + "\n").encode()
         self.workflow = ("name: fixture\non:\n  workflow_dispatch:\n"
                          "permissions:\n  contents: read\njobs:\n"
                          "  static:\n    runs-on: ubuntu-24.04\n").encode()
@@ -51,10 +53,12 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"A717_NO_WFP_BINARY_UPLOADED_OR_RUN\n"
             b"A716_FIXTURE_NO_WFP_OR_NETWORK_IMPORTS\n"
         )
+        self.fix11_workflow = self.workflow + ("\n".join(guard.REQUIRED_FIX11_WORKFLOW_MARKERS) + "\n").encode()
         self.files = {
             guard.FIX5: self.fix5, guard.FIX6: self.fix6,
             guard.FIX7: self.fix7, guard.FIX8: self.fix8,
             guard.FIX9: self.fix9, guard.FIX10: self.fix10,
+            guard.FIX11: self.fix11,
         }
         self.files.update({name: self.workflow for name in guard.REQUIRED_WORKFLOWS})
         self.files[guard.FIX6_WORKFLOW] = self.fix6_workflow
@@ -62,6 +66,7 @@ class RepositoryPreflightTests(unittest.TestCase):
         self.files[guard.FIX8_WORKFLOW] = self.fix8_workflow
         self.files[guard.FIX9_WORKFLOW] = self.fix9_workflow
         self.files[guard.FIX10_WORKFLOW] = self.fix10_workflow
+        self.files[guard.FIX11_WORKFLOW] = self.fix11_workflow
         self.good_hashes = {
             guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
             guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
@@ -69,6 +74,7 @@ class RepositoryPreflightTests(unittest.TestCase):
             guard.FIX8: hashlib.sha256(self.fix8).hexdigest().upper(),
             guard.FIX9: hashlib.sha256(self.fix9).hexdigest().upper(),
             guard.FIX10: hashlib.sha256(self.fix10).hexdigest().upper(),
+            guard.FIX11: hashlib.sha256(self.fix11).hexdigest().upper(),
         }
 
     def audit(self, files=None):
@@ -79,6 +85,33 @@ class RepositoryPreflightTests(unittest.TestCase):
         findings = self.audit(files)
         self.assertIn(expected_code, [f.code for f in findings])
         return findings
+
+
+    def test_fix11_missing_or_changed_refused(self):
+        files = dict(self.files)
+        del files[guard.FIX11]
+        self.expect("PINNED_SOURCE_MISSING", files)
+        files[guard.FIX11] = self.fix11 + b"extra"
+        self.expect("PINNED_SOURCE_HASH_CHANGED", files)
+
+    def test_fix11_workflow_missing_or_upload_refused(self):
+        files = dict(self.files)
+        del files[guard.FIX11_WORKFLOW]
+        self.expect("REQUIRED_WORKFLOW_MISSING", files)
+        files[guard.FIX11_WORKFLOW] = self.fix11_workflow + b"uses: actions/upload-artifact@v4\n"
+        self.expect("FIX11_EXE_ARTIFACT_UPLOAD_FOUND", files)
+
+    def test_fix11_gate_marker_missing_refused(self):
+        files = dict(self.files)
+        files[guard.FIX11] = self.fix11.replace(
+            b"FIX11: post-I/O completion gate", b"REMOVED", 1)
+        self.expect("FIX11_POST_IO_DEADLINE_GUARD_MISSING", files)
+
+    def test_fix11_workflow_marker_missing_refused(self):
+        files = dict(self.files)
+        name = guard.REQUIRED_FIX11_WORKFLOW_MARKERS[0].encode()
+        files[guard.FIX11_WORKFLOW] = self.fix11_workflow.replace(name, b"REMOVED")
+        self.expect("FIX11_COMPILE_ONLY_SAFETY_CHECK_MISSING", files)
 
     def test_good_synthetic_repository_passes(self):
         self.assertEqual(self.audit(), ())

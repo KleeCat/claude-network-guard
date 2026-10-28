@@ -19,11 +19,13 @@ FIX7 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX7-UniqueFieldReadback-
 FIX8 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX8-BoundedProbeCleanup-NotRun.cpp"
 FIX9 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX9-ScopedJobTree-NotRun.cpp"
 FIX10 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX10-ExplicitCleanupStatus-NotRun.cpp"
+FIX11 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX11-PostIoDeadlineGate-NotRun.cpp"
 FIX6_WORKFLOW = ".github/workflows/cng-v314-lab-fix6-strict-readback-compile-only.yml"
 FIX7_WORKFLOW = ".github/workflows/cng-v314-a79-fix7-strict-unique-compile-only.yml"
 FIX8_WORKFLOW = ".github/workflows/cng-v314-a710-fix8-bounded-probe-compile-only.yml"
 FIX9_WORKFLOW = ".github/workflows/cng-v314-a714-fix9-scoped-job-compile-only.yml"
 FIX10_WORKFLOW = ".github/workflows/cng-v314-a716-a717-cleanup-failure-validation.yml"
+FIX11_WORKFLOW = ".github/workflows/cng-v314-a718-fix11-post-io-deadline-validation.yml"
 A73_SELF_WORKFLOW = ".github/workflows/cng-v314-a73-repository-guardrails.yml"
 PINNED = {
     FIX5: "07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA",
@@ -32,6 +34,7 @@ PINNED = {
     FIX8: "0DFE5750CED1AEC2AFE8A4270102FC94398D6D0C854489F6875095212836344E",
     FIX9: "E7F86FDDE7438BBC41D7CCC785F9EBEBF8990F43B4EB4C49B0999DBB534EC973",
     FIX10: "72A6B50AE64436B47BF6273C4F584F0D5820EC7B7637F5F6D5B33B8FC506CBDC",
+    FIX11: "FC56C2F6D2D28B001615EAF2375ABD5C8A5395D31968D6EFE0C68789309E6596",
 }
 # Match event keys with either empty or inline YAML values (e.g. push: {branches: [main]}).
 # Exact two-space event indentation matches the repository workflow conventions.
@@ -133,6 +136,16 @@ REQUIRED_FIX10_EXTRA = REQUIRED_FIX9_EXTRA + (
     "TERMINATE_REQUEST_FAILED_",
     "DESCENDANT_EXIT_NOT_INDEPENDENTLY_VERIFIED",
 )
+REQUIRED_FIX11_EXTRA = REQUIRED_FIX10_EXTRA + (
+    "FIX11: post-I/O completion gate",
+    "LAB_ONLY: pinned probe deadline exceeded after pipe I/O",
+)
+REQUIRED_FIX11_WORKFLOW_MARKERS = (
+    "A718_FIX11_TWO_WINDOWS_MODES_COMPILED_ONLY",
+    "A718_FIXTURE_NO_WFP_OR_NETWORK_IMPORTS",
+    "A718_FIX11_REFUSED_LATE_SUCCESS",
+    "A718_NO_FULL_WFP_PROGRAM_EXECUTED_OR_UPLOADED",
+)
 REQUIRED_FIX10_WORKFLOW_MARKERS = (
     "A717_FIX10_TWO_WINDOWS_MODES_COMPILED_ONLY",
     "A717_READONLY_NO_WFP_OR_JOB_IMPORTS",
@@ -154,6 +167,7 @@ REQUIRED_WORKFLOWS = (
     FIX8_WORKFLOW,
     FIX9_WORKFLOW,
     FIX10_WORKFLOW,
+    FIX11_WORKFLOW,
 )
 
 
@@ -197,6 +211,10 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             for marker in REQUIRED_FIX10_EXTRA:
                 if marker not in content:
                     found.append(Finding("FIX10_EXPLICIT_CLEANUP_GUARD_MISSING", path))
+        if path == FIX11:
+            for marker in REQUIRED_FIX11_EXTRA:
+                if marker not in content:
+                    found.append(Finding("FIX11_POST_IO_DEADLINE_GUARD_MISSING", path))
 
     for path in REQUIRED_WORKFLOWS:
         if path not in files:
@@ -267,6 +285,12 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             for marker in REQUIRED_FIX10_WORKFLOW_MARKERS:
                 if marker not in content:
                     found.append(Finding("FIX10_COMPILE_ONLY_SAFETY_CHECK_MISSING", path))
+        if path == FIX11_WORKFLOW:
+            if "actions/upload-artifact" in content:
+                found.append(Finding("FIX11_EXE_ARTIFACT_UPLOAD_FOUND", path))
+            for marker in REQUIRED_FIX11_WORKFLOW_MARKERS:
+                if marker not in content:
+                    found.append(Finding("FIX11_COMPILE_ONLY_SAFETY_CHECK_MISSING", path))
     return tuple(found)
 
 
