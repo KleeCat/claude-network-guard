@@ -620,15 +620,29 @@ void DescendantWriterCase(bool inheritStdout) {
         L"--a720-spawn-held \"" : L"--a720-spawn-detached \"") + marker + L"\"";
     bool deadlineObserved = false;
     bool normalObserved = false;
+    DWORD observedExitCode = 0xFFFFFFFF;
+    std::string primaryError;
     try {
         const ProbeResult result = RunOwnSyntheticChild(
             mode.c_str(), inheritStdout ? kDescendantDeadlineMs : kNormalDeadlineMs,
             false, obs);
+        observedExitCode = result.exitCode;
         normalObserved = result.exitCode == 0 && result.output.empty();
     } catch (const std::exception& failure) {
-        deadlineObserved = std::string(failure.what()).find(
+        primaryError = failure.what();
+        deadlineObserved = primaryError.find(
             "A719_PROBE_DEADLINE") != std::string::npos;
     }
+    std::cout << "A720_DESCENDANT_DIAGNOSTIC inherited=" << inheritStdout
+              << " deadline=" << deadlineObserved << " normal=" << normalObserved
+              << " exit=" << observedExitCode << " primary=" << primaryError
+              << " childCode=" << obs.childCodeBeforeJobClose
+              << " pending=" << obs.pendingReadObserved
+              << " cancel=" << obs.cancellationRequested
+              << " ack=" << obs.cancellationAcknowledged
+              << " member=" << obs.descendantAliveAndInsideJob
+              << " afterJobExit=" << obs.descendantExitedAfterJobClose << "\n"
+              << std::flush;
     Require(inheritStdout ? (deadlineObserved && !normalObserved &&
                               obs.pendingReadObserved && obs.cancellationRequested &&
                               obs.cancellationAcknowledged &&
