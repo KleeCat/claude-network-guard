@@ -1,11 +1,8 @@
-# A.7.19: one-shot path-scoped push for validation only, then manual-only.
+# A.7.19: manual-only WFP-free Windows fixture validation.
 # This workflow runs exclusively its WFP-free self-process fixture, never full WFP.
 name: CNG v3.1.4 A7.19 named pipe overlapped cancellation WFP-free fixture
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a719-overlapped-named-pipe-fixture.yml'
 permissions:
   contents: read
 
