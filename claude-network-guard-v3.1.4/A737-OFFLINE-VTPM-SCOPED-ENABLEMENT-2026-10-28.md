@@ -1,6 +1,8 @@
 # A.7.37 — 新离线 Hyper-V VM 的虚拟 TPM 限域启用与独立读回
 
-**2026-10-28 JST；HOST ACTION PREPARED / NOT EXECUTED / GUEST OS NOT INSTALLED / WFP NOT RUN / PRODUCTION NO-GO。**
+**2026-10-28 JST；HOST 已执行预检但在现有 Key Protector 非空检查处主动停止（未写入）；VTPM NOT VERIFIED；GUEST OS NOT INSTALLED / WFP NOT RUN / PRODUCTION NO-GO。**
+
+> **历史脚本已暂停/弃用，严禁重新运行本文件旧执行块。** 用户提供的首次执行日志触发 `A737_ABORT_PREEXISTING_KEY_PROTECTOR_MANUAL_REVIEW`；中断位置在 `Set-VMKeyProtector` 与 `Enable-VMTPM` 之前，因此**该次执行无这两项写入**。原判断 `@($existingKP).Count -gt 0` 过于粗略：非空返回未必等于实际配置了 Key Protector。微软维护的归档 `GuardedFabricTools` 在判断预先配置保护器时使用 `$kp.Length -gt 4`，但具体宿主实测长度尚未知，不能把 4 字节占位推断成已证实。见 [A.7.38 纯只读诊断](A738-VTPM-KEY-PROTECTOR-READONLY-DIAGNOSTIC-2026-10-28.md)。
 
 ## 证据前置
 
@@ -117,3 +119,9 @@ A.7.35–A.7.36 用户本机哈希核验：`D:\ISO\Windows11_Client_x64_zh-cn_26
 ## 后续证据状态
 
 本文件提交时，未在用户 HOST 执行上述命令，不能声称 `A737_VTPM_VERIFIED=True` 已出现。取得本机完整 `A737_...` 输出后才能把 TPM 配置记为 VERIFIED。若出现任何错误，尤其在第一个写入之后失败，**严禁自动重跑**；先查看当前真实 TPM/key protector 状态。下一步在当前已认证 ISO 上准备纯离线 Guest 安装，确认专用控制台和无 WFP 的独立 checkpoint 恢复演练。实际 WFP writer 始终另行审查、尚未许可，生产 NO-GO。
+
+## A.7.37 中断后的真相与禁止项
+
+用户 Windows 管理员 PowerShell 的实际结果只有 `A737_ABORT_PREEXISTING_KEY_PROTECTOR_MANUAL_REVIEW`。先前的 VM ID、关机、固定内存、零网卡、SecureBoot、唯一 VHDX、旧 Lab Off / 无连接 vSwitch / 独立检查点的预检通过。后续 `Set-VMKeyProtector`、`Enable-VMTPM` 和 post-check **没有发生**；不能把这些步骤标为执行失败或成功，也不能断言已存在有效的本地密钥保护器。
+
+[微软 Get-VMKeyProtector](https://learn.microsoft.com/en-us/powershell/module/hyper-v/get-vmkeyprotector) 只声明读取 Key Protector；[微软 GuardedFabricTools 历史实现](https://github.com/microsoft/GuardedFabricTools/blob/master/ShieldedVMDeployment/ShieldedVMDeployment.psm1) 用 `$kp.Length -gt 4` 判断已配置，说明非空返回不必然表示实际保护器已配置。该仓库已归档，不能视作每个 Windows 构建的绝对保证。因此必须先在 HOST 上**只读**查看返回对象类型、长度及 TPM 状态，**不输出原始保护器字节、不上传证书/私钥**，再决定后续具体范围。更正审计记录不修改早前有 SHA 固定的 A733 源码。
