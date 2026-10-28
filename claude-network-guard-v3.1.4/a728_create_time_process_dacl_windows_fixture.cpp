@@ -124,7 +124,7 @@ struct OwnToken {
         const auto* allPrivileges =
             reinterpret_cast<const TOKEN_PRIVILEGES*>(privileges.data());
         LUID debug{};
-        Require(LookupPrivilegeValueW(nullptr, SE_DEBUG_NAME, &debug) != FALSE,
+        Require(LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &debug) != FALSE,
                 "A728_DEBUG_PRIVILEGE_ID_LOOKUP_FAILED");
         for (DWORD i = 0; i < allPrivileges->PrivilegeCount; ++i) {
             const LUID_AND_ATTRIBUTES& p = allPrivileges->Privileges[i];
