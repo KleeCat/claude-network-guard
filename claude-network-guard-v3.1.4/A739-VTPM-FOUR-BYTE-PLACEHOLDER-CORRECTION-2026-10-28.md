@@ -1,6 +1,8 @@
 # A.7.39 — 四字节初始占位保护器的判定修正与限域 vTPM 配置
 
-**2026-10-28 JST；HOST ACTION PREPARED / NOT EXECUTED；GUEST Windows NOT INSTALLED；WFP NOT_RUN；PRODUCTION NO-GO。**
+**2026-10-28 JST；HOST ACTION COMPLETED / VTPM VERIFIED：新 VM TPM True，Key Protector 长度 5207，VM Off/零网卡，原实验机核验不变；GUEST Windows NOT INSTALLED；WFP NOT_RUN；PRODUCTION NO-GO。**
+
+> **此次 PowerShell 块已由用户在本机成功执行；不要重复运行或重复生成本地 Key Protector。** 下文原命令仅作为历史审计材料，ISO 后续安装阶段参见 A.7.40。
 
 ## 本机前置证据
 
@@ -123,3 +125,23 @@ A.7.37 旧命令在所有写入前触发 A737_ABORT_PREEXISTING_KEY_PROTECTOR_MA
 必须得到用户 Windows HOST 真正回传 A739_VTPM_VERIFIED=True、准确 VM ID、Off、TPM True、保护器长度 >4、零网卡、旧 Lab 核验通过，才能将 vTPM 记为 VERIFIED；本次 GitHub 文档及历史 CI 不会执行 Windows VM。
 
 后续还必须离线安装 Guest Windows、独立 Hyper-V 控制台救援、建立干净快照且真实做无 WFP 恢复演练。A7-01 至 A7-13 WFP 实测仍未授权、未运行；生产 NO-GO。
+
+## 本机真实执行结果（2026-10-28 JST；非 CI）
+
+用户 Windows PowerShell 控制台逐字输出：
+
+```text
+A739_PREWRITE_ID_AND_FOUR_BYTE_CHECKS_PASSED=True
+A739_VTPM_VERIFIED=True
+A739_VM_ID=4fd64c9b-5e10-401a-a834-d3996200e315
+A739_VM_STATE=Off
+A739_VTPM_ENABLED=True
+A739_LOCAL_KEY_PROTECTOR_LENGTH=5207
+A739_NEW_VM_NETWORK_ADAPTERS=0
+A739_OLD_LAB_UNCHANGED_CHECKS_PASSED=True
+A739_GUEST_WINDOWS_NOT_INSTALLED_YET=True
+A739_WFP_EXECUTION_AUTHORIZED=False
+A739_PRODUCTION_AUTHORIZED=False
+```
+
+**结论：A.7.39 新 VM 本地 Key Protector 创建及虚拟 TPM 功能的独立读回 PASS。** 没有导出原始 Key Protector 或密钥信息；字节数 5207 只是长度，不能用来恢复密钥。新的 VM 仍 Off、零虚拟网卡，旧 `CNG-WFP-Lab` Off、零连接交换机，原 `Before-WFP-Lab` 检查点前后 ID 相符。并未实际启动 Windows/执行 WFP。ISO 的微软官方哈希先前已验证，下一步在离线状态只为准确新 VM 添加/配置 DVD，检查启动顺序，不接入网络。
