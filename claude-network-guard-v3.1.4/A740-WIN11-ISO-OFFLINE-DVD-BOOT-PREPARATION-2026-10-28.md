@@ -18,7 +18,7 @@
 
 这不是只读命令；仅在全部前置审查通过后**对准确新 VM** 修改 DVD 设备（无则添加、有一台且空则挂载；多台、已有 ISO 则停止）和该 VM 的 UEFI 第一启动设备。脚本**不**调用 Start-VM、Stop-VM、Connect-VMNetworkAdapter、New-VMSwitch、Mount-DiskImage 或任何 HOST 网络/WFP 命令。没有自动运行 Windows 安装程序；ISO 是作为新 VM 的虚拟 DVD 附接，而不是挂载到 HOST 的驱动器。
 
-安全门禁：准确 VM ID/Off/Gen2/零网卡、固定内存/SecureBoot/vTPM 与非占位 Key Protector、单一准确 VHDX、ISO 完整 SHA、原实验机 Off/无已连接 vSwitch/原快照相同；后置独立读回新 VM 的 DVD/Offline 和旧 VM 的身份与快照。若任一步发生错误，特别是已经创建 DVD 后写固件失败，**不自动清理或重新运行整个块**，先把实际错误和设备状态带回。输出首启动项的 BootType/Device 供进一步核验；不以不确定的格式字符串冒充启动成功。
+安全门禁：准确 VM ID/Off/Gen2/零网卡、固定内存/SecureBoot/vTPM 与非占位 Key Protector、单一准确 VHDX、ISO 完整 SHA、原实验机 Off/无已连接 vSwitch/原快照相同；后置独立读回新 VM 的 DVD/Offline 和旧 VM 的身份与快照。若任一步发生错误，特别是已经创建 DVD 后写固件失败，**不自动清理或重新运行整个块**，先把实际错误和设备状态带回。从 `Get-VMFirmware.BootOrder[0].Device.Id` 与新 VM DVD 设备唯一 `Id` 做精确一致性检查，若不一致则停止；输出首启动项的 BootType/Device.Name 供进一步核验，不使用易受语言差异影响的字符串推断。
 
 ## 用户本机管理员 PowerShell 一次粘贴（尚未执行）
 
@@ -101,8 +101,13 @@
     $after = Get-VM -Name $name -ErrorAction Stop
     $lastDVD = @(Get-VMDvdDrive -VM $after -ErrorAction Stop)
     $lastFw = Get-VMFirmware -VM $after -ErrorAction Stop
-    $first = @(Get-VMFirmware -VM $after -ErrorAction Stop |
-        Select-Object -ExpandProperty BootOrder | Select-Object -First 1)
+    $bootEntries = @($lastFw.BootOrder)
+    if ($bootEntries.Count -lt 1 -or $null -eq $bootEntries[0].Device -or
+        -not [string]::Equals([string]$bootEntries[0].Device.Id,
+            [string]$lastDVD[0].Id, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw 'A740_ABORT_DVD_NOT_FIRST_BOOT_DEVICE_STOP_NO_RETRY'
+    }
+    $first = $bootEntries[0]
     if ($after.Id -ne $id -or [string]$after.State -ne 'Off' -or
         @(Get-VMNetworkAdapter -VM $after -ErrorAction Stop).Count -ne 0 -or
         $lastDVD.Count -ne 1 -or
@@ -127,8 +132,9 @@
     Write-Host ('A740_VM_STATE=' + [string]$after.State)
     Write-Host ('A740_ISO_PATH=' + [string]$lastDVD[0].Path)
     Write-Host 'A740_ISO_SHA256_MATCHED=True'
-    Write-Host ('A740_BOOT_ORDER_FIRST_TYPE=' + [string]$first[0].BootType)
-    Write-Host ('A740_BOOT_ORDER_FIRST_DEVICE=' + [string]$first[0].Device)
+    Write-Host 'A740_BOOT_ORDER_FIRST_DVD_VERIFIED=True'
+    Write-Host ('A740_BOOT_ORDER_FIRST_TYPE=' + [string]$first.BootType)
+    Write-Host ('A740_BOOT_ORDER_FIRST_DEVICE_NAME=' + [string]$first.Device.Name)
     Write-Host ('A740_NEW_VM_NETWORK_ADAPTERS=' + [string]@(Get-VMNetworkAdapter -VM $after -ErrorAction Stop).Count)
     Write-Host 'A740_ORIGINAL_LAB_UNCHANGED=True'
     Write-Host 'A740_NO_BOOT_NO_GUEST_INSTALL=True'
@@ -139,4 +145,4 @@
 
 ## 下一阶段
 
-收到本机 `A740_OFFLINE_ISO_ATTACHED_VERIFIED=True` 及 `A740_BOOT_ORDER_FIRST_*` 行后，先核对 DVD 的首启动配置；然后再进入**仅新 VM 的离线 Hyper-V 控制台启动**与安装引导。Windows 11 26H2 的 Home/Pro 初始 OOBE 可能要求联网/微软账户，不能因此给 VM 临时接入外网；如屏幕阻塞，则先停留在干净状态并单独审核合法、可靠的离线配置方法。真正 Guest OS 安装、快照/恢复演练与 WFP 均 NOT_RUN。原 `CNG-WFP-Lab`、HOST/Claude/Clash/WSL/网络保持不变，WFP writer 另需单独许可。
+收到本机 `A740_OFFLINE_ISO_ATTACHED_VERIFIED=True` 及 `A740_BOOT_ORDER_FIRST_DVD_VERIFIED=True` 行后，确认 DVD 的首启动配置；然后再进入**仅新 VM 的离线 Hyper-V 控制台启动**与安装引导。Windows 11 26H2 的 Home/Pro 初始 OOBE 可能要求联网/微软账户，不能因此给 VM 临时接入外网；如屏幕阻塞，则先停留在干净状态并单独审核合法、可靠的离线配置方法。真正 Guest OS 安装、快照/恢复演练与 WFP 均 NOT_RUN。原 `CNG-WFP-Lab`、HOST/Claude/Clash/WSL/网络保持不变，WFP writer 另需单独许可。
