@@ -1,8 +1,11 @@
-# A7.18: manual-only workflow; scoped bootstrap removed after first CI run.
+# A7.18: second scoped one-shot CI bootstrap; remove immediately.
 # The only executed EXEs are WFP-free disposable self-fixtures, never full FIX11.
 name: CNG v3.1.4 A7.18 FIX10 vs FIX11 post-I/O deadline synthetic validation
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a718-fix11-post-io-deadline-validation.yml'
 permissions:
   contents: read
 

@@ -110,8 +110,8 @@ def generate(variant: str, fix10: bytes, fix11: bytes, template: bytes) -> str:
         "#define TerminateProcess fixture::HookTerminate\n"
         "#define PeekNamedPipe fixture::HookPeek\n")
     base = replace_one(base,
-        "// A716_INSERT_EXACT_HELPERS\n#undef TerminateProcess",
-        "// A716_INSERT_EXACT_HELPERS\n#undef PeekNamedPipe\n#undef TerminateProcess")
+        "\n#undef TerminateProcess\n#undef CloseHandle",
+        "\n#undef PeekNamedPipe\n#undef TerminateProcess\n#undef CloseHandle")
     base = replace_one(base, "void ParentTests() {", LATE_CASE + "void ParentTests() {")
     base = replace_one(base,
         '    Require(completed == 19, "EXPECTED_19_CASES");',
