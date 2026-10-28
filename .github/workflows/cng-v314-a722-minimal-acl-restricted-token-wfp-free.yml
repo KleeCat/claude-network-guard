@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.22 minimal named pipe rights and restricted token WFP-free
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a722-minimal-acl-restricted-token-wfp-free.yml'
 permissions:
   contents: read
 

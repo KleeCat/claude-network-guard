@@ -89,6 +89,15 @@ class MinimalRightsRestrictedTokenAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "UNREVIEWED_RESTRICTED_TOKEN_SITE"):
             gate.verify_scope(self.src + "\nCreateRestrictedToken(")
 
+    def test_access_mask_matrix_only_runs_after_failed_strict_client(self):
+        self.assertIn("DiagnoseMissingClientOpenRights(pipe);", self.src)
+        self.assertIn("A722_DIAGNOSTIC_GRANT=", self.src)
+        self.assertIn("A722_DIAGNOSTIC_CONNECTION_ONLY_NOT_A_PASS_CASE", self.src)
+        self.assertIn("UNSAFE_FILE_CREATE_PIPE_INSTANCE", self.src)
+        with self.assertRaisesRegex(ValueError, "REQUIRED_EXACT_SECURITY_SCOPE_MISSING"):
+            gate.verify_scope(self.src.replace(
+                "A722_DIAGNOSTIC_CONNECTION_ONLY_NOT_A_PASS_CASE", "REMOVED", 1))
+
     def test_failed_minimal_open_has_win32_and_data_only_diagnostics(self):
         self.assertIn("A722_MINIMAL_CLIENT_OPEN_WIN32=", self.src)
         self.assertIn("DATA_ONLY_OPENED=", self.src)

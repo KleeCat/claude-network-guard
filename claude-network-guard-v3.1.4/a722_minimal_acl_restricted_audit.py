@@ -9,7 +9,7 @@ import hashlib
 from pathlib import Path
 
 SOURCE = Path(__file__).with_name("a722_minimal_acl_restricted_token_windows_fixture.cpp")
-SOURCE_SHA256 = "B490B9AD6D890FF70F1523869BFF549A0858F7115E6261AB1863A4E7FBF5248C"
+SOURCE_SHA256 = "69791920DB06DFBA34F7D82A5F1A7BE48DD22DD212A1EBE9E402AE31B4F5A900"
 REQUIRED = (
     "BCryptGenRandom(nullptr, random.data()",
     "PIPE_REJECT_REMOTE_CLIENTS",
@@ -53,6 +53,10 @@ REQUIRED = (
     "A722_RESTRICTED_TOKEN_USER_DENY_ONLY_ACCESS_DENIED",
     "A722_EXACT_MINIMAL_CLIENT_OPEN_FAILED",
     "A722_MINIMAL_CLIENT_OPEN_WIN32=",
+    "A722_DIAGNOSTIC_GRANT=",
+    "A722_DIAGNOSTIC_CONNECTION_ONLY_NOT_A_PASS_CASE",
+    "UNSAFE_FILE_CREATE_PIPE_INSTANCE",
+    "ALL_TESTED_EXTRA_BITS_EXCEPT_CREATE_INSTANCE",
     "DATA_ONLY_OPENED=",
     "WriteFile(client.Get(), payload",
     "GetOverlappedResult(pipe.server.Get(), &ov",
@@ -95,7 +99,7 @@ def verify_scope(source: str) -> None:
             raise ValueError("A722_FORBIDDEN_WFP_NETWORK_OR_PROCESS_SITE_" + name)
     if source.count("CreateNamedPipeW(") != 3:
         raise ValueError("A722_UNREVIEWED_PIPE_INSTANCE_CREATION")
-    if source.count("SetSecurityInfo(") != 1:
+    if source.count("SetSecurityInfo(") != 2:
         raise ValueError("A722_UNREVIEWED_MUTATION_SITE")
     if source.count("CreateRestrictedToken(") != 1:
         raise ValueError("A722_UNREVIEWED_RESTRICTED_TOKEN_SITE")
