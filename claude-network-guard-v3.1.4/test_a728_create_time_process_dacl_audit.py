@@ -58,7 +58,27 @@ class A728ProcessDaclTests(unittest.TestCase):
     def test_se_debug_enabled_must_fail_closed(self):
         self.assertIn('L"SeDebugPrivilege"', self.source)
         self.assertIn("SE_PRIVILEGE_ENABLED", self.source)
-        self.assertIn("A728_SEDEBUG_MUST_NOT_BE_ENABLED", self.source)
+        self.assertIn("A728_RESTRICTED_THREAD_SEDEBUG_MUST_NOT_BE_ENABLED", self.source)
+
+    def test_restricted_own_thread_impersonation_required(self):
+        for text in ("CreateRestrictedToken(own.token.Get(), DISABLE_MAX_PRIVILEGE",
+                     "DuplicateTokenEx(reduced.Get(),",
+                     "ImpersonateLoggedOnUser(impersonation.Get())",
+                     "OpenThreadToken(GetCurrentThread(), TOKEN_QUERY,",
+                     "RevertToSelf()"):
+            with self.subTest(text=text):
+                self.assertIn(text, self.source)
+
+    def test_openprocess_must_follow_restricted_impersonation(self):
+        bad = self.source.replace("RestrictedSelfThread thread(own);",
+                                  "/* token not applied */", 1)
+        with self.assertRaisesRegex(ValueError, "FRESH_OPEN_BEFORE_RESTRICTED_IMPERSONATION"):
+            gate.verify_scope(bad)
+
+    def test_original_primary_token_unmodified(self):
+        self.assertIn("A728_ORIGINAL_RUNNER_SEDEBUG_ENABLED=", self.source)
+        self.assertIn("A728_PROCESS_PRIMARY_TOKEN_UNMODIFIED", self.source)
+        self.assertIn("A728_ONLY_DISPOSABLE_THREAD_RESTRICTED_IMPERSONATION", self.source)
 
     def test_no_se_debug_adjustment_allowed(self):
         with self.assertRaisesRegex(ValueError, "FORBIDDEN_WFP_HOST_OR_PRIVILEGE"):

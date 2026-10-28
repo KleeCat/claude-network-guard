@@ -8,7 +8,7 @@ import hashlib
 from pathlib import Path
 
 SOURCE = Path(__file__).with_name("a728_create_time_process_dacl_windows_fixture.cpp")
-SOURCE_SHA256 = "01C02F2ACF8C72BAF578F20B9B6BC9CD52D24EAA8B862B14C7355B8BFF464F83"
+SOURCE_SHA256 = "E88D5FD721C46053892AA302EC3B1C7392FBED1103EB672758168BB7358CA3A3"
 
 REQUIRED = (
     'L"CNG-A728-process.exe"',
@@ -26,7 +26,15 @@ REQUIRED = (
     "WaitForSingleObject(process.Get(), 0) == WAIT_TIMEOUT",
     'LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &debug)',
     "(p.Attributes & SE_PRIVILEGE_ENABLED) != 0",
-    "A728_SEDEBUG_MUST_NOT_BE_ENABLED",
+    "A728_RESTRICTED_THREAD_SEDEBUG_MUST_NOT_BE_ENABLED",
+    "CreateRestrictedToken(own.token.Get(), DISABLE_MAX_PRIVILEGE",
+    "DuplicateTokenEx(reduced.Get(),",
+    "ImpersonateLoggedOnUser(impersonation.Get())",
+    "OpenThreadToken(GetCurrentThread(), TOKEN_QUERY,",
+    "RevertToSelf()",
+    "A728_RESTRICTED_THREAD_SEDEBUG_DISABLED_CONFIRMED",
+    "A728_THREAD_IMPERSONATION_REVERTED_CONFIRMED",
+    "A728_ORIGINAL_RUNNER_SEDEBUG_ENABLED=",
     "(g.Attributes & SE_GROUP_LOGON_ID) == SE_GROUP_LOGON_ID",
     "(g.Attributes & SE_GROUP_ENABLED) != 0",
     "ConvertSidToStringSidW(logon, &encoded)",
@@ -71,7 +79,8 @@ REQUIRED = (
     "hardened.cleanupConfirmed && control.cleanupConfirmed",
     "A728_NINE_WFP_FREE_WINDOWS_CASES_PASSED=9",
     "A728_NO_EXTERNAL_PROCESS_OPENED_OR_CHANGED",
-    "A728_NO_PRIVILEGE_ENABLED_OR_MODIFIED",
+    "A728_PROCESS_PRIMARY_TOKEN_UNMODIFIED",
+    "A728_ONLY_DISPOSABLE_THREAD_RESTRICTED_IMPERSONATION",
     "A728_CREATOR_HANDLE_AND_PRIVILEGED_ADMIN_REMAIN_RISKS",
     "A728_NOT_CROSS_USER_OR_NAMED_PIPE_AUTHENTICATION",
     "A728_NO_WFP_HOST_NETWORK_OR_REAL_CLAUDE",
@@ -109,6 +118,11 @@ EXPECTED_SITES = {
     "TerminateProcess(": 1,
     "ResumeThread(": 0,
     "GetTokenInformation(": 4,
+    "CreateRestrictedToken(": 1,
+    "DuplicateTokenEx(": 1,
+    "ImpersonateLoggedOnUser(": 1,
+    "OpenThreadToken(": 1,
+    "RevertToSelf(": 1,
     "A728_CASE_PASSED ": 9,
 }
 
@@ -141,8 +155,13 @@ def verify_scope(source: str) -> None:
               "const DWORD hardenedPid = GetProcessId(hardened.process.Get())"):
         raise ValueError("A728_OBJECT_ACL_NOT_READ_BEFORE_FRESH_OPEN")
     if run.index("RequireOpenDenied(\"A728_HARDENED_OPEN_DUP\"") >= run.index(
-              "OwnSuspendedChild control(nullptr)"):
-        raise ValueError("A728_HARDENED_NEGATIVE_BEFORE_CONTROL_REQUIRED")
+              "Handle controlFresh(OpenProcess("):
+        raise ValueError("A728_HARDENED_NEGATIVE_BEFORE_CONTROL_OPEN_REQUIRED")
+    if run.index("RestrictedSelfThread thread(own)") >= run.index(
+              "Handle narrow(OpenProcess("):
+        raise ValueError("A728_FRESH_OPEN_BEFORE_RESTRICTED_IMPERSONATION")
+    if run.index("thread.Stop()") >= run.index("hardened.Finish()"):
+        raise ValueError("A728_RESTRICTED_THREAD_NOT_REVERTED_BEFORE_JOB_CLEANUP")
     if run.index("hardened.Finish()") > run.index("control.Finish()"):
         raise ValueError("A728_EXACT_JOB_CLEANUP_ORDER_CHANGED")
     if source.count("RequireOpenDenied(") != 4:
