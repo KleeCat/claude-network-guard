@@ -355,9 +355,19 @@ ProbeResult RunOwnSyntheticChild(const wchar_t* mode, DWORD timeout,
     SECURITY_ATTRIBUTES inherit{};
     inherit.nLength = sizeof(inherit);
     inherit.bInheritHandle = TRUE;
-    Handle stdinNull(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                 &inherit, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
-    Require(stdinNull.Valid(), "A719_NULL_INPUT_FAILED");
+    // Only for empty STDIN. An inheritable PIPE handle, unlike the NUL
+    // character device, is admissible in PROC_THREAD_ATTRIBUTE_HANDLE_LIST.
+    // STDOUT remains the distinct overlapped, WFP-free named pipe.
+    HANDLE stdinRead = nullptr, stdinWrite = nullptr;
+    Require(CreatePipe(&stdinRead, &stdinWrite, &inherit, 0) != FALSE,
+            "A720_EMPTY_STDIN_PIPE_CREATE_FAILED");
+    Handle stdinNull(stdinRead), stdinWriter(stdinWrite);
+    Require(stdinNull.Valid() && stdinWriter.Valid() &&
+            GetFileType(stdinNull.Get()) == FILE_TYPE_PIPE,
+            "A720_STDIN_PIPE_INVALID");
+    Require(SetHandleInformation(stdinWriter.Get(), HANDLE_FLAG_INHERIT, 0) != FALSE,
+            "A720_STDIN_WRITER_INHERIT_FLAG_CLEAR_FAILED");
+    stdinWriter.Close(); // no one holds this write end: child receives EOF
     Handle excludedSentinel(CreateEventW(&inherit, TRUE, FALSE, nullptr));
     Require(excludedSentinel.Valid(), "A720_INHERITABLE_SENTINEL_CREATE_FAILED");
     DWORD sentinelFlags = 0;
