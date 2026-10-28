@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.28 create-time process security DACL WFP-free
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a728-create-time-process-dacl-wfp-free.yml'
 permissions:
   contents: read
 
