@@ -4,9 +4,6 @@
 name: CNG v3.1.4 A7.12 inherited writer descendant Windows negative test
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a712-inherited-writer-window-fixture.yml'
 permissions:
   contents: read
 jobs:
