@@ -67,6 +67,7 @@ class RepositoryPreflightTests(unittest.TestCase):
         self.a729_workflow = self.workflow + ("\n".join(guard.REQUIRED_A729_WORKFLOW_MARKERS) + "\n").encode()
         self.a730_workflow = self.workflow + ("\n".join(guard.REQUIRED_A730_WORKFLOW_MARKERS) + "\n").encode()
         self.a731_workflow = self.workflow + ("\n".join(guard.REQUIRED_A731_WORKFLOW_MARKERS) + "\n").encode()
+        self.a732_workflow = self.workflow + ("\n".join(guard.REQUIRED_A732_WORKFLOW_MARKERS) + "\n").encode()
         self.files = {
             guard.FIX5: self.fix5, guard.FIX6: self.fix6,
             guard.FIX7: self.fix7, guard.FIX8: self.fix8,
@@ -93,6 +94,7 @@ class RepositoryPreflightTests(unittest.TestCase):
         self.files[guard.A729_WORKFLOW] = self.a729_workflow
         self.files[guard.A730_WORKFLOW] = self.a730_workflow
         self.files[guard.A731_WORKFLOW] = self.a731_workflow
+        self.files[guard.A732_WORKFLOW] = self.a732_workflow
         self.good_hashes = {
             guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
             guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
@@ -350,6 +352,22 @@ class RepositoryPreflightTests(unittest.TestCase):
         marker=guard.REQUIRED_A731_WORKFLOW_MARKERS[0].encode()
         files[guard.A731_WORKFLOW]=self.a731_workflow.replace(marker,b"REMOVED",1)
         self.expect("A731_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", files)
+
+    def test_a732_required_workflow_missing(self):
+        files=dict(self.files)
+        del files[guard.A732_WORKFLOW]
+        self.expect("REQUIRED_WORKFLOW_MISSING",files)
+
+    def test_a732_artifact_upload_refused(self):
+        files=dict(self.files)
+        files[guard.A732_WORKFLOW]+=b"\nuses: actions/upload-artifact@v4\n"
+        self.expect("A732_ARTIFACT_UPLOAD_REFUSED",files)
+
+    def test_a732_approval_gate_marker_required(self):
+        files=dict(self.files)
+        marker=guard.REQUIRED_A732_WORKFLOW_MARKERS[0].encode()
+        files[guard.A732_WORKFLOW]=self.a732_workflow.replace(marker,b"REMOVED",1)
+        self.expect("A732_MANUAL_REVIEW_GUARD_MISSING",files)
 
     def test_good_synthetic_repository_passes(self):
         self.assertEqual(self.audit(), ())
