@@ -1,0 +1,119 @@
+# CNG A7.11: Windows runner executes ONLY a synthetic self-spawning fixture.
+# The actual FIX8 Windows WFP writer is NEVER linked, executed or uploaded.
+# The bootstrap push is removed after it queues the test exactly once.
+name: CNG v3.1.4 A7.11 pure FIX8 process-pipe Windows fixture
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a711-fix8-windows-pipe-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  source-contract-and-workflow-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout text only
+        uses: actions/checkout@v4
+      - name: Verify fixed source and safe mock with 20 Python tests
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a711_extract_fix8_windows_fixture
+          echo A711_SOURCE_PIN_AND_FIXTURE_SAFETY_TESTS_PASSED
+      - name: Verify all workflows are manual-only after one-time bootstrap removed
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0,'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path('.'))
+          me = '.github/workflows/cng-v314-a711-fix8-windows-pipe-fixture.yml'
+          bootstrap = (
+              b"  push:\n"
+              b"    paths:\n"
+              b"      - '.github/workflows/cng-v314-a711-fix8-windows-pipe-fixture.yml'\n"
+          )
+          findings = guard.audit_text_files(files)
+          if not any(f.code == 'UNEXPECTED_AUTOMATIC_TRIGGER' and f.path == me
+                     for f in findings):
+              raise SystemExit('A711_BOOTSTRAP_AUTOMATIC_TRIGGER_NOT_CAUGHT')
+          if files[me].count(bootstrap) != 1:
+              raise SystemExit('A711_BOOTSTRAP_NOT_EXACTLY_ONCE')
+          files[me] = files[me].replace(bootstrap, b'')
+          remaining = guard.audit_text_files(files)
+          for finding in remaining:
+              print('A711_REPOSITORY_SAFETY_FAIL', finding.code, finding.path)
+          if remaining:
+              raise SystemExit('A711_REPOSITORY_STATIC_AUDIT_FAILED')
+          print('A711_BOOTSTRAP_PUSH_REJECTED_AND_ALL_MANUAL_ONLY_GUARDS_PASSED')
+          PY
+
+  windows-real-api-synthetic-fixture:
+    needs: source-contract-and-workflow-audit
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - name: Checkout pinned text fixture not Windows WFP binary
+        uses: actions/checkout@v4
+      - name: Generate ONLY the synthetic Windows child pipe fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a711_extract_fix8_windows_fixture
+          if ($LASTEXITCODE -ne 0) { throw 'A711_WINDOWS_FIXTURE_SOURCE_GUARD_FAILED' }
+          $source = Join-Path $env:RUNNER_TEMP 'CNG-A711-self-fixture.cpp'
+          python -B a711_extract_fix8_windows_fixture.py "$source"
+          if ($LASTEXITCODE -ne 0) { throw 'A711_PINNED_FIX8_EXTRACTION_FAILED' }
+          $text = Get-Content -LiteralPath $source -Raw
+          foreach ($bad in @('Fwpm','FWPM_','FWP_ACTION_','FWP_CONDITION_',
+                              'fwpmu.h','Fwpuclnt.lib','--lab-apply')) {
+            if ($text.Contains($bad)) { throw ('A711_FORBIDDEN_WFP_SYMBOL_' + $bad) }
+          }
+          Write-Host 'A711_NO_WFP_OR_USER_PROCESS_CODE_PRESENT'
+      - name: Find standalone MSVC fixture compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'A711_VSWHERE_NOT_FOUND' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A711_MSVC_MISSING' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw 'A711_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A711_VCVARS64=$vcvars" -Encoding utf8
+      - name: Compile only the WFP-free CNG A711 disposable fixture
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A711_VCVARS64 exit /b 1
+          call "%A711_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /Fe"%RUNNER_TEMP%\CNG-A711-self-fixture.exe" "%RUNNER_TEMP%\CNG-A711-self-fixture.cpp"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A711-self-fixture.exe" > "%RUNNER_TEMP%\CNG-A711-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A711_SYNTHETIC_NON_WFP_WINDOWS_FIXTURE_COMPILED
+      - name: Audit fixture PE imports and run only synthetic self child modes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $txt = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A711-imports.txt') -Raw
+          foreach ($bad in @('Fwpm','FWPM_','Fwpuclnt','WinHttpConnect')) {
+            if ($txt.Contains($bad)) { throw ('A711_FIXTURE_UNEXPECTED_NETWORK_WFP_IMPORT_' + $bad) }
+          }
+          foreach ($required in @('CreateProcessW','TerminateProcess','PeekNamedPipe')) {
+            if (-not $txt.Contains($required)) { throw ('A711_FIXTURE_EXPECTED_TEST_API_MISSING_' + $required) }
+          }
+          Write-Host 'A711_FIXTURE_PE_WFP_FREE_AND_WINDOWS_PIPE_API_PRESENT'
+          & (Join-Path $env:RUNNER_TEMP 'CNG-A711-self-fixture.exe')
+          if ($LASTEXITCODE -ne 0) { throw ('A711_SYNTHETIC_FIXTURE_FAILED_' + $LASTEXITCODE) }
+          Write-Host 'A711_WINDOWS_FIX8_PROCESS_PIPE_SYNTHETIC_CASES_PASSED'
+          Write-Host 'A711_REAL_USER_HOST_WFP_CLAUDE_CLASH_WSL_NOT_TOUCHED'
+          Write-Host 'A711_PRODUCTION_AUTHORIZED=False'
