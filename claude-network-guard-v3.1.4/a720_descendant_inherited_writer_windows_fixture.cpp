@@ -384,10 +384,13 @@ ProbeResult RunOwnSyntheticChild(const wchar_t* mode, DWORD timeout,
                 L"");
         std::vector<wchar_t> editable(command.begin(), command.end());
         editable.push_back(L'\0');
-        Require(CreateProcessW(self.c_str(), editable.data(), nullptr, nullptr, TRUE,
-                               CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
-                               nullptr, nullptr, &startup.StartupInfo, &pi) != FALSE,
-                "A719_START_OWN_CHILD_FAILED");
+        if (!CreateProcessW(self.c_str(), editable.data(), nullptr, nullptr, TRUE,
+                            CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
+                            nullptr, nullptr, &startup.StartupInfo, &pi)) {
+            const DWORD apiError = GetLastError();
+            std::cerr << "A720_CREATEPROCESS_FAILED_WIN32=" << apiError << "\n" << std::flush;
+            throw std::runtime_error("A719_START_OWN_CHILD_FAILED");
+        }
         child.Reset(pi.hProcess);
         thread.Reset(pi.hThread);
         Require(AssignProcessToJobObject(job.Get(), child.Get()) != FALSE,
@@ -427,15 +430,28 @@ ProbeResult RunOwnSyntheticChild(const wchar_t* mode, DWORD timeout,
         Require(GetExitCodeProcess(child.Get(), &result.exitCode) != FALSE,
                 "A719_GET_CHILD_EXIT_FAILED");
         obs.elapsedMs = GetTickCount64() - began;
-    } catch (...) {
-        // Only the fixture's own writer and exact child/job are ever touched.
+    } catch (const std::exception& primary) {
+        // A failed CreateProcess has no direct child to wait for.
+        const bool childWasCreated = child.Valid();
+        if (!childWasCreated)
+            std::cerr << "A720_PRE_CHILD_FAILURE=" << primary.what() << "\n" << std::flush;
         extraWriter.Close();
         pipe.clientWriter.Close();
         ObserveExactDescendantBeforeClose(job.Get(), child.Get(), obs);
         FinalizeExactChildAndJob(child, job, obs);
         VerifyDescendantExitAfterClose(obs);
-        Require(obs.jobCloseConfirmed && obs.childExitConfirmed,
-                "A719_ERROR_PATH_CLEANUP_UNCONFIRMED");
+        Require(obs.jobCloseConfirmed && (!childWasCreated || obs.childExitConfirmed),
+                "A720_ERROR_PATH_CLEANUP_UNCONFIRMED");
+        throw;
+    } catch (...) {
+        const bool childWasCreated = child.Valid();
+        extraWriter.Close();
+        pipe.clientWriter.Close();
+        ObserveExactDescendantBeforeClose(job.Get(), child.Get(), obs);
+        FinalizeExactChildAndJob(child, job, obs);
+        VerifyDescendantExitAfterClose(obs);
+        Require(obs.jobCloseConfirmed && (!childWasCreated || obs.childExitConfirmed),
+                "A720_NONSTANDARD_ERROR_PATH_CLEANUP_UNCONFIRMED");
         throw;
     }
     extraWriter.Close();
