@@ -4,7 +4,7 @@
 
 本材料将 [A.7 隔离验证总计划](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md) 的 Scope/Rollback/Evidence 三联单具体化为 **A7-01 仅回环、虚构 AppID 与 WFP filter-id 事件归因**的审批前置文件，补充此前 [A.7.7 A7-09/A7-11 失效审查卡](A77-ISOLATED-FAILURE-EXPERIMENT-CARDS-2026-10-28.md)。
 
-**截至 2026-10-28 最新本机回传：已创建并核验独立零网卡、关机 VM，ID `4fd64c9b-5e10-401a-a834-d3996200e315`，固定 4 GiB 内存修正已验收，详见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。但 GUEST Windows 尚未安装，仍没有独立恢复演练、安装镜像可信来源/哈希、独立 WFP 分类事件采集方案或针对特定 writer 的许可。** 禁止实际执行完整 WFP 程序。 A.7.19–A.7.31 已通过的是独立无 WFP Windows OS 机制测试，并非 WFP 过滤器命中或真实出口安全证明。
+**截至 2026-10-28 最新本机回传：已创建并核验独立零网卡、关机 VM，ID `4fd64c9b-5e10-401a-a834-d3996200e315`，固定 4 GiB 内存修正已验收，详见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。另于 A.7.36 经用户本机 SHA-256 比对确认 ISO 与微软官方简体中文 x64 镜像一致，但 **VMTpmEnabled=False** 且 GUEST Windows 尚未安装，仍没有独立恢复演练、独立 WFP 分类事件采集方案或针对特定 writer 的许可。** 禁止实际执行完整 WFP 程序。 A.7.19–A.7.31 已通过的是独立无 WFP Windows OS 机制测试，并非 WFP 过滤器命中或真实出口安全证明。
 
 ## 1. Scope Card
 
@@ -52,7 +52,7 @@
 
 **授权衔接更新（2026-10-28 JST）：用户已于 16:57 明确表示“我们可以继续创建新的vm啊”，因此独立离线 VM 的创建与准备已获许可，无需再次询问同一项许可。** [A.7.33](A733-NEW-OFFLINE-HYPERV-VM-PREPARATION-2026-10-28.md) 已提供固定来源、默认只预检、显式 `-Create` 的创建脚本和本机运行入口。创建输出已收到、已确认并在 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md) 归档；不再需要用户重复创建。
 
-虽然有已证实的 VM ID，目前仍没有可验证的 **Guest OS 身份**、已安装系统或离线救援演练证据。下一步只读盘点 `D:\ISO` 中的候选离线 Windows 安装镜像，再在确认来源/哈希后准备 Guest 离线安装和 console、快照恢复；完整 writer 哈希、准确 WFP 对象、分类事件采集与可能副作用须单独审核，特定 A7-01 writer 的执行另需许可。**环境准备许可不等于 WFP 写入许可**；本材料仍不许可对真实 Claude/Clash/WSL 或 HOST 网络/防火墙的变更。不得将尚未发生的创建、安装或恢复事实填成已完成。
+虽然有已证实的 VM ID，目前仍没有可验证的 **Guest OS 身份**、已安装系统或离线救援演练证据。`D:\ISO` 的安装镜像已完成本机哈希并与微软官方基准一致，下一步为[仅对准确新 VM 开启本地 Key Protector/vTPM 的 A.7.37](A737-OFFLINE-VTPM-SCOPED-ENABLEMENT-2026-10-28.md)，随后才准备 Guest 离线安装和 console、快照恢复；完整 writer 哈希、准确 WFP 对象、分类事件采集与可能副作用须单独审核，特定 A7-01 writer 的执行另需许可。**环境准备许可不等于 WFP 写入许可**；本材料仍不许可对真实 Claude/Clash/WSL 或 HOST 网络/防火墙的变更。不得将尚未发生的创建、安装或恢复事实填成已完成。
 
 在此之前 A7-01 至 A7-13 的真实 WFP/联网验收保持 NOT_RUN / BLOCKED_NO_ENV，生产 NO-GO。
 
