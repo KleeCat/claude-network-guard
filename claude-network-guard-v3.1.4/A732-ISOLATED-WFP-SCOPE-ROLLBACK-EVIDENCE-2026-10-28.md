@@ -4,17 +4,17 @@
 
 本材料将 [A.7 隔离验证总计划](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md) 的 Scope/Rollback/Evidence 三联单具体化为 **A7-01 仅回环、虚构 AppID 与 WFP filter-id 事件归因**的审批前置文件，补充此前 [A.7.7 A7-09/A7-11 失效审查卡](A77-ISOLATED-FAILURE-EXPERIMENT-CARDS-2026-10-28.md)。
 
-**截至 2026-10-28 最新本机回传：已创建并核验独立零网卡、关机 VM，ID `4fd64c9b-5e10-401a-a834-d3996200e315`，固定 4 GiB 内存修正已验收，详见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。另于 A.7.36 经用户本机 SHA-256 比对确认 ISO 与微软官方简体中文 x64 镜像一致，且随后 A.7.39 本机确认 **VMTpmEnabled=True、Key Protector 长度 5207，仍 Off/零网卡**；但 GUEST Windows 尚未安装，仍没有独立恢复演练、独立 WFP 分类事件采集方案或针对特定 writer 的许可。** 禁止实际执行完整 WFP 程序。 A.7.19–A.7.31 已通过的是独立无 WFP Windows OS 机制测试，并非 WFP 过滤器命中或真实出口安全证明。
+**截至 2026-10-28 最新本机回传：新 VM 已创建、Windows 11 专业版离线安装和 OOBE 已完成；A.7.43 实际 PowerShell Direct 读回 Guest Windows `26300.9457`、客户机物理网卡 `0`，宿主新 VM 虚拟网卡 `0`、运行状态 Running、固定 4GiB、TPM True、唯一正确 VHDX，原 `CNG-WFP-Lab` Off/无连接交换机/原检查点保留。已由官方哈希校验的 ISO 完成引导与安装。但**干净 checkpoint 尚未创建，独立恢复演练及 WFP 事件归因仍缺失，具体 writer 未获授权，PRODUCTION NO-GO**。见 [A.7.43](A743-HOST-POWERSHELL-DIRECT-OFFLINE-GUEST-VERIFICATION-2026-10-28.md) 与 [A.7.44 准备](A744-CLEAN-OFFLINE-CHECKPOINT-PREPARATION-2026-10-28.md)。**
 
 ## 1. Scope Card
 
 | 栏目 | 当前状态 | 实际隔离运行前必须证明 |
 | --- | --- | --- |
 | 案例 | A7-01 ONLY | 虚构自进程、独立回环 stub、一次一个 filter、协议/地址族和精准 AppID |
-| GUEST | **HOST VM_CREATED_CONFIG_ACCEPTED / GUEST_OS_NOT_INSTALLED** | 已读回 VM ID；安装后仍须核对镜像 SHA-256、Guest OS 身份/时间/账户以及只属于该 Guest 的实验身份 |
+| GUEST | **WINDOWS11_PRO_26300_9457_INSTALLED / HOST_AND_GUEST_ZERO_NIC_PASS** | 已有真实 VM ID/ISO SHA/PowerShell Direct 客机身份；仍须核实干净 checkpoint ID、独立恢复证据、具体 Guest 账户作用域（不上传密码） |
 | 原 CNG-WFP-Lab | 严禁使用 | 保持 Off、无 vSwitch、不修改 Before-WFP-Lab 检查点、不接入网络 |
 | HOST/Claude/Clash/WSL/ChatGPT | 禁止介入 | 不改、不停、不更新真实应用或共享网络服务；任何 writer 只能存在于另行授权的 GUEST |
-| GUEST 网络 | **HOST 零网卡已核对，GUEST 未安装** | A7-01 仍全离线，仅模拟 loopback；Windows 安装后再次检查零网卡/网络隔离，非回环需新卡和单独审批 |
+| GUEST 网络 | **HOST VM=0 NIC，GUEST physical=0 NIC（A.7.43 实测）** | A7-01 仍全离线，进一步验证独立恢复、Guest 边界与仅 loopback stub，非回环需新卡和单独审批 |
 | 输入二进制 | NOT PROVIDED | 受审测试 stub 和完整 writer 的固定 SHA-256、完整启动参数、创建的 WFP 对象、逐项风险 |
 | WFP 对象 | NOT PROVIDED | 目标 Provider/Sublayer/Filter 的 GUID、Layer、flags、AppID、conditions、action 与预期 Filter ID |
 | 任何异常 | STOP | 预设身份或权限不符、Guest 网络外联、原 VM 被接触、真实 AppID、读回不一致、无事件归因，均立即停止 |
@@ -52,7 +52,7 @@
 
 **授权衔接更新（2026-10-28 JST）：用户已于 16:57 明确表示“我们可以继续创建新的vm啊”，因此独立离线 VM 的创建与准备已获许可，无需再次询问同一项许可。** [A.7.33](A733-NEW-OFFLINE-HYPERV-VM-PREPARATION-2026-10-28.md) 已提供固定来源、默认只预检、显式 `-Create` 的创建脚本和本机运行入口。创建输出已收到、已确认并在 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md) 归档；不再需要用户重复创建。
 
-虽然有已证实的 VM ID，目前仍没有可验证的 **Guest OS 身份**、已安装系统或离线救援演练证据。`D:\ISO` 的安装镜像已完成本机哈希并与微软官方基准一致，A.7.37 首次 HOST 操作因过严的非空 Key Protector 判据主动停止、未执行写入；A.7.38 用户只读诊断确认 `System.Byte[]` 长度 4、TPM False；随后用户已实际运行 [A.7.39 修正版](A739-VTPM-FOUR-BYTE-PLACEHOLDER-CORRECTION-2026-10-28.md)，返回 `A739_VTPM_VERIFIED=True`、本地 Key Protector 长度 5207 和旧实验机不变核验 PASS。用户 A.7.40 已在 HOST 实际挂载经哈希验证的 ISO 并读回 DVD 为首启动项、Off/零网卡、旧实验机不变（见 [A.7.40](A740-WIN11-ISO-OFFLINE-DVD-BOOT-PREPARATION-2026-10-28.md)）。用户已实际打开 [A.7.41 本地 VMConnect](A741-OFFLINE-WIN11-INSTALLER-BOOT-CONSOLE-2026-10-28.md) 并启动准确新 VM，但收到 UEFI `SCSI DVD (0,1): The boot loader failed`、空白硬盘无系统的屏幕截图。当前 **DVD_BOOT_FAILED / GUEST_NOT_INSTALLED**；按 [A.7.42 单次不改配置的 DVD 按键引导重试](A742-UEFI-DVD-BOOT-LOADER-FAILED-FIRST-RETRY-2026-10-28.md) 分流，若仍失败只读审查 VM Secure Boot 模板/UEFI 签名，不削弱安全配置。之后才是完全离线 Guest 安装、控制台与快照恢复；完整 writer 哈希、准确 WFP 对象、分类事件采集与可能副作用须单独审核，特定 A7-01 writer 的执行另需许可。**环境准备许可不等于 WFP 写入许可**；本材料仍不许可对真实 Claude/Clash/WSL 或 HOST 网络/防火墙的变更。不得将尚未发生的创建、安装或恢复事实填成已完成。
+虽然有已证实的 VM ID，目前仍没有可验证的 **Guest OS 身份**、已安装系统或离线救援演练证据。`D:\ISO` 的安装镜像已完成本机哈希并与微软官方基准一致，A.7.37 首次 HOST 操作因过严的非空 Key Protector 判据主动停止、未执行写入；A.7.38 用户只读诊断确认 `System.Byte[]` 长度 4、TPM False；随后用户已实际运行 [A.7.39 修正版](A739-VTPM-FOUR-BYTE-PLACEHOLDER-CORRECTION-2026-10-28.md)，返回 `A739_VTPM_VERIFIED=True`、本地 Key Protector 长度 5207 和旧实验机不变核验 PASS。用户 A.7.40 已在 HOST 实际挂载经哈希验证的 ISO 并读回 DVD 为首启动项、Off/零网卡、旧实验机不变（见 [A.7.40](A740-WIN11-ISO-OFFLINE-DVD-BOOT-PREPARATION-2026-10-28.md)）。用户已实际打开 [A.7.41 本地 VMConnect](A741-OFFLINE-WIN11-INSTALLER-BOOT-CONSOLE-2026-10-28.md) 并启动准确新 VM，但收到 UEFI `SCSI DVD (0,1): The boot loader failed`、空白硬盘无系统的屏幕截图。此历史启动失败后来已通过成功进入 Windows 安装器而解除；用户后续完成 Win11 Pro OOBE，并取得 [A.7.43 Guest 真实读回](A743-HOST-POWERSHELL-DIRECT-OFFLINE-GUEST-VERIFICATION-2026-10-28.md)。下一步准备 [A.7.44 只针对新 VM 的正常关机、弹出 ISO、干净 Standard checkpoint](A744-CLEAN-OFFLINE-CHECKPOINT-PREPARATION-2026-10-28.md)（未执行），然后再单独验证无害文件恢复；完整 writer 哈希、准确 WFP 对象、分类事件采集与可能副作用须单独审核，特定 A7-01 writer 的执行另需许可。**环境准备许可不等于 WFP 写入许可**；本材料仍不许可对真实 Claude/Clash/WSL 或 HOST 网络/防火墙的变更。不得将尚未发生的创建、安装或恢复事实填成已完成。
 
 在此之前 A7-01 至 A7-13 的真实 WFP/联网验收保持 NOT_RUN / BLOCKED_NO_ENV，生产 NO-GO。
 
