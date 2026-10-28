@@ -1,0 +1,120 @@
+# A7.12 deliberately tests the FIX8 inherited pipe-writer limitation.
+# Only isolated Windows self-fixture processes, never WFP writer.
+# Temporary scoped push must be removed immediately after CI queues.
+name: CNG v3.1.4 A7.12 inherited writer descendant Windows negative test
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a712-inherited-writer-window-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  offline-source-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout source only
+        uses: actions/checkout@v4
+      - name: Run A7.12 and inherited A7.11 safety regressions
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a711_extract_fix8_windows_fixture test_a712_generate_inherited_writer_fixture test_a73_repository_guardrails
+          echo A712_SOURCE_PIN_AND_SYNTHETIC_SAFETY_TESTS_COMPLETE
+      - name: Enforce manual-only repo audit allowing only the one-time trigger
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path('.'))
+          me = '.github/workflows/cng-v314-a712-inherited-writer-window-fixture.yml'
+          trigger = (
+              b"  push:\n"
+              b"    paths:\n"
+              b"      - '.github/workflows/cng-v314-a712-inherited-writer-window-fixture.yml'\n"
+          )
+          seen = guard.audit_text_files(files)
+          if not any(x.code == 'UNEXPECTED_AUTOMATIC_TRIGGER' and x.path == me
+                     for x in seen):
+              raise SystemExit('A712_AUTOMATIC_TRIGGER_NOT_REJECTED')
+          if files[me].count(trigger) != 1:
+              raise SystemExit('A712_BOOTSTRAP_TRIGGER_AMBIGUOUS')
+          files[me] = files[me].replace(trigger, b'')
+          findings = guard.audit_text_files(files)
+          for x in findings:
+              print('A712_SAFETY_FINDING', x.code, x.path)
+          if findings:
+              raise SystemExit('A712_ALL_REPO_STATIC_GATES_FAILED')
+          print('A712_REPO_SAFE_AFTER_MANUAL_ONLY_RESTORE')
+          print('A712_WFP_WRITER_NEVER_EXECUTED')
+          PY
+
+  windows-self-fixture:
+    needs: offline-source-gate
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Checkout text only
+        uses: actions/checkout@v4
+      - name: Verify and generate disposable inherited-writer fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a712_generate_inherited_writer_fixture
+          if ($LASTEXITCODE -ne 0) { throw 'A712_WINDOWS_SOURCE_SAFETY_TESTS_FAILED' }
+          $source = Join-Path $env:RUNNER_TEMP 'CNG-A712-self-fixture.cpp'
+          python -B a712_generate_inherited_writer_fixture.py "$source"
+          if ($LASTEXITCODE -ne 0) { throw 'A712_WINDOWS_PINNED_GENERATION_FAILED' }
+          $text = Get-Content -LiteralPath $source -Raw
+          foreach ($bad in @('Fwpm','FWPM_','FWP_ACTION_','FWP_CONDITION_',
+                              'fwpmu.h','Fwpuclnt.lib','WinHttpConnect')) {
+            if ($text.Contains($bad)) { throw ('A712_FORBIDDEN_WFP_SYMBOL_' + $bad) }
+          }
+          Write-Host 'A712_GENERATED_SOURCE_NO_WFP_CODE'
+      - name: Locate MSVC without running the WFP writer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'A712_VSWHERE_NOT_FOUND' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A712_MSVC_MISSING' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw 'A712_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A712_VCVARS64=$vcvars" -Encoding utf8
+      - name: Compile WFP-free self-fixture with six harmless modes
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A712_VCVARS64 exit /b 1
+          call "%A712_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /Fe"%RUNNER_TEMP%\CNG-A712-self-fixture.exe" "%RUNNER_TEMP%\CNG-A712-self-fixture.cpp"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A712-self-fixture.exe" > "%RUNNER_TEMP%\CNG-A712-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A712_HARMLESS_WINDOWS_SELF_FIXTURE_COMPILED
+      - name: Validate PE imports and run negative descendant test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A712-imports.txt') -Raw
+          foreach ($bad in @('Fwpm','Fwpuclnt','WinHttpConnect')) {
+            if ($imports.Contains($bad)) { throw ('A712_UNSAFE_FIXTURE_IMPORT_' + $bad) }
+          }
+          foreach ($api in @('CreateProcessW','PeekNamedPipe','TerminateProcess','OpenProcess')) {
+            if (-not $imports.Contains($api)) { throw ('A712_EXPECTED_HARMLESS_FIXTURE_API_MISSING_' + $api) }
+          }
+          Write-Host 'A712_FIXTURE_WINDOWS_PE_WFP_FREE'
+          & (Join-Path $env:RUNNER_TEMP 'CNG-A712-self-fixture.exe')
+          if ($LASTEXITCODE -ne 0) { throw ('A712_WINDOWS_FIXTURE_ASSERTION_FAILED_' + $LASTEXITCODE) }
+          Write-Host 'A712_WINDOWS_SIX_SYNTHETIC_CASES_PASS'
+          Write-Host 'A712_NO_REAL_HOST_USER_PROCESSES_OR_WFP_OPERATIONS'
+          Write-Host 'A712_PRODUCTION_AUTHORIZED=False'
