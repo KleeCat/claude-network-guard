@@ -1,6 +1,8 @@
 # A.7.40 — Windows 11 官方 ISO 的离线 DVD 挂载与 UEFI 启动顺序准备
 
-**2026-10-28 JST；HOST ACTION PREPARED / NOT EXECUTED；GUEST Windows 尚未安装；WFP NOT RUN；PRODUCTION NO-GO。**
+**2026-10-28 JST；HOST ACTION COMPLETED / DVD ATTACH + FIRST BOOT VERIFIED；新 VM 仍 Off、零网卡；GUEST Windows 尚未安装；WFP NOT RUN；PRODUCTION NO-GO。**
+
+> **已由用户 Windows HOST 真实执行并通过验收，不要重复运行本文件的 A.7.40 设备挂载命令。** 下文完整命令仅作为历史审计记录。
 
 ## 本机已核实前置证据
 
@@ -146,3 +148,27 @@
 ## 下一阶段
 
 收到本机 `A740_OFFLINE_ISO_ATTACHED_VERIFIED=True` 及 `A740_BOOT_ORDER_FIRST_DVD_VERIFIED=True` 行后，确认 DVD 的首启动配置；然后再进入**仅新 VM 的离线 Hyper-V 控制台启动**与安装引导。Windows 11 26H2 的 Home/Pro 初始 OOBE 可能要求联网/微软账户，不能因此给 VM 临时接入外网；如屏幕阻塞，则先停留在干净状态并单独审核合法、可靠的离线配置方法。真正 Guest OS 安装、快照/恢复演练与 WFP 均 NOT_RUN。原 `CNG-WFP-Lab`、HOST/Claude/Clash/WSL/网络保持不变，WFP writer 另需单独许可。
+
+## 本机实际执行输出：A.7.40 完成（非 CI）
+
+用户在 Windows 管理员 PowerShell 一次粘贴上述操作块，预检、仅新 VM 的 DVD 设备配置、只读 EFI BootOrder[0] 设备 ID 核对、原实验机检查点/零连接交换机前后对照均通过。最终控制台记录：
+
+```text
+A740_OFFLINE_ISO_ATTACHED_VERIFIED=True
+A740_VM_ID=4fd64c9b-5e10-401a-a834-d3996200e315
+A740_VM_STATE=Off
+A740_ISO_PATH=D:\ISO\Windows11_Client_x64_zh-cn_26300_9457.iso
+A740_ISO_SHA256_MATCHED=True
+A740_BOOT_ORDER_FIRST_DVD_VERIFIED=True
+A740_BOOT_ORDER_FIRST_TYPE=Drive
+A740_BOOT_ORDER_FIRST_DEVICE_NAME=DVD 驱动器 on SCSI controller number 0 at location 1
+A740_NEW_VM_NETWORK_ADAPTERS=0
+A740_ORIGINAL_LAB_UNCHANGED=True
+A740_NO_BOOT_NO_GUEST_INSTALL=True
+A740_WFP_EXECUTION_AUTHORIZED=False
+A740_PRODUCTION_AUTHORIZED=False
+```
+
+**验收结论：A740_HOST_ISO_DVD_BOOT_PREPARATION_VERIFIED=True**。DVD ISO 在该准确新 VM 内可被配置读回；ISO 哈希本轮再验一次相符；DVD 的设备 ID 与第一启动项完全匹配，不能仅由 BootType=Drive 推断 DVD，但实际脚本同时完成了精确设备 ID 的比较。新 VM 关机、零网卡，旧 Lab Off/无已连接交换机/原检查点 ID 未变化。**未启动 Guest、未确认 ISO 在虚拟机固件中实际引导成功、未安装系统。**
+
+下一步已准备 [A.7.41 离线控制台引导核验](A741-OFFLINE-WIN11-INSTALLER-BOOT-CONSOLE-2026-10-28.md)，需用户在自己 Windows HOST 的 VMConnect GUI 对准确新 VM 启动；此阶段不操作旧 VM、HOST 网络或 WFP。
