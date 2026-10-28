@@ -8,7 +8,7 @@ import hashlib
 from pathlib import Path
 
 SOURCE = Path(__file__).with_name("a728_create_time_process_dacl_windows_fixture.cpp")
-SOURCE_SHA256 = "F10499EFCC4798446ACBC46D994D2F229D1D9CAC64B6DF2938706DEDC13700AE"
+SOURCE_SHA256 = "01C02F2ACF8C72BAF578F20B9B6BC9CD52D24EAA8B862B14C7355B8BFF464F83"
 
 REQUIRED = (
     'L"CNG-A728-process.exe"',
@@ -24,7 +24,7 @@ REQUIRED = (
     "stats.AuthenticationId.LowPart == own.authId.LowPart",
     "stats.AuthenticationId.HighPart == own.authId.HighPart",
     "WaitForSingleObject(process.Get(), 0) == WAIT_TIMEOUT",
-    "LookupPrivilegeValueW(nullptr, SE_DEBUG_NAME, &debug)",
+    'LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &debug)',
     "(p.Attributes & SE_PRIVILEGE_ENABLED) != 0",
     "A728_SEDEBUG_MUST_NOT_BE_ENABLED",
     "(g.Attributes & SE_GROUP_LOGON_ID) == SE_GROUP_LOGON_ID",

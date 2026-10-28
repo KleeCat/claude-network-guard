@@ -56,7 +56,7 @@ class A728ProcessDaclTests(unittest.TestCase):
         self.assertNotIn("TokenUser", self.source)
 
     def test_se_debug_enabled_must_fail_closed(self):
-        self.assertIn("SE_DEBUG_NAME", self.source)
+        self.assertIn('L"SeDebugPrivilege"', self.source)
         self.assertIn("SE_PRIVILEGE_ENABLED", self.source)
         self.assertIn("A728_SEDEBUG_MUST_NOT_BE_ENABLED", self.source)
 
