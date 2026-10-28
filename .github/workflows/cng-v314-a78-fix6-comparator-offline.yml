@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.8 exact FIX6 comparator mock verification
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a78-fix6-comparator-offline.yml'
 permissions:
   contents: read
 jobs:
