@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.20 true descendant writer and inherited handle whitelist
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a720-descendant-writer-handle-whitelist.yml'
 permissions:
   contents: read
 jobs:
