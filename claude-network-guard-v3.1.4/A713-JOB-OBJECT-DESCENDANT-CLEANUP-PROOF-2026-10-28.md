@@ -1,5 +1,7 @@
 # CNG A.7.13 — Windows Job Object 整树清理的独立合成证明
 
+> **后续独立候选：** [A.7.14 FIX9](A714-FIX9-SCOPED-JOB-TREE-COMPILE-ONLY-2026-10-28.md) 已把本报告独立测试的 Scoped Job 机制整合入未运行的 WFP 实验候选，完成 **92/92** Python 回归和 Windows 双配置仅编译/导入表检查。**本报告本身仍是无 WFP 的真实 Windows Job 机制测试；FIX9 完整 EXE 从未运行。**
+
 **日期：** 2026-10-28（JST）  
 **结果：** **65/65 项 Python 静态安全回归 PASS；Windows Job Object 行为测试 PASS；全程无 WFP EXE 执行。生产 NO-GO。**
 
