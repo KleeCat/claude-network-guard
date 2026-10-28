@@ -101,6 +101,18 @@ def verify_scope(source: str) -> None:
     for disallowed in FORBIDDEN:
         if disallowed in source:
             raise ValueError("A724_UNREVIEWED_NETWORK_PROCESS_OR_DACL_MUTATION_" + disallowed)
+    wrong_start = source.index("void CaseWrongSameLogonClientFirst(")
+    wrong_end = source.index("int ChildConnect(", wrong_start)
+    wrong = source[wrong_start:wrong_end]
+    if "ReadApplicationAfterPidGate(" in wrong or "ReadFile(" in wrong:
+        raise ValueError("A724_ROGUE_BRANCH_CAN_READ_APPLICATION_DATA")
+    if "Require(gApplicationReadEntries == before" not in wrong:
+        raise ValueError("A724_ROGUE_NO_READ_COUNTER_MISSING")
+    if "job.Resume(job.expected)" in wrong:
+        raise ValueError("A724_SUSPENDED_EXPECTED_CLIENT_ACTIVATED")
+    if "job.Resume(job.wrong)" not in wrong:
+        raise ValueError("A724_ROGUE_CLIENT_NOT_ACTUALLY_STARTED")
+
     counts = {
         "CreateProcessW(": 1,
         "TerminateProcess(": 1,
@@ -120,17 +132,6 @@ def verify_scope(source: str) -> None:
     for case in CASES:
         if source.count("A724_CASE_PASSED " + case) != 1:
             raise ValueError("A724_CASE_MISSING_OR_DUPLICATE_" + case)
-    wrong_start = source.index("void CaseWrongSameLogonClientFirst(")
-    wrong_end = source.index("int ChildConnect(", wrong_start)
-    wrong = source[wrong_start:wrong_end]
-    if "ReadApplicationAfterPidGate(" in wrong or "ReadFile(" in wrong:
-        raise ValueError("A724_ROGUE_BRANCH_CAN_READ_APPLICATION_DATA")
-    if "Require(gApplicationReadEntries == before" not in wrong:
-        raise ValueError("A724_ROGUE_NO_READ_COUNTER_MISSING")
-    if "job.Resume(job.expected)" in wrong:
-        raise ValueError("A724_SUSPENDED_EXPECTED_CLIENT_ACTIVATED")
-    if "job.Resume(job.wrong)" not in wrong:
-        raise ValueError("A724_ROGUE_CLIENT_NOT_ACTUALLY_STARTED")
 
 
 def audit(data: bytes) -> None:
