@@ -1,0 +1,142 @@
+# A7.21 one-shot scoped bootstrap only; remove immediately and retain manual-only.
+# Only execute WFP-free own EXE synthetic clients; never run any WFP lab program.
+name: CNG v3.1.4 A7.21 explicit pipe ACL and exact client PID WFP-free
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a721-explicit-acl-client-pid-wfp-free.yml'
+permissions:
+  contents: read
+
+jobs:
+  provenance-and-guardrails:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Source SHA pin, ACL/PID scope, previous mechanism and repo security tests
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a721_explicit_acl_client_pid_audit test_a720_descendant_writer_audit test_a719_overlapped_pipe_audit test_a73_repository_guardrails
+          python3 -B a721_explicit_acl_client_pid_audit.py
+      - name: Check repository manual-only workflow state after reviewed bootstrap removal
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "claude-network-guard-v3.1.4")
+          import a73_repository_guardrails as g
+          files = g.load_repo_text(Path("."))
+          me = ".github/workflows/cng-v314-a721-explicit-acl-client-pid-wfp-free.yml"
+          boot = (b"  push:\n    paths:\n"
+                  b"      - '.github/workflows/cng-v314-a721-explicit-acl-client-pid-wfp-free.yml'\n")
+          if boot in files[me]:
+              if files[me].count(boot) != 1:
+                  raise SystemExit("A721_BOOTSTRAP_NOT_UNIQUE")
+              if g.Finding("UNEXPECTED_AUTOMATIC_TRIGGER", me) not in g.audit_text_files(files):
+                  raise SystemExit("A721_AUTOMATIC_TRIGGER_NOT_DETECTED")
+              files[me] = files[me].replace(boot, b"")
+          elif g.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
+              raise SystemExit("A721_UNEXPECTED_WORKFLOW_EVENTS")
+          bad = g.audit_text_files(files)
+          for violation in bad:
+              print("A721_REPO_SAFETY_FINDING", violation.code, violation.path)
+          if bad:
+              raise SystemExit("A721_REPOSITORY_GUARDRAIL_FAILURE")
+          print("A721_ALL_WORKFLOWS_MANUAL_ONLY_READONLY")
+          print("A721_PRODUCTION_AUTHORIZED=False")
+          PY
+
+  windows-explicit-security:
+    needs: provenance-and-guardrails
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm exact source on Windows before compilation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a721_explicit_acl_client_pid_audit
+          if ($LASTEXITCODE -ne 0) { throw 'A721_WINDOWS_STATIC_TESTS_FAILED' }
+          python -B a721_explicit_acl_client_pid_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A721_WINDOWS_SOURCE_PIN_FAILED' }
+      - name: Locate MSVC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $where -PathType Leaf)) { throw 'A721_VSWHERE_MISSING' }
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A721_MSVC_MISSING' }
+          $bat = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $bat -PathType Leaf)) { throw 'A721_VCVARS64_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A721_VCVARS64=$bat" -Encoding utf8
+      - name: Compile only WFP-free self-client fixture and inspect PE imports
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A721_VCVARS64 exit /b 1
+          call "%A721_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A721-acl.obj" /Fe"%RUNNER_TEMP%\CNG-A721-acl.exe" "claude-network-guard-v3.1.4\a721_explicit_pipe_acl_client_pid_windows_fixture.cpp" Bcrypt.lib Advapi32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A721-acl.exe" > "%RUNNER_TEMP%\CNG-A721-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A721_WFP_FREE_SECURITY_FIXTURE_COMPILED_W4_WX
+      - name: Require only expected security, pipe and own-process imports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A721-imports.txt') -Raw
+          foreach ($bad in @('Fwpm','Fwpuclnt','WS2_32.dll','WINHTTP.dll','WININET.dll',
+                              'IPHLPAPI.dll','CreateRemoteThread','TerminateJobObject')) {
+            if ($imports.Contains($bad)) { throw ('A721_FORBIDDEN_PE_IMPORT_' + $bad) }
+          }
+          foreach ($required in @('ADVAPI32.dll','BCRYPT.dll','ConvertStringSecurityDescriptorToSecurityDescriptorW',
+                'OpenProcessToken','GetTokenInformation','ConvertSidToStringSidW','GetSecurityInfo',
+                'CreateNamedPipeW','GetNamedPipeClientProcessId','ReadFile','CancelIoEx',
+                'GetOverlappedResult','CreateJobObjectW','AssignProcessToJobObject','ResumeThread')) {
+            if (-not $imports.Contains($required)) { throw ('A721_REQUIRED_PE_IMPORT_MISSING_' + $required) }
+          }
+          Write-Host 'A721_NO_WFP_OR_NETWORK_IMPORTS'
+          Write-Host 'A721_EXPLICIT_SECURITY_AND_CLIENT_PID_IMPORTS_CONFIRMED'
+      - name: Run only three own-self WFP-free Windows ACL/client PID scenarios
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = Join-Path $env:RUNNER_TEMP 'CNG-A721-acl.exe'
+          $lines = @(& $exe 2>&1 | ForEach-Object { $_.ToString() })
+          $rc = $LASTEXITCODE
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($rc -ne 0) { throw ('A721_WINDOWS_FIXTURE_FAILED_' + $rc) }
+          $cases = @($lines | Where-Object { $_ -match '^A721_CASE_PASSED ' })
+          if ($cases.Count -ne 3 -or @($cases | Select-Object -Unique).Count -ne 3) { throw 'A721_EXPECTED_THREE_UNIQUE_CASES' }
+          foreach ($name in @('A721_EXPECTED_EXACT_PROCESS_PID_MATCHED_AND_DATA_ACCEPTED',
+                              'A721_SAME_USER_WRONG_PID_CONNECTED_BUT_REJECTED_BEFORE_READ',
+                              'A721_EXPECTED_CHILD_WAS_NEVER_RESUMED',
+                              'A721_EMPTY_DACL_REJECTED_OWN_TOKEN_WRITE',
+                              'A721_THREE_WFP_FREE_WINDOWS_CASES_PASSED=3',
+                              'A721_DEFAULT_DACL_REPLACED_BUT_SAME_USER_SPOOFING_NOT_SOLVED',
+                              'A721_PID_MATCH_NOT_CRYPTOGRAPHIC_IDENTITY',
+                              'A721_NO_WFP_WRITER_OR_USER_NETWORK_EXECUTION',
+                              'A721_PRODUCTION_AUTHORIZED=False')) {
+            if (@($lines | Where-Object { $_ -eq $name }).Count -ne 1) { throw ('A721_REQUIRED_RUNTIME_MARKER_MISSING_' + $name) }
+          }
+          if (@($lines | Where-Object { $_ -eq 'A721_EXACT_SINGLE_USER_DACL_CONFIRMED' }).Count -ne 2) { throw 'A721_TWO_EXACT_USER_DACL_READBACKS_MISSING' }
+          if (@($lines | Where-Object { $_ -eq 'A721_EMPTY_DACL_CONFIRMED' }).Count -ne 1) { throw 'A721_EMPTY_DACL_READBACK_MISSING' }
+          Write-Host 'A721_THREE_REAL_WINDOWS_SECURITY_SCENARIOS_CONFIRMED'
+          Write-Host 'A721_EXACT_JOB_CLEANUP_AND_FAIL_CLOSED_PID_GATES_PASS'
+          Write-Host 'A721_NO_FULL_WFP_BINARY_EXECUTED_OR_UPLOADED'
+          Write-Host 'A721_PRODUCTION_AUTHORIZED=False'
