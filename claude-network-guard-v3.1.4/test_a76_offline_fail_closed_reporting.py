@@ -164,6 +164,47 @@ class A76ReportingTests(unittest.TestCase):
         self.assertIn("DYNAMIC_WFP_SESSION_NOT_ALIVE", result.state.latched_faults)
         self.assertFalse(result.actual_fail_closed_enforced)
 
+    def test_closed_dynamic_session_requires_new_generation_to_recover(self):
+        lost = self.failAfterGood(policy_session_alive=False)
+        same_gen = replace(synthetic_healthy(tick=3),
+                           recovery_witness_independent=True, recovery_serial=1)
+        result = self.check(same_gen, Status.RECOVERY_REQUIRED, lost.state)
+        self.assertIn("WFP_SESSION_RESTART_GENERATION_NOT_PROVEN", result.gaps)
+        self.assertEqual(result.state.minimum_recovery_generation, 1)
+
+    def test_lost_dynamic_session_can_be_recovered_only_after_new_epoch(self):
+        lost = self.failAfterGood(policy_session_alive=False)
+        changed = self.check(
+            synthetic_healthy(tick=3, generation=2),
+            Status.DEGRADED, lost.state,
+        )
+        recovered = self.check(
+            replace(synthetic_healthy(tick=4, generation=2),
+                    recovery_witness_independent=True, recovery_serial=1),
+            Status.SYNTHETIC_PATH_CONSISTENT, changed.state,
+        )
+        self.assertEqual(recovered.state.minimum_recovery_generation, -1)
+        self.assertEqual(recovered.state.latched_faults, ())
+        self.assertFalse(recovered.actual_fail_closed_enforced)
+
+    def test_recovery_serial_from_dead_session_is_not_reusable(self):
+        lost = self.failAfterGood(policy_session_alive=False)
+        invalid = self.check(
+            replace(synthetic_healthy(tick=3),
+                    recovery_witness_independent=True, recovery_serial=1),
+            Status.RECOVERY_REQUIRED, lost.state,
+        )
+        changed = self.check(
+            synthetic_healthy(tick=4, generation=2),
+            Status.DEGRADED, invalid.state,
+        )
+        reused = self.check(
+            replace(synthetic_healthy(tick=5, generation=2),
+                    recovery_witness_independent=True, recovery_serial=1),
+            Status.RECOVERY_REQUIRED, changed.state,
+        )
+        self.assertTrue(reused.state.latched_faults)
+
     def test_startup_window_is_not_protected(self):
         result = self.failAfterGood(phase=Phase.STARTUP)
         self.assertIn("RUNTIME_NOT_ACTIVE", result.gaps)
@@ -358,7 +399,7 @@ class A76ReportingTests(unittest.TestCase):
             with self.subTest(flag=flag):
                 result = assess_step(Monitor(), replace(self.healthy, **{flag: False}))
                 self.assertNotEqual(result.status, Status.SYNTHETIC_PATH_CONSISTENT)
-                self.assertIn(flag != "" and "A76", "A76")
+                self.assertTrue(result.gaps)
                 self.assertNonAuthorizing(result)
 
     def test_exhaustive_independent_witness_route_owner_combinations(self):
