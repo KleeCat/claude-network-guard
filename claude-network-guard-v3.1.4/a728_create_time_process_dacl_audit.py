@@ -61,7 +61,7 @@ REQUIRED = (
     'RequireOpenDenied("A728_HARDENED_OPEN_WRITE_DAC", WRITE_DAC, hardenedPid)',
     'RequireOpenDenied("A728_HARDENED_OPEN_TERMINATE", PROCESS_TERMINATE,',
     "const DWORD defaultPid = GetProcessId(control.process.Get())",
-    "defaultPid == control.pid && defaultPid != hardenedPid",
+    "defaultPid == control.pid && defaultPid != hardened.pid",
     "OpenProcess(PROCESS_DUP_HANDLE |",
     "FALSE, defaultPid)",
     "DuplicateHandle(GetCurrentProcess(), event.Get(),",
