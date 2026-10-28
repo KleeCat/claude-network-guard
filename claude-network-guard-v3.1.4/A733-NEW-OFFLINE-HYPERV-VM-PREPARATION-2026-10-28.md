@@ -22,19 +22,98 @@
 
 ## 用户本机执行（仅一次实际需要本机权限的干预）
 
-从本机已经 checkout 的私有仓库顶层，在**管理员 PowerShell** 里：
+用户已经在 **2026-10-28 16:57 JST** 明确同意创建新的独立 VM；无需再次征求同一项创建许可。当前真正缺少的是用户 Windows 宿主的实际执行结果。现有 ChatGPT 执行器是 Linux，GitHub 连接不是 Windows 宿主的管理员 PowerShell 通道。
 
-**1. 先只读预检**
-& '.\claude-network-guard-v3.1.4\a733_prepare_separate_offline_hyperv_vm.ps1'
+### 取得已经验证的脚本
 
-应出现 `A733_PREVIEW_ONLY=True` 和 `A733_VM_NOT_CREATED=True`，并输出未来新虚拟磁盘的准确路径。如果显示原 VM 已运行、连接交换机、快照身份不符、重名或容量不足，脚本直接拒绝创建，不能绕过。
+不要求本机已经 checkout 整个仓库。可在已登录 GitHub 的浏览器中打开[固定提交中的 PS1](https://github.com/KleeCat/claude-network-guard/blob/6735f943e9e7d950eee9f59244e19c15bed9c4f9/claude-network-guard-v3.1.4/a733_prepare_separate_offline_hyperv_vm.ps1)，使用 **Download raw file** 下载。保持文件名为 `a733_prepare_separate_offline_hyperv_vm.ps1`，不要另存成 HTML。下载到本机的文件必须是 **7649 字节**，SHA-256 为 **48F9FE81A834746B01AEC29C17D1699F022DC4AC905FEECCA014A9D9433C3E43**。
 
-**2. 明确创建新 VM（第二次互动确认仍有效）**
-& '.\claude-network-guard-v3.1.4\a733_prepare_separate_offline_hyperv_vm.ps1' -Create
+### 在 HOST 管理员 PowerShell 中一次粘贴
 
-PowerShell 会再询问是否允许 Create。操作仅限这个新 VM 和专属 VHDX，不更改/复制原 VM。若默认 Hyper-V 文件夹空间不够，可预先准备已有的本地固定盘文件夹，再对**预检与创建两次命令**分别添加 `-StorageRoot 'D:\HyperV-Labs'`，脚本不会创建整个存储根目录。
+以下完整块先检查下载文件 SHA-256，再仅对该已核对文件解除下载标记；不修改系统执行策略。随后运行原脚本的预检与显式创建，最后通过 Hyper-V 只读命令取回真实配置。整个 `& { ... }` 块一次粘贴，避免后续命令被交互提示误当输入。
 
-只有真实本机输出 `A733_NEW_VM_OFFLINE_CREATION_VERIFIED=True`、`A733_CREATED_VM_STATE=Off`、`A733_CREATED_VM_NETWORK_ADAPTERS=0` 和 `A733_ORIGINAL_LAB_UNCHANGED_CHECKS_PASSED=True`，才能记录新 VM 创建成功；**CI 通过不能冒充这一步**。可把这些输出（隐去不愿分享的磁盘路径或设备信息）带回继续。
+脚本路径可通过文件的“复制为路径”取得。存储目录可直接回车使用 Hyper-V 默认目录，或输入**已存在的本地固定盘文件夹**；该盘须至少剩余 80 GiB。若选择自定义路径，同一值用于预检和创建。确认提示仅针对本次新 VM 创建。
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $cngScript = (Read-Host '粘贴下载的 PS1 完整路径，可带双引号').Trim().Trim('"')
+    $cngExpected = '48F9FE81A834746B01AEC29C17D1699F022DC4AC905FEECCA014A9D9433C3E43'
+    if (-not (Test-Path -LiteralPath $cngScript -PathType Leaf)) {
+        throw '找不到脚本，请检查完整路径。'
+    }
+    if ((Get-FileHash -LiteralPath $cngScript -Algorithm SHA256).Hash -ne $cngExpected) {
+        throw '脚本 SHA-256 不匹配，停止；请重新取得指定版本。'
+    }
+    Unblock-File -LiteralPath $cngScript
+
+    $cngRoot = (Read-Host '现有本地存储文件夹；直接回车使用 Hyper-V 默认目录').Trim().Trim('"')
+    $cngArgs = @{}
+    if (-not [string]::IsNullOrWhiteSpace($cngRoot)) {
+        $cngArgs.StorageRoot = $cngRoot
+    }
+
+    # 第一遍只读预检；失败会终止整个块。
+    & $cngScript @cngArgs
+    # 第二遍创建；在 PowerShell 的确认提示里按 Y。
+    & $cngScript @cngArgs -Create
+
+    # 下面全部只读：补充源脚本尚未逐项输出的实际配置。
+    $cngVM = Get-VM -Name 'CNG-A7-Disposable-Offline-20261028' -ErrorAction Stop
+    $cngDisks = @(Get-VMHardDiskDrive -VM $cngVM -ErrorAction Stop)
+    if ($cngDisks.Count -ne 1) { throw '新 VM 的磁盘数量不是 1，停止核验。' }
+    $cngVhd = Get-VHD -Path $cngDisks[0].Path -ErrorAction Stop
+    $cngMemory = Get-VMMemory -VM $cngVM -ErrorAction Stop
+    $cngCpu = Get-VMProcessor -VM $cngVM -ErrorAction Stop
+    $cngFirmware = Get-VMFirmware -VM $cngVM -ErrorAction Stop
+    Write-Host 'A733_READBACK_BEGIN'
+    [pscustomobject][ordered]@{
+        VMName = $cngVM.Name
+        VMId = [string] $cngVM.Id
+        State = [string] $cngVM.State
+        Generation = $cngVM.Generation
+        ProcessorCount = $cngCpu.Count
+        StartupMemoryGiB = $cngMemory.Startup / 1GB
+        DynamicMemoryEnabled = $cngMemory.DynamicMemoryEnabled
+        AutomaticStartAction = [string] $cngVM.AutomaticStartAction
+        AutomaticCheckpointsEnabled = $cngVM.AutomaticCheckpointsEnabled
+        CheckpointType = [string] $cngVM.CheckpointType
+        SecureBoot = [string] $cngFirmware.SecureBoot
+        NetworkAdapterCount = @(Get-VMNetworkAdapter -VM $cngVM -ErrorAction Stop).Count
+        DiskCount = $cngDisks.Count
+        DiskFormat = [string] $cngVhd.VhdFormat
+        DiskType = [string] $cngVhd.VhdType
+        DiskVirtualSizeGiB = $cngVhd.Size / 1GB
+        HasParentDisk = -not [string]::IsNullOrWhiteSpace([string] $cngVhd.ParentPath)
+        MountedIsoCount = @(Get-VMDvdDrive -VM $cngVM -ErrorAction Stop |
+            Where-Object { -not [string]::IsNullOrWhiteSpace([string] $_.Path) }).Count
+    } | ConvertTo-Json -Depth 3
+    Write-Host 'A733_READBACK_END'
+}
+```
+
+只有本机实际出现 `A733_NEW_VM_OFFLINE_CREATION_VERIFIED=True`、`A733_CREATED_VM_STATE=Off`、`A733_CREATED_VM_NETWORK_ADAPTERS=0` 和 `A733_ORIGINAL_LAB_UNCHANGED_CHECKS_PASSED=True`，才能记录源脚本的创建检查通过。补充 JSON 读回应与下表相符，才能确认完整计划配置：
+
+| 配置 | 预期 |
+| --- | --- |
+| State / Generation | Off / 2 |
+| ProcessorCount / StartupMemoryGiB | 2 / 4 |
+| DynamicMemoryEnabled | false |
+| AutomaticStartAction / AutomaticCheckpointsEnabled | Nothing / false |
+| CheckpointType / SecureBoot | Standard / On |
+| NetworkAdapterCount / MountedIsoCount | 0 / 0 |
+| DiskCount / DiskFormat / DiskType | 1 / VHDX / Dynamic |
+| DiskVirtualSizeGiB / HasParentDisk | 64 / false |
+
+**将创建阶段的 A733 输出及 A733_READBACK_BEGIN/END 之间的 JSON 一次带回。** 磁盘路径可隐藏；不要隐藏错误码。JSON 是只读结果，不自动把不匹配项算作成功。
+
+任何红色错误、预检拒绝、配置不符或部分创建，均停在当前状态，不自行删 VM/目录、不修改原实验机、不反复重跑。若用户拒绝创建确认，本块随后的查询会报告新 VM 不存在，这不表示已创建。若本机执行策略仍阻止脚本，保留完整错误，不自动更改系统或组织策略。
+
+## 续接核验记录
+
+已实际读取两份会话导出、当前 main `6735f943e9e7d950eee9f59244e19c15bed9c4f9`、上列 CI 的两个 job 原始日志及 artifacts 接口；确认 472 项测试、24 项 Windows 静态测试和 PowerShell 语法解析成功，artifacts=0。附件最后停在创建文件请求，远端已经完成 A733，故本次复用原样脚本，不重复实现、不把语法 CI 充作 HOST 行为测试。
+
+本次只补齐授权衔接、无需 checkout 的运行入口和真实配置读回。没有新的 HOST 执行结果，没有新 VM 已创建的证据，也没有改变原始 PS1 字节或其已验证 SHA-256。
 
 ## 新 VM 创建后仍必须独立完成
 
