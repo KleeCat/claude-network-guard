@@ -11,6 +11,11 @@ class DescendantWriterAuditTests(unittest.TestCase):
         cls.candidate = gate.SOURCE.read_bytes()
         cls.text = cls.candidate.decode("utf-8")
 
+    def test_descendant_diagnostic_preserves_failure_detail(self):
+        self.assertIn("A720_DESCENDANT_DIAGNOSTIC inherited=", self.text)
+        self.assertIn("childCode=", self.text)
+        self.assertIn("afterJobExit=", self.text)
+
     def test_handle_list_value_outlives_constructor(self):
         self.assertIn("std::array<HANDLE, 2> allowedHandles{}", self.text)
         self.assertIn("allowedHandles.data(), sizeof(allowedHandles)", self.text)
