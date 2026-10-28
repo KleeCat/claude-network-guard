@@ -10,7 +10,7 @@
 
 FIX6 在**独立的新源文件**里补充：
 - `StrictConditionEqual`：比较每个 `FWPM_FILTER_CONDITION0` 的 `fieldKey`、`matchType`、`conditionValue.type`，对 IPv4 地址 `FWP_UINT32`、端口 `FWP_UINT16`、协议 `FWP_UINT8` 做严格值比较，对 `FWP_BYTE_BLOB_TYPE` 的 AppID 做**字节长度和内容比较**（不输出原始 AppID）。
-- `StrictConditionsEqual`：对整个条件数组做**无序、无重复**的一一语义匹配，不能只因为数量相等就通过。
+- `StrictConditionsEqual`：对整个条件数组做**无序、一一**语义匹配，不能只因为数量相等就通过。**限制：** 如果 expected 与 actual 两侧都含有相同的重复条件，当前函数也会返回匹配；FIX6 固定的四条 expected schema 本身没有重复项，因此不应声称此辅助函数能**无条件拒绝所有重复输入**。见 [A.7.8 原始比较函数纯离线验证](../A78-PINNED-FIX6-STRICT-COMPARATOR-MOCK-2026-10-28.md)。
 - 只有完整匹配四条才会打印新的未来运行标记 `LAB_DIAGNOSTIC_FULL_CONDITION_READBACK_MATCHED=4` 并继续原有 5 个 loopback Case；任何值、字段或类型不匹配都进入异常路径，保持动态 session 清理。
 - 仍使用原 FIX5 的 CNG 认可环境变量、**GUEST VM 身份检查、无活动非回环网卡**、人工手输 `LAB ONLY - NO CLAUDE`、SHA-256 钉死的 `CNG-LabProbe.exe`、四条仅 AppID 限定的动态过滤器、总时限和各探针 timeout。源码默认构建时未包含执行 WFP writer 的路径。
 
