@@ -208,7 +208,7 @@ class A710FailSafeProbeTests(unittest.TestCase):
         import inspect
         source = inspect.getsource(audit)
         for token in ("import ctypes", "import winreg", "import socket",
-                      "import subprocess", "CreateProcessW("):
+                      "import subprocess", "ctypes.windll"):
             self.assertNotIn(token, source)
 
 
