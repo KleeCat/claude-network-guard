@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.15 FIX9 helper lifecycle and setup failures
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a715-fix9-lifecycle-fixture.yml'
 permissions:
   contents: read
 jobs:
