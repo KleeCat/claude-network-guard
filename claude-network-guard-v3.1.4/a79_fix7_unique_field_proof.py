@@ -126,10 +126,19 @@ def approved_mock_harness(harness: str) -> str:
         raise ValueError("A79_MOCK_EXTENSION_ANCHOR_CHANGED")
     harness = harness.replace(insert, EXTRA_MOCK_CASES + "\n" + insert)
     harness = harness.replace("A78_", "A79_").replace("FIX6", "FIX7")
-    # Preserve the A7.8 extractor's exact one-use insertion sentinel.
+    # Replace the ENTIRE line, not a substring: otherwise two leading
+    # comment markers leave the first extracted C++ function commented out.
     harness = harness.replace(
-        "A79_INSERT_PINNED_FIX7_COMPARATORS_VERBATIM", INJECTION_MARKER
+        "// A79_INSERT_PINNED_FIX7_COMPARATORS_VERBATIM", INJECTION_MARKER
     )
+    # Preserve accurate attribution to the original FIX6 weakness and do
+    # not retain A7.8's now-inverted "duplicate accepted" status message.
+    harness = harness.replace("original FIX7 accepted", "original FIX6 accepted")
+    harness = harness.replace(
+        "A79_LIMITATION_DUPLICATED_BOTH_SIDES_ACCEPTED",
+        "A79_DUPLICATED_FIELDS_ON_BOTH_SIDES_DENIED"
+    )
+    harness = harness.replace("A7.8: independent", "A7.9: independent")
     return harness
 
 
