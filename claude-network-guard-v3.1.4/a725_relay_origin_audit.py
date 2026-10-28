@@ -127,6 +127,12 @@ def verify_scope(source: str) -> None:
 
     relay = _block(source, "void CaseExpectedPidRelaysRogueOrigin(",
                    "int ChildExpectedRelay(")
+    gate = relay.find("visiblePid == expectedPid && visiblePid != originPid")
+    if (gate < 0 or
+            "ReadApplicationAfterPidGate(" in relay[:gate] or
+            "ReadLocalMessageWithDeadline(" in relay[:gate] or
+            "ReadFile(" in relay[:gate]):
+        raise ValueError("A725_RELAY_PID_GATE_OR_EXIT_ORDER_BROKEN")
     required_relay_order = (
         "const ULONG visiblePid = ConnectedPid(protectedPipe.server.Get())",
         "visiblePid == expectedPid && visiblePid != originPid",
