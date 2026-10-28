@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.22 minimal named pipe rights and restricted token WFP-free
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a722-minimal-acl-restricted-token-wfp-free.yml'
 permissions:
   contents: read
 
@@ -96,10 +99,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A722-imports.txt') -Raw
           foreach ($bad in @('Fwpm','Fwpuclnt','WS2_32.dll','WINHTTP.dll','WININET.dll',
-                              'IPHLPAPI.dll','CreateProcessW','OpenProcess','CreateRemoteThread','TerminateProcess')) {
+                              'IPHLPAPI.dll','CreateProcessW','CreateRemoteThread','TerminateProcess')) {
             if ($imports.IndexOf($bad, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
               throw ('A722_FORBIDDEN_PE_IMPORT_' + $bad)
             }
+          }
+          # OpenProcessToken is required and safe for the fixture's own token;
+          # reject only the distinct direct OpenProcess API symbol.
+          if ($imports -match '(?im)\bOpenProcess\b') {
+            throw 'A722_FORBIDDEN_PE_IMPORT_OpenProcess'
           }
           foreach ($required in @('ADVAPI32.dll','BCRYPT.dll','CreateNamedPipeW','CreateFileW',
                 'SetSecurityInfo','GetSecurityInfo','GetAce','CreateRestrictedToken',
