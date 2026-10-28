@@ -34,12 +34,15 @@ jobs:
           me = ".github/workflows/cng-v314-a718-fix11-post-io-deadline-validation.yml"
           boot = (b"  push:\n    paths:\n"
                   b"      - '.github/workflows/cng-v314-a718-fix11-post-io-deadline-validation.yml'\n")
-          if boot not in files[me] or files[me].count(boot) != 1:
-              raise SystemExit("A718_UNREVIEWED_OR_MISSING_BOOTSTRAP")
-          before = guard.audit_text_files(files)
-          if guard.Finding("UNEXPECTED_AUTOMATIC_TRIGGER", me) not in before:
-              raise SystemExit("A718_BOOTSTRAP_NOT_DETECTED")
-          files[me] = files[me].replace(boot, b"")
+          if boot in files[me]:
+              if files[me].count(boot) != 1:
+                  raise SystemExit("A718_BOOTSTRAP_NOT_UNIQUE")
+              before = guard.audit_text_files(files)
+              if guard.Finding("UNEXPECTED_AUTOMATIC_TRIGGER", me) not in before:
+                  raise SystemExit("A718_BOOTSTRAP_NOT_DETECTED")
+              files[me] = files[me].replace(boot, b"")
+          elif guard.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
+              raise SystemExit("A718_UNEXPECTED_MANUAL_WORKFLOW_EVENTS")
           failures = guard.audit_text_files(files)
           for failure in failures:
               print("A718_SAFETY_FAILURE", failure.code, failure.path)
