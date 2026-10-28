@@ -2,6 +2,16 @@
 
 **2026-10-28 JST。用户同意新建一台独立 VM；仅允许该 VM 的创建/离线准备。不授权 WFP writer、创建或连接交换机、修改主机网络、启动原 CNG-WFP-Lab 或使用真实 Claude/Clash/Mihomo/WSL。**
 
+## 最终只读 CI 证据
+
+[GitHub Actions #40654198122](https://github.com/KleeCat/claude-network-guard/actions/runs/40654198122)：测试提交 `11a3486645e56615a8447eb5ad0bb0ceb86cbc8b`；2026-10-28 08:04:20 UTC 创建，08:04:51 UTC（17:04:51 JST）结束，最终 **SUCCESS**，artifacts **0**。
+
+- Ubuntu **472/472 Python 测试 OK**，包含本阶段 **24** 项只读 PowerShell 来源/安全负例和之前 A.7.19–A.7.32 的仓库门禁；源 SHA-256 与下列源一致。
+- Windows runner **24/24 A733 静态测试通过**，并使用 PowerShell 自身 AST Parser.ParseFile 解析 PS1 **无语法错误**；明确日志 `A733_WINDOWS_POWERSHELL_SYNTAX_PARSE_OK`、`A733_ONLY_PARSER_NO_VM_SCRIPT_EXECUTION`、`A733_VM_NOT_CREATED_BY_CI=True`、`A733_NO_WFP_WRITER_OR_HOST_NETWORK_EXECUTION`。
+- 新工作流已恢复 **workflow_dispatch-only**、permissions.contents:read、checkout.persist-credentials:false、无上传操作；当前主仓库 **46** 个工作流通过手动/只读门禁。
+
+**重要：CI 既未执行 New-VM，也未对用户 Windows 主机进行真实行为验证**；只证明源代码固定、负面静态审计和语法可解析，不是新 VM 实际创建成功证据。
+
 ## 本轮真实成果与运行状态
 
 - 源码：`a733_prepare_separate_offline_hyperv_vm.ps1`，逐字节 SHA-256 **48F9FE81A834746B01AEC29C17D1699F022DC4AC905FEECCA014A9D9433C3E43**。仓库另外提供纯 Python 来源审计、24 项静态安全负例与 CI Windows PowerShell AST **纯语法解析**，不执行 PowerShell 脚本。
