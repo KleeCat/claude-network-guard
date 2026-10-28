@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.24 atomic ACL and pinned self-PID race
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a724-atomic-acl-pid-race-wfp-free.yml'
 permissions:
   contents: read
 
