@@ -17,15 +17,18 @@ FIX5 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX5-RuleActiveAuto.cpp"
 FIX6 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX6-StrictReadback-NotRun.cpp"
 FIX7 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX7-UniqueFieldReadback-NotRun.cpp"
 FIX8 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX8-BoundedProbeCleanup-NotRun.cpp"
+FIX9 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX9-ScopedJobTree-NotRun.cpp"
 FIX6_WORKFLOW = ".github/workflows/cng-v314-lab-fix6-strict-readback-compile-only.yml"
 FIX7_WORKFLOW = ".github/workflows/cng-v314-a79-fix7-strict-unique-compile-only.yml"
 FIX8_WORKFLOW = ".github/workflows/cng-v314-a710-fix8-bounded-probe-compile-only.yml"
+FIX9_WORKFLOW = ".github/workflows/cng-v314-a714-fix9-scoped-job-compile-only.yml"
 A73_SELF_WORKFLOW = ".github/workflows/cng-v314-a73-repository-guardrails.yml"
 PINNED = {
     FIX5: "07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA",
     FIX6: "D9F59A9856C441F4A0739CC210B9D01CB5319F48286236FF9440E1C3539D953E",
     FIX7: "169F55141148031B90720D0779C019C46512649FD195722F495BFCE225D4EAB8",
     FIX8: "0DFE5750CED1AEC2AFE8A4270102FC94398D6D0C854489F6875095212836344E",
+    FIX9: "E7F86FDDE7438BBC41D7CCC785F9EBEBF8990F43B4EB4C49B0999DBB534EC973",
 }
 # Match event keys with either empty or inline YAML values (e.g. push: {branches: [main]}).
 # Exact two-space event indentation matches the repository workflow conventions.
@@ -107,6 +110,14 @@ REQUIRED_FIX8_EXTRA = REQUIRED_FIX7_EXTRA + (
     "LAB_PINNED_PROBE_TERMINATION_UNCONFIRMED",
     "GetTickCount64() - started >= kProbeTimeoutMs",
 )
+REQUIRED_FIX9_EXTRA = REQUIRED_FIX8_EXTRA + (
+    "struct ScopedPinnedJob",
+    "CreateJobObjectW(nullptr, nullptr)",
+    "JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE",
+    "AssignProcessToJobObject(scopedJob.handle, child.handle)",
+    "ResumeThread(thread.handle)",
+    "CREATE_SUSPENDED | CREATE_NO_WINDOW",
+)
 REQUIRED_WORKFLOWS = (
     ".github/workflows/cng-v314-a4-offline-safety-model-test.yml",
     ".github/workflows/cng-v314-a5-control-plane-offline-test.yml",
@@ -119,6 +130,7 @@ REQUIRED_WORKFLOWS = (
     FIX6_WORKFLOW,
     FIX7_WORKFLOW,
     FIX8_WORKFLOW,
+    FIX9_WORKFLOW,
 )
 
 
@@ -154,6 +166,10 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             for marker in REQUIRED_FIX8_EXTRA:
                 if marker not in content:
                     found.append(Finding("FIX8_BOUNDED_PROBE_GUARD_MISSING", path))
+        if path == FIX9:
+            for marker in REQUIRED_FIX9_EXTRA:
+                if marker not in content:
+                    found.append(Finding("FIX9_SCOPED_JOB_GUARD_MISSING", path))
 
     for path in REQUIRED_WORKFLOWS:
         if path not in files:
@@ -207,6 +223,17 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             ):
                 if marker not in content:
                     found.append(Finding("FIX8_COMPILE_ONLY_SAFETY_CHECK_MISSING", path))
+        if path == FIX9_WORKFLOW:
+            if "actions/upload-artifact" in content:
+                found.append(Finding("FIX9_EXE_ARTIFACT_UPLOAD_FOUND", path))
+            for marker in (
+                "A714_FIX9_WINDOWS_TWO_MODES_COMPILED_ONLY_NO_BINARY_EXECUTION",
+                "A714_READONLY_EXE_NO_WFP_WRITER_OR_JOB_IMPORTS",
+                "A714_LAB_GATED_JOB_AND_WFP_IMPORTS_PRESENT_BUT_NEVER_EXECUTED",
+                "A714_NO_FIX9_BINARY_UPLOADED_OR_RUN",
+            ):
+                if marker not in content:
+                    found.append(Finding("FIX9_COMPILE_ONLY_SAFETY_CHECK_MISSING", path))
     return tuple(found)
 
 
