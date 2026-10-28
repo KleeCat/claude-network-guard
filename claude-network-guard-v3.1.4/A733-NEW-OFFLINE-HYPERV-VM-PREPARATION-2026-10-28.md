@@ -1,6 +1,8 @@
-# A.7.33 — 新的离线 Hyper-V 测试 VM：已准备受限创建脚本，尚未在 HOST 执行
+# A.7.33 — 新的离线 Hyper-V 测试 VM：已由用户本机创建并验收配置
 
 **2026-10-28 JST。用户同意新建一台独立 VM；仅允许该 VM 的创建/离线准备。不授权 WFP writer、创建或连接交换机、修改主机网络、启动原 CNG-WFP-Lab 或使用真实 Claude/Clash/Mihomo/WSL。**
+
+> **最新状态更新：新 VM 已在用户自己的 Windows HOST 创建，准确 ID `4fd64c9b-5e10-401a-a834-d3996200e315`，关机、零网卡。首次全配置读回发现动态内存为 true，后由用户仅对准确新 VM 执行 `Set-VMMemory`，返回固定启动内存 4 GiB / `DynamicMemoryEnabled=False` / `Off`。完整时间线见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。** 下文原始 CI、下载、执行命令为历史交付材料，不是再次创建的指令；**不要重跑创建脚本**。Guest OS/ISO/恢复演练/WFP 仍未完成。
 
 ## 最终只读 CI 证据
 
@@ -15,14 +17,14 @@
 ## 本轮真实成果与运行状态
 
 - 源码：`a733_prepare_separate_offline_hyperv_vm.ps1`，逐字节 SHA-256 **48F9FE81A834746B01AEC29C17D1699F022DC4AC905FEECCA014A9D9433C3E43**。仓库另外提供纯 Python 来源审计、24 项静态安全负例与 CI Windows PowerShell AST **纯语法解析**，不执行 PowerShell 脚本。
-- 需要在用户**自己的 Windows 管理员 PowerShell** 上运行；ChatGPT 当前没有连接宿主 Hyper-V 控制台，GitHub runner 也禁止代替用户创建/启动 WFP 实验 VM。**没有用户宿主机实际创建成功的证据，因此新 VM 状态仍为 NOT_CREATED。**
+- 需要在用户**自己的 Windows 管理员 PowerShell** 上运行；ChatGPT 当前没有连接宿主 Hyper-V 控制台，GitHub runner 也禁止代替用户创建/启动 WFP 实验 VM。**该结论仅对应最初静态交付时点；后续已获得用户本机创建与修正证据，当前 VM_CREATED_AND_CONFIG_ACCEPTED，见 A.7.34。**
 - 安全预期 VM：`CNG-A7-Disposable-Offline-20261028`，Gen2、Secure Boot On、2 vCPU、4 GiB RAM、单独新建 64 GiB 动态 VHDX，关机，AutomaticStartAction Nothing，自动检查点禁用，**零虚拟网卡**、无任何 vSwitch、不挂 ISO、不启动 guest、不运行 WFP。
 - 预检必须确认原 `CNG-WFP-Lab` 为 Off、无连接交换机、`Before-WFP-Lab` 检查点只有一个且标识不变。对原 VM 没有任何 Set/Remove/Start 操作。新 VM 名称或目标目录存在即拒绝覆盖；存储限本地固定盘且至少剩余 80 GiB，主机 RAM 至少 8 GiB。
 - 新对象创建一旦部分失败，不自动删除任何 VM/VHDX，停机核验。**本文件不批准安装/启动真实 WFP 程序。**
 
-## 用户本机执行（仅一次实际需要本机权限的干预）
+## 历史本机执行交付（已完成，不要重复执行）
 
-用户已经在 **2026-10-28 16:57 JST** 明确同意创建新的独立 VM；无需再次征求同一项创建许可。当前真正缺少的是用户 Windows 宿主的实际执行结果。现有 ChatGPT 执行器是 Linux，GitHub 连接不是 Windows 宿主的管理员 PowerShell 通道。
+用户已经在 **2026-10-28 16:57 JST** 明确同意创建新的独立 VM；无需再次征求同一项创建许可。最初交付时缺少用户 Windows 宿主的实际执行结果；**现在已获得并归档**，见 A.7.34。现有 ChatGPT 执行器仍不是 Windows 宿主的管理员 PowerShell 通道。
 
 ### 取得已经验证的脚本
 
@@ -92,7 +94,7 @@
 }
 ```
 
-只有本机实际出现 `A733_NEW_VM_OFFLINE_CREATION_VERIFIED=True`、`A733_CREATED_VM_STATE=Off`、`A733_CREATED_VM_NETWORK_ADAPTERS=0` 和 `A733_ORIGINAL_LAB_UNCHANGED_CHECKS_PASSED=True`，才能记录源脚本的创建检查通过。补充 JSON 读回应与下表相符，才能确认完整计划配置：
+用户本机已经实际输出 `A733_NEW_VM_OFFLINE_CREATION_VERIFIED=True`、`A733_CREATED_VM_STATE=Off`、`A733_CREATED_VM_NETWORK_ADAPTERS=0` 和 `A733_ORIGINAL_LAB_UNCHANGED_CHECKS_PASSED=True`，因此源脚本的创建检查已通过。补充 JSON 读回应与下表相符，才能确认完整计划配置：
 
 | 配置 | 预期 |
 | --- | --- |
@@ -105,7 +107,7 @@
 | DiskCount / DiskFormat / DiskType | 1 / VHDX / Dynamic |
 | DiskVirtualSizeGiB / HasParentDisk | 64 / false |
 
-**将创建阶段的 A733 输出及 A733_READBACK_BEGIN/END 之间的 JSON 一次带回。** 磁盘路径可隐藏；不要隐藏错误码。JSON 是只读结果，不自动把不匹配项算作成功。
+**创建阶段 A733 输出及 A733_READBACK_BEGIN/END 的完整 JSON 已由用户提供并归档于 A.7.34。** 磁盘路径可隐藏；不要隐藏错误码。JSON 是只读结果，不自动把不匹配项算作成功。
 
 任何红色错误、预检拒绝、配置不符或部分创建，均停在当前状态，不自行删 VM/目录、不修改原实验机、不反复重跑。若用户拒绝创建确认，本块随后的查询会报告新 VM 不存在，这不表示已创建。若本机执行策略仍阻止脚本，保留完整错误，不自动更改系统或组织策略。
 
@@ -113,7 +115,7 @@
 
 已实际读取两份会话导出、当前 main `6735f943e9e7d950eee9f59244e19c15bed9c4f9`、上列 CI 的两个 job 原始日志及 artifacts 接口；确认 472 项测试、24 项 Windows 静态测试和 PowerShell 语法解析成功，artifacts=0。附件最后停在创建文件请求，远端已经完成 A733，故本次复用原样脚本，不重复实现、不把语法 CI 充作 HOST 行为测试。
 
-本次只补齐授权衔接、无需 checkout 的运行入口和真实配置读回。没有新的 HOST 执行结果，没有新 VM 已创建的证据，也没有改变原始 PS1 字节或其已验证 SHA-256。
+本节描述提交时的静态交付历史；之后用户已在 HOST 运行并回传实际创建、配置及内存修正读回（见 A.7.34）。原 PS1 字节及已验证 SHA-256 未改变。既有 A.7.33 源脚本创建时未显式关闭动态内存，导致本机实测 `DynamicMemoryEnabled=true`，此偏差已在新 VM 上单独修正且核验为 false。
 
 ## 新 VM 创建后仍必须独立完成
 
@@ -121,7 +123,7 @@
 
 A.7.32 的 `a732_wfp_guest_approval_manifest.json` 必须保持缺失字段和 NOT_GRANTED，直到可从真实 VM 查询出准确身份、Guest 镜像 SHA、离线恢复证明。新 VM 创建许可**不是**执行 WFP/BFE writer 的许可；后者需为精确 A7-01 范围与固定构建单独评审。
 
-**最终：本机 VM 创建仍需执行；PRODUCTION NO-GO；原 VM/网络/真实软件不动。**
+**最新：本机新 VM 已创建且计划配置验收通过；Guest Windows、可信 ISO、离线控制台与快照恢复仍待完成；PRODUCTION NO-GO；原 VM/网络/真实软件不动。**
 
 ## 官方依据
 
