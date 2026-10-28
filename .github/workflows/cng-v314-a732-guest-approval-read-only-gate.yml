@@ -2,9 +2,6 @@
 name: CNG v3.1.4 A7.32 GUEST scope rollback evidence approval gate
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a732-guest-approval-read-only-gate.yml'
 permissions:
   contents: read
 
