@@ -1,5 +1,7 @@
 # CNG v3.1.4 — A.7.3 私有仓库静态安全门槛
 
+> **后续安全增补（2026-10-28）：** 本文的 21/21、17 个工作流为 **A.7.3 最初版本历史验收**，不是当前最新的总数。A.7.4 修复了以前的自身工作流豁免并扩充至 33 项；[A.7.9](A79-FIX7-UNIQUE-CONDITION-COMPILE-ONLY-2026-10-28.md) 又将独立的 **FIX7 NOT-RUN 实验候选**纳入源 SHA pin / 编译安全门禁，并将本文件对应的 `test_a73_repository_guardrails.py` 扩至 **40 项**。最终 [GitHub Actions run 40614765255](https://github.com/KleeCat/claude-network-guard/actions/runs/40614765255) **success**：40 项仓库门禁测试与 18 项溯源测试（共 58 项 Python）和 75 项 C++ mock 通过，Windows FIX7 仅编译未执行。**生产仍 NO-GO。**
+
 **日期：** 2026-10-27（JST）  
 **状态：** 21/21 纯模拟回归测试 PASS；仓库只读安全预检 PASS；真实 WFP/Claude 保护仍 **PRODUCTION NO-GO**。  
 **执行环境：** GitHub Actions Ubuntu；**没有执行** Windows EXE/WFP writer/PowerShell HOST/VM，未修改 Claude、Clash、TUN、WSL、防火墙或 Hyper-V。
