@@ -595,7 +595,7 @@ int ChildExpectedRelay(const std::wstring& target,
     Require(WriteFile(outbound.Get(), fromOrigin.data(),
                  static_cast<DWORD>(fromOrigin.size()),
                  &transferred, nullptr) != FALSE &&
-            transferred == fromOrigin.size(),
+            transferred == static_cast<DWORD>(fromOrigin.size()),
             "A725_EXPECTED_RELAY_WRITE_FAILED");
     return 0;
 }
@@ -629,7 +629,7 @@ void RunParent() {
     CaseWrongSameLogonClientFirst(logon);
     CaseExpectedPidRelaysRogueOrigin(logon);
     Require(gApplicationReadEntries == 2,
-            "A725_NO_MORE_THAN_ONE_APPLICATION_READ_ENTRY");
+            "A725_EXACTLY_TWO_APPLICATION_READ_ENTRIES_REQUIRED");
     std::cout << "A725_SIX_WFP_FREE_WINDOWS_SCENARIOS_PASSED=6\n";
     std::cout << "A725_FIRST_CREATE_NARROW_LOGON_SID_OWNER_RIGHTS_ONLY\n";
     std::cout << "A725_APPLICATION_READ_ATTEMPTS_TOTAL=2\n";
