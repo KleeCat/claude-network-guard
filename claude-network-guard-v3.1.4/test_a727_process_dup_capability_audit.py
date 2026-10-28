@@ -48,11 +48,11 @@ class A727Capabilities(unittest.TestCase):
 
     def test_reduced_source_duplicate_denied(self):
         self.assertIn("DuplicateHandle(reduced.Get(), remoteValue", self.src)
-        self.assertIn("A727_REDUCED_SOURCE_DUP_ERROR=", self.src)
+        self.assertIn('ExpectDenied("A727_REDUCED_SOURCE_DUP",', self.src)
 
     def test_reduced_target_duplicate_denied(self):
         self.assertIn("reduced.Get(), &targetAttempt, kSourceEventAccess", self.src)
-        self.assertIn("A727_REDUCED_TARGET_DUP_ERROR=", self.src)
+        self.assertIn('ExpectDenied("A727_REDUCED_TARGET_DUP",', self.src)
 
     def test_error_access_denied_mandatory(self):
         self.assertIn("err == ERROR_ACCESS_DENIED", self.src)

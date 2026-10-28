@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.27 process duplication capability rights WFP-free
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a727-process-dup-capability-wfp-free.yml'
 permissions:
   contents: read
 
