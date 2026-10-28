@@ -52,7 +52,7 @@
 
 **授权衔接更新（2026-10-28 JST）：用户已于 16:57 明确表示“我们可以继续创建新的vm啊”，因此独立离线 VM 的创建与准备已获许可，无需再次询问同一项许可。** [A.7.33](A733-NEW-OFFLINE-HYPERV-VM-PREPARATION-2026-10-28.md) 已提供固定来源、默认只预检、显式 `-Create` 的创建脚本和本机运行入口。创建输出已收到、已确认并在 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md) 归档；不再需要用户重复创建。
 
-虽然有已证实的 VM ID，目前仍没有可验证的 **Guest OS 身份**、已安装系统或离线救援演练证据。`D:\ISO` 的安装镜像已完成本机哈希并与微软官方基准一致，下一步为[仅对准确新 VM 开启本地 Key Protector/vTPM 的 A.7.37](A737-OFFLINE-VTPM-SCOPED-ENABLEMENT-2026-10-28.md)，随后才准备 Guest 离线安装和 console、快照恢复；完整 writer 哈希、准确 WFP 对象、分类事件采集与可能副作用须单独审核，特定 A7-01 writer 的执行另需许可。**环境准备许可不等于 WFP 写入许可**；本材料仍不许可对真实 Claude/Clash/WSL 或 HOST 网络/防火墙的变更。不得将尚未发生的创建、安装或恢复事实填成已完成。
+虽然有已证实的 VM ID，目前仍没有可验证的 **Guest OS 身份**、已安装系统或离线救援演练证据。`D:\ISO` 的安装镜像已完成本机哈希并与微软官方基准一致，下一步为[仅对准确新 VM 开启本地 Key Protector/vTPM 的 A.7.37](A737-OFFLINE-VTPM-SCOPED-ENABLEMENT-2026-10-28.md)，随后才准备 Guest 离线安装和 console、快照恢复。**A.7.37 首次 HOST 操作因旧的非空 Key Protector 判据主动停止且没有任何实际写入；用户 A.7.38 本机只读诊断证实 `System.Byte[]` 长度 4 与 TPM False，下一步改用 [A.7.39 精确四字节门禁与单次 vTPM 配置](A739-VTPM-FOUR-BYTE-PLACEHOLDER-CORRECTION-2026-10-28.md)，目前仍未执行**；完整 writer 哈希、准确 WFP 对象、分类事件采集与可能副作用须单独审核，特定 A7-01 writer 的执行另需许可。**环境准备许可不等于 WFP 写入许可**；本材料仍不许可对真实 Claude/Clash/WSL 或 HOST 网络/防火墙的变更。不得将尚未发生的创建、安装或恢复事实填成已完成。
 
 在此之前 A7-01 至 A7-13 的真实 WFP/联网验收保持 NOT_RUN / BLOCKED_NO_ENV，生产 NO-GO。
 
