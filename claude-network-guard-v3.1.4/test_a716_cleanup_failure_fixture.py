@@ -40,6 +40,17 @@ class CleanupInjectionProof(unittest.TestCase):
     def test_original_eight_second_deadline_still_present(self):
         self.assertIn('constexpr DWORD kProbeTimeoutMs = 8000;', self.result)
 
+    def test_generated_name_guard_matches_existing_a716_workflow_executable(self):
+        workflow = (a716.ROOT.parent / '.github' / 'workflows' /
+                    'cng-v314-a716-cleanup-failure-fixture.yml').read_text(encoding='utf-8')
+        self.assertIn('/Fe"%RUNNER_TEMP%\\CNG-A716-fixture.exe"', workflow)
+        self.assertIn("Join-Path $env:RUNNER_TEMP 'CNG-A716-fixture.exe'", workflow)
+        expected = ('    Require(OwnExe().find(L"CNG-A716-") != std::wstring::npos, '
+                    '"UNIQUE_FIXTURE_NAME_REQUIRED");\n')
+        self.assertEqual(self.result.count(expected), 1)
+        self.assertIn('OwnExe().find(L"CNG-A715-")', self.base)
+        self.assertNotIn('OwnExe().find(L"CNG-A715-")', self.result)
+
     def test_job_close_failure_is_injected_before_real_close(self):
         start = self.result.index('BOOL WINAPI HookClose(')
         end = self.result.index('} // namespace fixture', start)

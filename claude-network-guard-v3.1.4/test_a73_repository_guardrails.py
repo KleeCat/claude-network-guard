@@ -17,6 +17,8 @@ class RepositoryPreflightTests(unittest.TestCase):
                      "\n".join(guard.REQUIRED_FIX8_EXTRA) + "\n").encode()
         self.fix9 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
                      "\n".join(guard.REQUIRED_FIX9_EXTRA) + "\n").encode()
+        self.fix10 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
+                      "\n".join(guard.REQUIRED_FIX10_EXTRA) + "\n").encode()
         self.workflow = ("name: fixture\non:\n  workflow_dispatch:\n"
                          "permissions:\n  contents: read\njobs:\n"
                          "  static:\n    runs-on: ubuntu-24.04\n").encode()
@@ -42,22 +44,31 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"A714_LAB_GATED_JOB_AND_WFP_IMPORTS_PRESENT_BUT_NEVER_EXECUTED\n"
             b"A714_NO_FIX9_BINARY_UPLOADED_OR_RUN\n"
         )
+        self.fix10_workflow = self.workflow + (
+            b"A717_FIX10_TWO_WINDOWS_MODES_COMPILED_ONLY\n"
+            b"A717_READONLY_NO_WFP_OR_JOB_IMPORTS\n"
+            b"A717_FIX10_GATED_PE_CHECKED_NOT_EXECUTED\n"
+            b"A717_NO_WFP_BINARY_UPLOADED_OR_RUN\n"
+            b"A716_FIXTURE_NO_WFP_OR_NETWORK_IMPORTS\n"
+        )
         self.files = {
             guard.FIX5: self.fix5, guard.FIX6: self.fix6,
             guard.FIX7: self.fix7, guard.FIX8: self.fix8,
-            guard.FIX9: self.fix9,
+            guard.FIX9: self.fix9, guard.FIX10: self.fix10,
         }
         self.files.update({name: self.workflow for name in guard.REQUIRED_WORKFLOWS})
         self.files[guard.FIX6_WORKFLOW] = self.fix6_workflow
         self.files[guard.FIX7_WORKFLOW] = self.fix7_workflow
         self.files[guard.FIX8_WORKFLOW] = self.fix8_workflow
         self.files[guard.FIX9_WORKFLOW] = self.fix9_workflow
+        self.files[guard.FIX10_WORKFLOW] = self.fix10_workflow
         self.good_hashes = {
             guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
             guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
             guard.FIX7: hashlib.sha256(self.fix7).hexdigest().upper(),
             guard.FIX8: hashlib.sha256(self.fix8).hexdigest().upper(),
             guard.FIX9: hashlib.sha256(self.fix9).hexdigest().upper(),
+            guard.FIX10: hashlib.sha256(self.fix10).hexdigest().upper(),
         }
 
     def audit(self, files=None):
@@ -220,6 +231,57 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"A714_NO_FIX9_BINARY_UPLOADED_OR_RUN", b"MISSING",
         )
         self.expect("FIX9_COMPILE_ONLY_SAFETY_CHECK_MISSING", files)
+
+    def test_missing_fix10_source_is_denied(self):
+        files = dict(self.files)
+        del files[guard.FIX10]
+        self.assertIn(guard.Finding("PINNED_SOURCE_MISSING", guard.FIX10),
+                      self.audit(files))
+
+    def test_fix10_hash_changed_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX10] += b"\n// unreviewed cleanup change"
+        self.assertIn(guard.Finding("PINNED_SOURCE_HASH_CHANGED", guard.FIX10),
+                      self.audit(files))
+
+    def test_fix10_cleanup_and_inherited_markers_are_required(self):
+        # Each FIX9 barrier remains mandatory in the separate FIX10 source.
+        for marker in guard.REQUIRED_FIX10_EXTRA:
+            with self.subTest(marker=marker):
+                files = dict(self.files)
+                files[guard.FIX10] = files[guard.FIX10].replace(marker.encode(), b"REMOVED")
+                self.assertIn(guard.Finding("FIX10_EXPLICIT_CLEANUP_GUARD_MISSING", guard.FIX10),
+                              self.audit(files))
+
+    def test_fix10_original_lab_isolation_barriers_are_required(self):
+        for marker in guard.REQUIRED_LAB_BARRIERS:
+            with self.subTest(marker=marker):
+                files = dict(self.files)
+                files[guard.FIX10] = files[guard.FIX10].replace(marker.encode(), b"REMOVED")
+                self.assertIn(guard.Finding("LAB_ISOLATION_GUARD_MISSING", guard.FIX10),
+                              self.audit(files))
+
+    def test_fix10_combined_workflow_absent_is_denied(self):
+        files = dict(self.files)
+        del files[guard.FIX10_WORKFLOW]
+        self.assertIn(guard.Finding("REQUIRED_WORKFLOW_MISSING", guard.FIX10_WORKFLOW),
+                      self.audit(files))
+
+    def test_fix10_combined_workflow_artifact_upload_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX10_WORKFLOW] += b"    uses: actions/upload-artifact@v4\n"
+        self.assertIn(guard.Finding("FIX10_EXE_ARTIFACT_UPLOAD_FOUND", guard.FIX10_WORKFLOW),
+                      self.audit(files))
+
+    def test_fix10_compile_and_fixture_import_checks_are_required(self):
+        for marker in guard.REQUIRED_FIX10_WORKFLOW_MARKERS:
+            with self.subTest(marker=marker):
+                files = dict(self.files)
+                files[guard.FIX10_WORKFLOW] = files[guard.FIX10_WORKFLOW].replace(
+                    marker.encode(), b"REMOVED",
+                )
+                self.assertIn(guard.Finding("FIX10_COMPILE_ONLY_SAFETY_CHECK_MISSING",
+                                          guard.FIX10_WORKFLOW), self.audit(files))
 
     def test_missing_workflow_is_detected(self):
         files = dict(self.files)

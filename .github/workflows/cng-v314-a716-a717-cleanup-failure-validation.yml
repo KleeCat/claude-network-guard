@@ -1,0 +1,202 @@
+# A7.16/17: only WFP-free self-fixtures run. Full FIX10 is compile-only.
+# No executable is uploaded; the user's host, network and VM are not touched.
+name: CNG v3.1.4 A7.16-17 cleanup failure comparison and FIX10 compile-only
+on:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a716-a717-cleanup-failure-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-and-repository:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout pinned repository text
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify both source pins and extraction safety
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a716_cleanup_fixture test_a717_fix10_cleanup_status_audit test_a716_cleanup_failure_fixture test_a715_fix9_windows_fixture test_a714_fix9_job_delta_audit test_a73_repository_guardrails
+          python3 -B a714_fix9_job_delta_audit.py
+          python3 -B a717_fix10_cleanup_status_audit.py
+      - name: Audit repository allowing only the exact one-shot trigger in this snapshot
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path('.'))
+          me = '.github/workflows/cng-v314-a716-a717-cleanup-failure-validation.yml'
+          boot = (b"  push:\n"
+                  b"    paths:\n"
+                  b"      - '.github/workflows/cng-v314-a716-a717-cleanup-failure-validation.yml'\n")
+          if boot in files[me]:
+              if files[me].count(boot) != 1:
+                  raise SystemExit('A717_BOOTSTRAP_NOT_UNIQUE')
+              before = guard.audit_text_files(files)
+              if not any(x.code == 'UNEXPECTED_AUTOMATIC_TRIGGER' and x.path == me for x in before):
+                  raise SystemExit('A717_BOOTSTRAP_NOT_DETECTED_BY_EXISTING_GUARD')
+              files[me] = files[me].replace(boot, b'')
+          findings = guard.audit_text_files(files)
+          for x in findings:
+              print(x.code, x.path)
+          if findings:
+              raise SystemExit('A717_REPOSITORY_SAFETY_FAILURE')
+          print('A717_ALL_WORKFLOWS_MANUAL_ONLY_READONLY_AFTER_BOOTSTRAP_REMOVAL')
+          PY
+
+  windows-fixture-and-compile-only:
+    needs: source-and-repository
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Checkout source for disposable synthetic validation
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and generate the same fixture for both helper variants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a716_cleanup_fixture test_a717_fix10_cleanup_status_audit
+          if ($LASTEXITCODE -ne 0) { throw 'A716_WINDOWS_SOURCE_TESTS_FAILED' }
+          python -B a717_fix10_cleanup_status_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A717_WINDOWS_SCOPE_AUDIT_FAILED' }
+          foreach ($variant in @('fix9', 'fix10')) {
+            python -B a716_extract_cleanup_fixture.py $variant (Join-Path $env:RUNNER_TEMP "CNG-A716-$variant.cpp")
+            if ($LASTEXITCODE -ne 0) { throw ('A716_EXTRACTION_FAILED_' + $variant) }
+          }
+          python -B a716_cleanup_failure_fixture.py (Join-Path $env:RUNNER_TEMP 'CNG-A716-legacy.cpp')
+          if ($LASTEXITCODE -ne 0) { throw 'A716_LEGACY_EXTRACTION_FAILED' }
+      - name: Locate MSVC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'A717_VSWHERE_MISSING' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A717_MSVC_MISSING' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw 'A717_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A717_VCVARS64=$vcvars" -Encoding utf8
+      - name: Compile two WFP-free self-fixtures with warnings as errors
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A717_VCVARS64 exit /b 1
+          call "%A717_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A716-fix9.obj" /Fe"%RUNNER_TEMP%\CNG-A716-fix9.exe" "%RUNNER_TEMP%\CNG-A716-fix9.cpp"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A716-fix10.obj" /Fe"%RUNNER_TEMP%\CNG-A716-fix10.exe" "%RUNNER_TEMP%\CNG-A716-fix10.cpp"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A716-legacy.obj" /Fe"%RUNNER_TEMP%\CNG-A716-legacy.exe" "%RUNNER_TEMP%\CNG-A716-legacy.cpp"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A716-fix9.exe" > "%RUNNER_TEMP%\CNG-A716-fix9-imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A716-fix10.exe" > "%RUNNER_TEMP%\CNG-A716-fix10-imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A716-legacy.exe" > "%RUNNER_TEMP%\CNG-A716-legacy-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A716_TWO_WFP_FREE_SELF_FIXTURES_COMPILED
+          echo A716_LEGACY_NAME_GUARD_REGRESSION_FIXTURE_COMPILED
+      - name: Inspect fixture PE scope before execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($variant in @('fix9', 'fix10', 'legacy')) {
+            $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "CNG-A716-$variant-imports.txt") -Raw
+            foreach ($bad in @('Fwpm', 'Fwpuclnt', 'WS2_32.dll', 'WINHTTP.dll', 'WININET.dll', 'ADVAPI32.dll', 'IPHLPAPI.dll')) {
+              if ($imports -match [regex]::Escape($bad)) { throw ('A716_FORBIDDEN_FIXTURE_IMPORT_' + $variant + '_' + $bad) }
+            }
+            foreach ($needed in @('CreateJobObjectW', 'SetInformationJobObject', 'AssignProcessToJobObject',
+                                  'IsProcessInJob', 'QueryInformationJobObject', 'ResumeThread', 'CreateProcessW',
+                                  'PeekNamedPipe', 'WaitForSingleObject', 'TerminateProcess', 'SetHandleInformation',
+                                  'DuplicateHandle')) {
+              if ($imports -notmatch [regex]::Escape($needed)) { throw ('A716_EXPECTED_API_MISSING_' + $variant + '_' + $needed) }
+            }
+            Write-Host ('A716_FIXTURE_NO_WFP_OR_NETWORK_IMPORTS ' + $variant)
+          }
+      - name: Run nineteen cases per variant and verify explicit rescue boundaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($variant in @('fix9', 'fix10')) {
+            $exe = Join-Path $env:RUNNER_TEMP "CNG-A716-$variant.exe"
+            $lines = @(& $exe 2>&1 | ForEach-Object { $_.ToString() })
+            $exit = $LASTEXITCODE
+            $lines | ForEach-Object { Write-Host $_ }
+            if ($exit -ne 0) { throw ('A716_RUNTIME_FAILED_' + $variant + '_' + $exit) }
+            $cases = @($lines | Where-Object { $_ -match '^A716_CASE_PASSED ' })
+            if ($cases.Count -ne 19 -or @($cases | Select-Object -Unique).Count -ne 19) { throw 'A716_CASE_COUNT_OR_UNIQUENESS_FAILED' }
+            if (@($lines | Where-Object { $_ -eq 'A716_HELPER_CASES_PASSED=19' }).Count -ne 1) { throw 'A716_FINAL_CASE_TOTAL_MISSING' }
+            if (@($lines | Where-Object { $_ -eq ('A716_HELPER_VARIANT=' + $variant.ToUpperInvariant()) }).Count -ne 1) { throw 'A716_WRONG_HELPER_VARIANT' }
+            if (@($lines | Where-Object { $_ -eq 'A716_FIXTURE_RESCUE_CONFIRMED_AFTER_CANDIDATE_ASSERTIONS' }).Count -ne 6) { throw 'A716_INDEPENDENT_RESCUE_COUNT_FAILED' }
+            $expected = if ($variant -eq 'fix9') { 'A716_FIX9_RETURNED_SUCCESS_WITH_LIVE_DESCENDANT' } else { 'A717_FIX10_REFUSED_SUCCESS_WITH_LIVE_DESCENDANT' }
+            if (@($lines | Where-Object { $_ -eq $expected }).Count -ne 1) { throw 'A716_EXPECTED_RETURN_GATE_DIFFERENCE_MISSING' }
+            Write-Host ('A716_NINETEEN_WINDOWS_CASES_CONFIRMED ' + $variant)
+          }
+          Write-Host 'A717_FIX10_ERROR_PROPAGATION_AND_FIX9_COUNTEREXAMPLE_CONFIRMED'
+      - name: Recheck earlier simulated-fault fixture after repairing its executable-name guard
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $lines = @(& (Join-Path $env:RUNNER_TEMP 'CNG-A716-legacy.exe') 2>&1 | ForEach-Object { $_.ToString() })
+          $exit = $LASTEXITCODE
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($exit -ne 0) { throw ('A716_LEGACY_REGRESSION_FAILED_' + $exit) }
+          $cases = @($lines | Where-Object { $_ -match '^A715_CASE_PASSED ' })
+          if ($cases.Count -ne 13 -or @($cases | Select-Object -Unique).Count -ne 13) { throw 'A716_LEGACY_BASELINE_TOTAL_DIFFERS' }
+          foreach ($marker in @('A716_EXPECTED_NEGATIVE_SUCCESS_RETURN_JOB_CLOSE_FAILED_DESCENDANT_SURVIVED',
+                                 'A716_EXPECTED_NEGATIVE_ERROR_PATH_JOB_CLOSE_FAILED_DESCENDANT_SURVIVED',
+                                 'A716_TERMINATE_FAILURE_JOB_CLOSE_FALLBACK_CONFIRMED',
+                                 'A716_EXPECTED_NEGATIVE_DOUBLE_FAILURE_LEFT_CHILD_RUNNING',
+                                 'A716_FOUR_INJECTION_CASES_VERIFIED=4')) {
+            if (@($lines | Where-Object { $_ -eq $marker }).Count -ne 1) { throw ('A716_LEGACY_REQUIRED_RESULT_MISSING_' + $marker) }
+          }
+          Write-Host 'A716_LEGACY_THIRTEEN_BASELINES_PLUS_FOUR_SIMULATED_FAULTS_PASSED'
+      - name: Compile full FIX10 read-only and lab-gated modes without execution
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A717_VCVARS64 exit /b 1
+          call "%A717_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /Fo"%RUNNER_TEMP%\FIX10-Readonly.obj" /Fe"%RUNNER_TEMP%\FIX10-Readonly-NOT-RUN.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-FIX10-ExplicitCleanupStatus-NotRun.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /EHsc /std:c++17 /O2 /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /Fo"%RUNNER_TEMP%\FIX10-Gated.obj" /Fe"%RUNNER_TEMP%\FIX10-LabGate-NOT-RUN.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-FIX10-ExplicitCleanupStatus-NotRun.cpp" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\FIX10-Readonly-NOT-RUN.exe" > "%RUNNER_TEMP%\FIX10-Readonly-Imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\FIX10-LabGate-NOT-RUN.exe" > "%RUNNER_TEMP%\FIX10-LabGate-Imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A717_FIX10_TWO_WINDOWS_MODES_COMPILED_ONLY
+      - name: Inspect full candidate PE imports without running either executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $safe = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'FIX10-Readonly-Imports.txt') -Raw
+          $lab = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'FIX10-LabGate-Imports.txt') -Raw
+          foreach ($bad in @('Fwpm', 'Fwpuclnt', 'CreateJobObjectW', 'AssignProcessToJobObject', 'SetInformationJobObject', 'ResumeThread')) {
+            if ($safe.Contains($bad)) { throw ('A717_READONLY_UNEXPECTED_IMPORT_' + $bad) }
+          }
+          foreach ($needed in @('CreateJobObjectW', 'AssignProcessToJobObject', 'SetInformationJobObject',
+                                'ResumeThread', 'WaitForSingleObject', 'TerminateProcess', 'FwpmFilterAdd0', 'FwpmEngineOpen0')) {
+            if (-not $lab.Contains($needed)) { throw ('A717_GATED_IMPORT_MISSING_' + $needed) }
+          }
+          Write-Host 'A717_READONLY_NO_WFP_OR_JOB_IMPORTS'
+          Write-Host 'A717_FIX10_GATED_PE_CHECKED_NOT_EXECUTED'
+          Write-Host 'A717_NO_WFP_BINARY_UPLOADED_OR_RUN'
+          Write-Host 'A717_PRODUCTION_AUTHORIZED=False'

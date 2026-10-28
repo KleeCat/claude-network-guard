@@ -131,6 +131,8 @@ void A716CleanupFailureCases() {
 
 # Each match is an exact singleton *outside* the extracted source body.
 PATCHES = (
+    ('    Require(OwnExe().find(L"CNG-A715-") != std::wstring::npos, "UNIQUE_FIXTURE_NAME_REQUIRED");\n',
+     '    Require(OwnExe().find(L"CNG-A716-") != std::wstring::npos, "UNIQUE_FIXTURE_NAME_REQUIRED");\n'),
     ("enum class Fault { None, CreateJob, ConfigureJob, CreateChild, AssignJob, Resume };",
      "enum class Fault { None, CreateJob, ConfigureJob, CreateChild, AssignJob, Resume, "
      "CloseJob, TerminateChild, TerminateAndClose };"),
