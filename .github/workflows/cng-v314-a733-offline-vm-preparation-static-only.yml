@@ -1,0 +1,88 @@
+# A7.33 CI NEVER invokes the Hyper-V VM creator. Only Python audits + PS AST parser.
+# Temporary exact-own-path trigger is removed immediately after initial CI bootstrap.
+name: CNG v3.1.4 A7.33 offline VM creation SCRIPT STATIC ONLY
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a733-offline-vm-preparation-static-only.yml'
+permissions:
+  contents: read
+
+jobs:
+  static-source-and-repository-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Never run PowerShell - Python source security negative tests
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -q test_a733_offline_vm_creation_scope_audit test_a732_wfp_guest_approval_gate test_a731_thread_object_dacl_audit test_a730_handle_inheritance_allowlist_audit test_a729_creator_handle_quarantine_audit test_a728_create_time_process_dacl_audit test_a727_process_dup_capability_audit test_a726_duplicated_handle_pid_audit test_a725_relay_origin_audit test_a724_atomic_acl_pid_race_audit test_a723_create_time_security_audit test_a722_minimal_acl_restricted_audit test_a721_explicit_acl_client_pid_audit test_a720_descendant_writer_audit test_a719_overlapped_pipe_audit test_a73_repository_guardrails
+          python3 -B a733_offline_vm_creation_scope_audit.py
+          echo A733_ONLY_PYTHON_STATIC_SCOPE_TESTS_EXECUTED
+      - name: Validate every workflow manual-only/read-only after exact bootstrap removed in memory
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0,"claude-network-guard-v3.1.4")
+          import a73_repository_guardrails as g
+          files=g.load_repo_text(Path("."))
+          me=".github/workflows/cng-v314-a733-offline-vm-preparation-static-only.yml"
+          boot=(b"  push:\n    paths:\n"
+                b"      - '.github/workflows/cng-v314-a733-offline-vm-preparation-static-only.yml'\n")
+          if boot in files[me]:
+              if files[me].count(boot)!=1 or \
+                  g.Finding("UNEXPECTED_AUTOMATIC_TRIGGER",me) not in g.audit_text_files(files):
+                  raise SystemExit("A733_ONE_SHOT_NOT_EXACTLY_OWN_PATH")
+              files[me]=files[me].replace(boot,b"")
+          elif g.workflow_event_keys(files[me].decode("utf-8"))!=("workflow_dispatch",):
+              raise SystemExit("A733_WORKFLOW_MUST_BE_MANUAL_ONLY")
+          violations=g.audit_text_files(files)
+          for v in violations:
+              print("A733_REPOSITORY_VIOLATION",v.code,v.path)
+          if violations:
+              raise SystemExit("A733_REPOSITORY_GUARDRAIL_FAILED")
+          print("A733_ALL_WORKFLOWS_MANUAL_ONLY_READONLY")
+          print("A733_VM_NOT_CREATED_BY_CI=True")
+          print("A733_WFP_EXECUTION_AUTHORIZED=False")
+          PY
+
+  windows-parse-powershell-source-only:
+    needs: static-source-and-repository-gates
+    runs-on: windows-2022
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Parse PS1 AST - do not invoke or dot-source VM creator
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a733_offline_vm_creation_scope_audit
+          if ($LASTEXITCODE -ne 0) { throw 'A733_WINDOWS_PYTHON_AUDIT_FAILED' }
+          python -B a733_offline_vm_creation_scope_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A733_WINDOWS_SHA_PIN_FAILED' }
+          $path=(Resolve-Path '.\a733_prepare_separate_offline_hyperv_vm.ps1').Path
+          $tokens=$null
+          $parseErrors=$null
+          $ast=[System.Management.Automation.Language.Parser]::ParseFile(
+             $path,[ref]$tokens,[ref]$parseErrors)
+          if ($null -eq $ast -or ($null -ne $parseErrors -and $parseErrors.Count -gt 0)) {
+            $parseErrors | ForEach-Object { Write-Host $_.ToString() }
+            throw 'A733_SOURCE_POWERSHELL_PARSE_INVALID'
+          }
+          Write-Host 'A733_WINDOWS_POWERSHELL_SYNTAX_PARSE_OK'
+          Write-Host 'A733_ONLY_PARSER_NO_VM_SCRIPT_EXECUTION'
+          Write-Host 'A733_VM_NOT_CREATED_BY_CI=True'
+          Write-Host 'A733_NO_WFP_WRITER_OR_HOST_NETWORK_EXECUTION'
+          Write-Host 'A733_PRODUCTION_AUTHORIZED=False'

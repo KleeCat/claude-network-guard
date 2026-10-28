@@ -40,6 +40,7 @@ A729_WORKFLOW = ".github/workflows/cng-v314-a729-creator-handle-quarantine-wfp-f
 A730_WORKFLOW = ".github/workflows/cng-v314-a730-inheritance-handle-list-wfp-free.yml"
 A731_WORKFLOW = ".github/workflows/cng-v314-a731-thread-object-dacl-wfp-free.yml"
 A732_WORKFLOW = ".github/workflows/cng-v314-a732-guest-approval-read-only-gate.yml"
+A733_WORKFLOW = ".github/workflows/cng-v314-a733-offline-vm-preparation-static-only.yml"
 A73_SELF_WORKFLOW = ".github/workflows/cng-v314-a73-repository-guardrails.yml"
 PINNED = {
     FIX5: "07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA",
@@ -153,6 +154,13 @@ REQUIRED_FIX10_EXTRA = REQUIRED_FIX9_EXTRA + (
 REQUIRED_FIX11_EXTRA = REQUIRED_FIX10_EXTRA + (
     "FIX11: post-I/O completion gate",
     "LAB_ONLY: pinned probe deadline exceeded after pipe I/O",
+)
+REQUIRED_A733_WORKFLOW_MARKERS = (
+    "A733_ONLY_PYTHON_STATIC_SCOPE_TESTS_EXECUTED",
+    "A733_WINDOWS_POWERSHELL_SYNTAX_PARSE_OK",
+    "A733_ONLY_PARSER_NO_VM_SCRIPT_EXECUTION",
+    "A733_VM_NOT_CREATED_BY_CI=True",
+    "A733_NO_WFP_WRITER_OR_HOST_NETWORK_EXECUTION",
 )
 REQUIRED_A732_WORKFLOW_MARKERS = (
     "A732_ALL_WORKFLOWS_MANUAL_ONLY_READONLY",
@@ -280,6 +288,7 @@ REQUIRED_WORKFLOWS = (
     A730_WORKFLOW,
     A731_WORKFLOW,
     A732_WORKFLOW,
+    A733_WORKFLOW,
 )
 
 
@@ -487,6 +496,12 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             for marker in REQUIRED_A732_WORKFLOW_MARKERS:
                 if marker not in content:
                     found.append(Finding("A732_MANUAL_REVIEW_GUARD_MISSING", path))
+        if path == A733_WORKFLOW:
+            if "actions/upload-artifact" in content:
+                found.append(Finding("A733_VM_SCRIPT_ARTIFACT_UPLOAD_FOUND", path))
+            for marker in REQUIRED_A733_WORKFLOW_MARKERS:
+                if marker not in content:
+                    found.append(Finding("A733_STATIC_ONLY_SAFETY_CHECK_MISSING", path))
     return tuple(found)
 
 
