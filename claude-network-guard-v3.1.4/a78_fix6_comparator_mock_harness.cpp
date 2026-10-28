@@ -174,9 +174,10 @@ int main() {
     FWPM_FILTER_CONDITION0 ipv6[1] = {app};
     Check(StrictConditionsEqual(ipv6, 1, ipv6, 1), "REAL_SCHEMA_IPV6_APP_ONLY");
 
-    std::vector<UINT8> limit(65536, 0x4a), tooLong(65537, 0x4a);
+    std::vector<UINT8> limit(65536, 0x4a), limitSame(65536, 0x4a);
+    std::vector<UINT8> tooLong(65537, 0x4a);
     FWP_BYTE_BLOB limitBlob{65536, limit.data()};
-    FWP_BYTE_BLOB limitBlobSame{65536, limit.data()};
+    FWP_BYTE_BLOB limitBlobSame{65536, limitSame.data()};
     FWP_BYTE_BLOB tooLongBlob{65537, tooLong.data()};
     Check(StrictConditionEqual(Blob(1, &limitBlob),
                                Blob(1, &limitBlobSame)),
@@ -187,7 +188,7 @@ int main() {
     limit[65535] = 0;
     Check(!StrictConditionEqual(Blob(1, &limitBlob),
                                 Blob(1, &limitBlobSame)),
-          "BLOB_BOUNDARY_NO_ALIAS"); // Will be overwritten in runner check.
+          "BLOB_LAST_BYTE_CORRUPTION_DENIED");
     std::cout << "A78_REAL_FIX6_APPID_AND_TYPED_MUTATIONS_TESTED\n";
     std::cout << "A78_REAL_FIX6_ORDER_INDEPENDENT_AND_COUNT_BOUNDED\n";
     std::cout << "A78_LIMITATION_DUPLICATED_BOTH_SIDES_ACCEPTED\n";
