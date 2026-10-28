@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.25 original-sender relay PID gate counterexample
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a725-relay-origin-pid-boundary-wfp-free.yml'
 permissions:
   contents: read
 
