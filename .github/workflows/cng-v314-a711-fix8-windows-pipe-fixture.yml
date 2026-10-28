@@ -4,9 +4,6 @@
 name: CNG v3.1.4 A7.11 pure FIX8 process-pipe Windows fixture
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a711-fix8-windows-pipe-fixture.yml'
 permissions:
   contents: read
 jobs:
