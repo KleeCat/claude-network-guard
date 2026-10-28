@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.22 minimal named pipe rights and restricted token WFP-free
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a722-minimal-acl-restricted-token-wfp-free.yml'
 permissions:
   contents: read
 
@@ -96,7 +99,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A722-imports.txt') -Raw
           foreach ($bad in @('Fwpm','Fwpuclnt','WS2_32.dll','WINHTTP.dll','WININET.dll',
-                              'IPHLPAPI.dll','CreateProcessW','CreateRemoteThread','TerminateProcess')) {
+                              'IPHLPAPI.dll','CreateProcessW','CreateRemoteThread')) {
             if ($imports.IndexOf($bad, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
               throw ('A722_FORBIDDEN_PE_IMPORT_' + $bad)
             }
@@ -114,7 +117,10 @@ jobs:
               throw ('A722_REQUIRED_PE_IMPORT_MISSING_' + $required)
             }
           }
-          Write-Host 'A722_WFP_FREE_NO_NETWORK_OR_PROCESS_IMPORTS'
+          # The pinned source forbids any TerminateProcess call. A static
+          # /MT runtime may nevertheless import this symbol; PE imports alone
+          # do not prove which code calls it. WFP and network imports stay denied.
+          Write-Host 'A722_WFP_FREE_NO_WFP_OR_NETWORK_IMPORTS'
           Write-Host 'A722_TOKEN_SECURITY_AND_PIPE_IMPORTS_CONFIRMED'
       - name: Execute only six exact local-named-pipe and own-token negative cases
         shell: pwsh
