@@ -1,6 +1,6 @@
 # A.7.35 — 新 VM 零网卡复核与 Windows 11 离线 ISO 盘点
 
-**2026-10-28 JST；ISO_INVENTORIED / ISO_HASH_PENDING / VTPM_UNVERIFIED / GUEST_OS_NOT_INSTALLED / WFP_NOT_RUN / PRODUCTION_NO_GO。**
+**2026-10-28 JST；ISO_INVENTORIED / ISO_HASH_VERIFIED_AGAINST_MICROSOFT_OFFICIAL / VTPM_DISABLED / GUEST_OS_NOT_INSTALLED / WFP_NOT_RUN / PRODUCTION_NO_GO。**
 
 ## 本机已执行的只读核验
 
@@ -78,3 +78,29 @@ A735_VM_OFF_AND_ZERO_NETWORK_VERIFIED=True
 下一步判断：仅当 `ISOHashMatchesMicrosoft=true` 且虚拟 TPM 状态可确认，才进入安装前配置评审；若 `VMTpmEnabled=false`，先审查**仅对准确新 VM** 生成 Local Key Protector 与启用 vTPM 的方案，保存恢复能力要求，再执行。`Get-VMSecurity` 返回 `UNKNOWN` 时不作推测。除 ISO 外客机未安装，尚无干净检查点与独立离线恢复演练。
 
 **当前仍不批准 WFP writer、真实 Claude/Clash/WSL/HOST 网络修改、创建 vSwitch、原 CNG-WFP-Lab 启动/修改。原 VM 的 Before-WFP-Lab 快照保留。**
+
+## A.7.36 — 用户本机后续实测（2026-10-28 JST）
+
+操作者按照本文件给出的只读 A736 检查，针对准确 VM ID `4fd64c9b-5e10-401a-a834-d3996200e315` 及 `D:\ISO\Windows11_Client_x64_zh-cn_26300_9457.iso` 提供本机 PowerShell 完整输出（非 CI 生成）：
+
+```json
+{
+  "ISOName": "Windows11_Client_x64_zh-cn_26300_9457.iso",
+  "ISOSizeGiB": 8.487,
+  "ISOSHA256": "B795B52D598BF8FDEA5975844731F4A50C5713876CEFC513884354272B023AF0",
+  "MicrosoftOfficialZHx64SHA256": "B795B52D598BF8FDEA5975844731F4A50C5713876CEFC513884354272B023AF0",
+  "ISOHashMatchesMicrosoft": true,
+  "VMId": "4fd64c9b-5e10-401a-a834-d3996200e315",
+  "VMState": "Off",
+  "VMNetworkAdapters": 0,
+  "VMTpmEnabled": "False"
+}
+```
+
+重新访问微软官方 [Windows 11 下载页](https://www.microsoft.com/zh-cn/software-download/windows11) 已证实“简体中文 64-bit” SHA-256 与本机值完全一致，区别于家庭版（仅限中国）及专业中文版的各自哈希。**ISO 字节匹配微软公布的这一镜像哈希：PASS；vTPM: OFF / NOT READY。**
+
+### 仍待完成
+
+按 [微软 Hyper-V Windows 11 虚拟机最低要求](https://learn.microsoft.com/en-us/windows/whats-new/windows-11-requirements)，需 Secure Boot + vTPM。此次未执行任何写入；下一步按准确 VM ID 加本地 key protector，启用 vTPM，并再次从 `Get-VMSecurity` 核实；该动作影响新 VM 的密钥保护配置，可能创建宿主机本地保护材料，不是只读操作。参考 [微软 Set-VMKeyProtector](https://learn.microsoft.com/en-us/powershell/module/hyper-v/set-vmkeyprotector)、[Enable-VMTPM](https://learn.microsoft.com/en-us/powershell/module/hyper-v/enable-vmtpm)。
+
+**注意：前文 A.7.36 代码块属于历史预检脚本，已实际执行；不要重新运行作为创建/TPM 开启指令。本阶段 vTPM 尚未执行，尚未安装 Guest Windows，也没有任何快照恢复或 WFP 证据。**
