@@ -11,7 +11,7 @@ import a719_overlapped_pipe_audit as a719
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "a720_descendant_inherited_writer_windows_fixture.cpp"
-SOURCE_SHA256 = "726696D9328BDE22FEE4B39826770732C46538F8FCF367ED70050B7906E78FE7"
+SOURCE_SHA256 = "A15E4F0C35A7D056F527FE799B7286DB297157524644DA837EF79DD2A0C131E4"
 BASE_SHA256 = "8FBEFCEEDB5535FBEEDE8DF3DDCCF533C6B1568BCB7372AC221842BB4610D04F"
 NEW_CASES = (
     "DESCENDANT_INHERITED_WRITER_CANCELLED",
@@ -20,6 +20,9 @@ NEW_CASES = (
 REQUIRED = (
     "InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes)",
     "UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST",
+    "std::array<HANDLE, 2> allowedHandles{}",
+    "allowedHandles = {input, writer}",
+    "allowedHandles.data(), sizeof(allowedHandles)",
     "DeleteProcThreadAttributeList(list)",
     "EXTENDED_STARTUPINFO_PRESENT",
     "Handle excludedSentinel(CreateEventW(&inherit, TRUE, FALSE, nullptr))",

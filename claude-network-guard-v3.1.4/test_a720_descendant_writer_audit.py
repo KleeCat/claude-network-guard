@@ -11,6 +11,15 @@ class DescendantWriterAuditTests(unittest.TestCase):
         cls.candidate = gate.SOURCE.read_bytes()
         cls.text = cls.candidate.decode("utf-8")
 
+    def test_handle_list_value_outlives_constructor(self):
+        self.assertIn("std::array<HANDLE, 2> allowedHandles{}", self.text)
+        self.assertIn("allowedHandles.data(), sizeof(allowedHandles)", self.text)
+        self.assertNotIn("HANDLE allow[]", self.text)
+        with self.assertRaisesRegex(ValueError, "REQUIRED_SCOPE_MISSING"):
+            gate.verify_scope(self.text.replace(
+                "allowedHandles.data(), sizeof(allowedHandles)",
+                "temporary.data(), sizeof(temporary)", 1))
+
     def test_prelaunch_exception_reports_original_error(self):
         self.assertIn("A720_CREATEPROCESS_FAILED_WIN32=", self.text)
         self.assertIn("A720_PRE_CHILD_FAILURE=", self.text)
