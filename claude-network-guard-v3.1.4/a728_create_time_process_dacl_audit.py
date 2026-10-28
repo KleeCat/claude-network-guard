@@ -157,8 +157,9 @@ def verify_scope(source: str) -> None:
     if run.index("RequireOpenDenied(\"A728_HARDENED_OPEN_DUP\"") >= run.index(
               "Handle controlFresh(OpenProcess("):
         raise ValueError("A728_HARDENED_NEGATIVE_BEFORE_CONTROL_OPEN_REQUIRED")
-    if run.index("RestrictedSelfThread thread(own)") >= run.index(
-              "Handle narrow(OpenProcess("):
+    if ("RestrictedSelfThread thread(own)" not in run or
+        run.index("RestrictedSelfThread thread(own)") >= run.index(
+              "Handle narrow(OpenProcess(")):
         raise ValueError("A728_FRESH_OPEN_BEFORE_RESTRICTED_IMPERSONATION")
     if run.index("thread.Stop()") >= run.index("hardened.Finish()"):
         raise ValueError("A728_RESTRICTED_THREAD_NOT_REVERTED_BEFORE_JOB_CLEANUP")
