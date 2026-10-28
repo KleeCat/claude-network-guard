@@ -89,6 +89,7 @@ class Monitor:
     last_generation: int = -1
     last_recovery_serial: int = 0
     latched_faults: tuple[str, ...] = ()
+    minimum_recovery_generation: int = -1
 
 
 @dataclass(frozen=True)
@@ -190,21 +191,34 @@ def assess_step(previous: Monitor, o: Observation) -> Assessment:
         critical += ("WFP_GENERATION_CHANGED_REVALIDATION_REQUIRED",)
 
     latched = set(previous.latched_faults) | set(critical)
+    # A dead dynamic WFP session cannot reappear with the same generation
+    # merely because the next snapshot toggles policy_session_alive=True.
+    min_generation = previous.minimum_recovery_generation
+    if "DYNAMIC_WFP_SESSION_NOT_ALIVE" in critical:
+        min_generation = max(min_generation, o.policy_generation)
+    new_generation_evidenced = (
+        min_generation < 0 or o.policy_generation > min_generation
+    )
     recovered = (
         bool(previous.latched_faults) and not gaps
-        and o.recovery_witness_independent and o.recovery_serial > previous.last_recovery_serial
+        and new_generation_evidenced and o.recovery_witness_independent
+        and o.recovery_serial > previous.last_recovery_serial
     )
     if recovered:
         latched.clear()
+        min_generation = -1
     state = Monitor(
         actor=o.actor, last_tick=o.tick, last_generation=o.policy_generation,
         last_recovery_serial=new_serial, latched_faults=tuple(sorted(latched)),
+        minimum_recovery_generation=min_generation,
     )
 
     if critical:
         status = Status.DEGRADED
     elif latched:
         status = Status.RECOVERY_REQUIRED
+        if not new_generation_evidenced:
+            gaps += ("WFP_SESSION_RESTART_GENERATION_NOT_PROVEN",)
         gaps += ("LATCHED_FAULTS_AWAIT_INDEPENDENT_RECOVERY",)
     elif gaps:
         status = Status.UNVERIFIED
