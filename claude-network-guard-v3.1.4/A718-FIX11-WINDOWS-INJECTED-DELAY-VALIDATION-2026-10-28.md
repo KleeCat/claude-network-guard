@@ -35,7 +35,7 @@ Successful run: https://github.com/KleeCat/claude-network-guard/actions/runs/406
 - Windows fixture runtime: **20/20 cases FIX10 and 20/20 cases FIX11**, exact 20 unique-case markers per variant, six independently identified fixture rescues per variant, correct FIX10 and FIX11 deadline markers.
 - Full FIX11 **read-only** and **lab-gated** executables compiled separately with MSVC; their imports inspected. **Neither full executable was executed**, neither was uploaded, and the run's artifacts list is **empty (0)**.
 - Preliminary run https://github.com/KleeCat/claude-network-guard/actions/runs/40625499934 **FAILED BEFORE WINDOWS** because the test generator still searched for an already substituted extraction marker; corrected in the verified test commit. Do not mislabel that failed run as passed.
-- The scoped one-shot `push` bootstrap was removed via safety commit `41d22bfef2d294741f1a7ec9ef6bf08b2c7006e1`. The final manual-only workflow audit was made future-dispatch-compatible via commit `6071f1d67d7926ce20f4072619a2c54d0232f63e`. CI's static guardrail independently confirmed all workflows would be manual-only after removing that single reviewed bootstrap. No workflow uploads artifacts or runs a WFP binary.
+- The scoped one-shot `push` bootstrap was removed via safety commit `41d22bfef2d294741f1a7ec9ef6bf08b2c7006e1`. The final manual-only workflow audit was made future-dispatch-compatible via commit `6071f1d67d7926ce20f4072619a2c54d0232f63e`. CI's static guardrail independently confirmed all workflows would be manual-only after removing that single reviewed bootstrap. The A.7.18 workflow neither uploads artifacts nor executes a full WFP binary.
 
 ## Remaining hard-timeout blocker
 
