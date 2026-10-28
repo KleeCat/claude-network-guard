@@ -97,9 +97,13 @@ bool WriteSelfPidMarker(const wchar_t* marker) noexcept {
 }
 
 struct ExactHandleWhitelist {
+    // UpdateProcThreadAttribute retains lpValue; NEVER point it to a temporary
+    // constructor stack array. These handles outlive the attribute list.
+    std::array<HANDLE, 2> allowedHandles{};
     std::vector<unsigned char> storage;
     LPPROC_THREAD_ATTRIBUTE_LIST list = nullptr;
     ExactHandleWhitelist(HANDLE input, HANDLE writer) {
+        allowedHandles = {input, writer};
         SIZE_T bytes = 0;
         const BOOL first = InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
         Require(!first && GetLastError() == ERROR_INSUFFICIENT_BUFFER && bytes != 0,
@@ -110,9 +114,9 @@ struct ExactHandleWhitelist {
             list = nullptr;
             throw std::runtime_error("A720_ATTRIBUTE_LIST_INITIALIZE_FAILED");
         }
-        HANDLE allow[] = { input, writer };
         Require(UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                                          allow, sizeof(allow), nullptr, nullptr) != FALSE,
+                                          allowedHandles.data(), sizeof(allowedHandles),
+                                          nullptr, nullptr) != FALSE,
                 "A720_HANDLE_INHERITANCE_LIST_FAILED");
     }
     ExactHandleWhitelist(const ExactHandleWhitelist&) = delete;
