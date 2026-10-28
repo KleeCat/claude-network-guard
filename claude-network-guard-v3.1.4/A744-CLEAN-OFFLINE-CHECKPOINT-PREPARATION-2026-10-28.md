@@ -104,3 +104,30 @@ A744_ABORT_BITLOCKER_ENCRYPTION_OR_PROTECTION_REVIEW
 必须看到 `A744_ALL_PREWRITE_GATES_PASSED=True`、`A744_GUEST_GRACEFUL_SHUTDOWN_VERIFIED=True`、`A744_INSTALL_ISO_EJECTED=True`、`A744_CLEAN_BASELINE_CHECKPOINT_VERIFIED=True`、唯一检查点 ID、`VM_STATE=Off`、零网卡与旧实验机不变才能记为 SUCCESS。本仓库文件不能自行在 Windows HOST 执行脚本。
 
 完成此阶段后只把 checkpoint 当作实验回滚起点，**不能当完整独立备份**；随后 A.7.45 从 checkpoint 之后在新 Guest 里创建一个明确无害的标记文件，关闭 VM 并恢复这份独立 checkpoint，重新启动并独立核验标记文件不存在、同一 Guest 身份正常、零网卡与旧 Lab 不变。恢复演练不应跳过；WFP 始终 NO-GO。
+
+## 重启后 A.7.45 启动预检差异定位（HOST READ-ONLY）
+
+用户在 HOST 重启后尝试受限 A.7.45 `Start-VM` 命令，安全门禁回报 `A745_ABORT_REBOOT_PREFLIGHT_MISMATCH`；**没有执行 Start-VM**。后续用户使用只读 PowerShell 准确按 VM ID 取得：
+
+```json
+{
+  "NewVMName": "CNG-A7-Disposable-Offline-20261028",
+  "NewVMState": "Saved",
+  "NewVMGeneration": 2,
+  "NewVMNetworkAdapterCount": 0,
+  "NewVMDiskCount": 1,
+  "NewVMDiskPath": ["D:\\Hyper-V\\CNG-A7-Disposable-Offline-20261028\\Disk\\CNG-A7-Disposable-Offline-20261028.vhdx"],
+  "ExpectedDiskMatch": true,
+  "DiskExists": true,
+  "NewVMCheckpointCount": 0,
+  "AutomaticStartAction": "Nothing",
+  "AutomaticStopAction": "Save",
+  "OldVMState": "Off",
+  "OldVMCheckpointNames": ["Before-WFP-Lab"],
+  "OldVMConnectedSwitchCount": 0
+}
+```
+
+**解释**：宿主重启应用 VM `AutomaticStopAction=Save`，所以新 VM 是 `Saved`（保存内存状态），而不是 `Off`；`AutomaticStartAction=Nothing` 则不会自启动。此前预检仅接受 `Off`，属于脚本对 `Saved` 的分支遗漏；VM 运行身份、硬盘与零网卡、原实验机快照均未发现偏差。正确行动是**仅针对 UUID 核验后的 Saved 新 VM，使用 `Start-VM -VM $v` 恢复其保存的执行状态**；不得用 `Remove-VMSavedState`、`Restart-VM`、`Stop-VM -TurnOff` 丢弃状态，也不应改动旧 VM。恢复后再次检查 Running/零网卡，并通过 PowerShell Direct 只读检查 Windows BitLocker `VolumeStatus`、`EncryptionMethod`、`LockStatus`、`ProtectionStatus`、`EncryptionPercentage` 与**仅 KeyProtectorType**（不得输出密钥/RecoveryPassword）。
+
+**尚未收到恢复执行结果；A.7.44 Checkpoint NOT_CREATED，BitLocker Protection Off / Encrypted 100% 待澄清；WFP/生产仍 NO-GO。**
