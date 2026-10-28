@@ -130,6 +130,7 @@
 - [A.7.12 后代进程继承管道写端真实负面测试](A712-INHERITED-WRITER-DESCENDANT-NEGATIVE-2026-10-28.md)：**84/84 Python 安全回归 + 6/6 Windows 合成用例 PASS**，确认 FIX8 可以在直接子进程退出、后代仍持有 stdout 写端时正确报超时，但 **不能保证后代也被终止**。演示中的后代为无 WFP 的自启动测试程序，已按固定短寿命自行退出。需另验 Job Object 的整树清理策略，完整 FIX8 仍未执行，生产 NO-GO。
 - [A.7.13 Windows Job Object 整树清理独立证明](A713-JOB-OBJECT-DESCENDANT-CLEANUP-PROOF-2026-10-28.md)：**65/65 Python 静态安全回归 + Windows 实际合成 Job 机制 PASS**。先挂起、将自启动假子进程加入只属于它们的 Job，恢复线程后确认后代继承 Job；关闭 Job 时后代退出，而无关虚构进程继续运行。**这是隔离机制证据，尚未整合到 FIX8 WFP Lab 候选，更不是生产保护。**
 - [A.7.14 FIX9 Job Tree NOT-RUN 候选](A714-FIX9-SCOPED-JOB-TREE-COMPILE-ONLY-2026-10-28.md)：将 A.7.13 单独验证过的 Job 管理机制整合进**独立、未运行**的 FIX9 Lab 候选，仅修改受限进程管理区；**54 项仓库安全门禁 + 20 项 FIX8→FIX9 源码差异 + 18 项 Job 机制静态测试（合计 92/92）PASS**，两种 Windows 构建仅编译并静态检查导入表。FIX9 SHA 已固定，完整 WFP 程序未执行；真实实验与生产仍 NO-GO。
+- [A.7.15 固定 FIX9 原始函数 Windows 集成运行](A715-FIX9-EXTRACTED-LIFECYCLE-WINDOWS-2026-10-28.md)：**91/91 Python 来源与仓库检查 + 13/13 Windows 合成场景 PASS**。逐字抽取固定 FIX9 的进程/管道/Job 函数，保留原 8000 ms 常量；验证输出边界、超时、正常返回与异常返回两条后代清理路径，以及创建 Job、配置限制、创建进程、加入 Job、恢复线程五种注入失败。关闭前确认后代属于本次 Job，关闭后使用保留的准确进程句柄核验退出；无关自启动对照先确认继续存活，再由测试程序精确收尾。**完整 FIX9 WFP 程序未运行；同步管道、TOCTOU、清理 API 自身失败及真实网络归因仍未解决。**
 - 上述结果仅表示设计/CI 门槛可用，**A7-01 至 A7-13 所有需要真实 WFP/隔离环境的验收案例均尚未执行**。不允许把 mock pass 当作网络泄漏证明，也不能据此部署到 HOST。
 
-**最终状态：** A.7 设计已准备好评审；没有任何 A.7 案例开始运行。原实验 VM 不开机、不接交换机，HOST、Claude、Clash、WSL 和所有防火墙保持原样。
+**最终状态：** A.7 的离线模型与部分无 WFP 的 Windows 合成组件测试已经运行；第 3 节矩阵中需要真实 WFP、宿主网络或另行隔离环境的验收仍未执行。原实验 VM 不开机、不接交换机，HOST、Claude、Clash、WSL 和所有防火墙保持原样。生产 NO-GO。

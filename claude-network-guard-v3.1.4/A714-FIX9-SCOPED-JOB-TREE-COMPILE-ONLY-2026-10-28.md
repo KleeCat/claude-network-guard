@@ -1,5 +1,7 @@
 # CNG A.7.14 — FIX9 Scoped Job Tree 安全候选，Windows 仅编译
 
+> **后续集成运行证据：** [A.7.15](A715-FIX9-EXTRACTED-LIFECYCLE-WINDOWS-2026-10-28.md) 已从本页固定 SHA 的 FIX9 原样抽取进程管理函数，完成 91 项源码/仓库检查和 13 项 Windows 合成运行场景。该测试使用带观察及故障注入替身的独立无 WFP 程序；**完整 FIX9 WFP EXE 仍未运行**。本页 92/92 保留为 A.7.14 原始仅编译验收记录。
+
 **日期：** 2026-10-28（JST）  
 **结果：** **92/92 Python 离线回归通过，FIX9 两种 Windows MSVC 构建均编译成功并完成 PE 导入表检查；FIX9 完整 EXE 从未运行或分发。生产 NO-GO。**
 
