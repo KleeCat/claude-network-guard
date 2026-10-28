@@ -99,7 +99,7 @@ class A728ProcessDaclTests(unittest.TestCase):
 
     def test_default_process_control_is_separate_child(self):
         self.assertIn("OwnSuspendedChild control(nullptr)", self.source)
-        self.assertIn("defaultPid != hardenedPid", self.source)
+        self.assertIn("defaultPid != hardened.pid", self.source)
 
     def test_default_reopen_required_for_positive(self):
         self.assertIn("controlFresh.Get(), remoteDefault", self.source)
