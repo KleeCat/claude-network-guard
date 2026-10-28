@@ -141,7 +141,6 @@ jobs:
               'A725_DIRECT_CONNECTED_PID_WAS_EXPECTED_NOT_ROGUE',
               'A725_ROGUE_ORIGIN_CONTENT_ACCEPTED_AFTER_LEGITIMATE_PID_GATE',
               'A725_BOTH_RELAY_PARTICIPANTS_EXIT_INDEPENDENTLY_CONFIRMED',
-              'A725_FIVE_WFP_FREE_WINDOWS_SCENARIOS_PASSED=5',
               'A725_SIX_WFP_FREE_WINDOWS_SCENARIOS_PASSED=6',
               'A725_APPLICATION_READ_ATTEMPTS_TOTAL=2',
               'A725_FIRST_CREATE_NARROW_LOGON_SID_OWNER_RIGHTS_ONLY',
@@ -151,9 +150,6 @@ jobs:
               'A725_PID_CHECK_IS_NOT_CRYPTOGRAPHIC_AUTHENTICATION',
               'A725_NO_WFP_CLAUDE_PROXY_WSL_OR_HOST_EXECUTION',
               'A725_PRODUCTION_AUTHORIZED=False')) {
-            if ($required -eq 'A725_FIVE_WFP_FREE_WINDOWS_SCENARIOS_PASSED=5') {
-              continue # replace old five-case marker; never require both
-            }
             if (@($output | Where-Object { $_ -eq $required }).Count -ne 1) {
               throw ('A725_RUNTIME_MARKER_MISSING_' + $required)
             }
