@@ -1,0 +1,53 @@
+# A.7.32 — 独立 GUEST WFP 归因验收的 Scope / Rollback / Evidence 审批前置包
+
+**2026-10-28 JST；状态 DESIGN ONLY / NOT APPROVED / NOT EXECUTED / PRODUCTION NO-GO。**
+
+本材料将 [A.7 隔离验证总计划](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md) 的 Scope/Rollback/Evidence 三联单具体化为 **A7-01 仅回环、虚构 AppID 与 WFP filter-id 事件归因**的审批前置文件，补充此前 [A.7.7 A7-09/A7-11 失效审查卡](A77-ISOLATED-FAILURE-EXPERIMENT-CARDS-2026-10-28.md)。
+
+**目前没有已批准的新 VM/GUEST 身份、可证实的独立恢复通道、独立 WFP 分类事件采集方案及用户针对特定实验 writer 的许可。禁止实际执行完整 WFP 程序。** A.7.19–A.7.31 已通过的是独立无 WFP Windows OS 机制测试，并非 WFP 过滤器命中或真实出口安全证明。
+
+## 1. Scope Card
+
+| 栏目 | 当前状态 | 实际隔离运行前必须证明 |
+| --- | --- | --- |
+| 案例 | A7-01 ONLY | 虚构自进程、独立回环 stub、一次一个 filter、协议/地址族和精准 AppID |
+| GUEST | UNASSIGNED | 另建独立一次性 GUEST，记录 VM ID、镜像 SHA-256、创建时间、账户和只属于该 GUEST 的身份 |
+| 原 CNG-WFP-Lab | 严禁使用 | 保持 Off、无 vSwitch、不修改 Before-WFP-Lab 检查点、不接入网络 |
+| HOST/Claude/Clash/WSL/ChatGPT | 禁止介入 | 不改、不停、不更新真实应用或共享网络服务；任何 writer 只能存在于另行授权的 GUEST |
+| GUEST 网络 | NOT VERIFIED | A7-01 优先全离线、无外部适配器，仅模拟 loopback；需要非回环要新卡和独立审批 |
+| 输入二进制 | NOT PROVIDED | 受审测试 stub 和完整 writer 的固定 SHA-256、完整启动参数、创建的 WFP 对象、逐项风险 |
+| WFP 对象 | NOT PROVIDED | 目标 Provider/Sublayer/Filter 的 GUID、Layer、flags、AppID、conditions、action 与预期 Filter ID |
+| 任何异常 | STOP | 预设身份或权限不符、Guest 网络外联、原 VM 被接触、真实 AppID、读回不一致、无事件归因，均立即停止 |
+
+**现在明确禁止**创建/连接新 vSwitch、启用 HOST Hyper-V firewall、修改系统 WFP 诊断选项、修改代理/WSL/Claude、安装或运行完整 WFP writer、上传用户密钥或原始网络元数据。此审批材料并不授权这些动作。
+
+## 2. Rollback Card
+
+1. **独立离线救援**：Guest 网络、WFP、代理、BFE 全不可用仍可通过不同控制面直接访问本地控制台、关机、恢复。任何 writer 前先在全离线 Guest 上做无 writer 的一次快照恢复演练，保存独立证据。
+2. **起点可核验**：记录 baseline 的 OS/build、快照 ID、准确 provider/sublayer/filter 身份、过滤器清单和完整 SHA。不能由测试人员凭猜测代填。
+3. **只撤销自己创建的对象**：根据当次准确记录的 GUID/Filter ID 删除自己对象并独立读回；不得全局清空 WFP、重置 HOST firewall 或删除不属于此次试验的规则。
+4. **失败即停**：任何创建、清理、会话、证据采集或控制台失效时禁止在残留规则上重试；只有已审核的独立 Guest 恢复路径能用于救援。
+5. **非目标对照**：写入前和清理后用同一虚构无关 stub 检查对照行为。ExitCode 0 或对对象名称搜索 0 条均不足以证明恢复。
+6. **恢复需要独立证据**：同时收集 Guest WFP ID 读回、session 结束、虚构业务回环请求、非目标对照以及快照恢复结果；缺项时为 RECOVERY_UNVERIFIED。
+
+## 3. Evidence Card
+
+每条尝试按同一实验请求保存：审批作用域版本、独立 Guest 和虚构程序哈希、单调时间与时区、期望对象元数据、输入、baseline/active/recovered 三阶段的程序结果和失败码、实际 WFP 对象读回、对应 Filter ID + Layer ID 的真实分类事件、非目标对照、最终清理/恢复的独立确认。
+
+**证据分级**：Scope+基线 L1，WFP 对象精确读回 L2，实际 Filter ID 分类事件 L3。没有 L3，**不得声称过滤器级命中**。非回环真实路径还需独立出口证据 L4，本预备包不提供。
+
+特别禁止四类错误推论：创建 WFP filter 成功不等于命中；WSA10013/超时不等于唯一 filter 导致；五条回环行为不等于 IPv6/Fake-IP/WSL/代理真实无泄漏；未采集到流量不等于全面阻断。netsh wfp capture start/stop 和 netsh wfp set options netevents 属于有状态诊断，不当成只读操作。证据发布前必须审查用户隐私和脱敏，绝不上传真实密钥或流量元数据。
+
+## 4. 机读冻结清单与自动拒绝
+
+[a732_wfp_guest_approval_manifest.json](a732_wfp_guest_approval_manifest.json) 固定 Schema CNG_A732_GUEST_REVIEW_V1、A7-01、未批准的 Guest/快照/回滚/捕获/权限字段，当前为 BLOCKED_PENDING_ENVIRONMENT_AND_EXPLICIT_APPROVAL。
+
+拟议的 [a732_wfp_guest_approval_gate.py](a732_wfp_guest_approval_gate.py) 只负责读取此 JSON、返回缺失事实和人工审核要求；只要任何关键前置字段缺失，结果是 BLOCKED_PENDING_PREFLIGHT。**即便全部字段在未来补齐，也只能进入 MANUAL_REVIEW_REQUIRED，而不是自动执行授权。** JSON 自称获批准、测试标志为真或 CI PASS 不能替代当前会话针对具体范围的明确授权。
+
+## 5. 实际需要用户干预的边界
+
+目前没有独立且已批准的新 Guest 或离线救援方案。要从离线设计进入实际 WFP 写入测试，必须先就**另建一次性无外网 Guest**取得单独明确许可；接着核对 Guest 的 console、快照恢复、GUEST 网络隔离、完整 writer 哈希、准确 WFP 对象与可能副作用，再对特定 A7-01 writer 执行单独征得许可。**环境准备许可不等于 WFP 写入许可**，更不许可对真实 Claude/Clash/WSL 或 HOST 的任何变更。
+
+在此之前 A7-01 至 A7-13 的真实 WFP/联网验收保持 NOT_RUN / BLOCKED_NO_ENV，生产 NO-GO。
+
+**本包没有 WFP 程序、没有 VM/网络命令、没有启动任何诊断采集，全部为离线审核材料。**

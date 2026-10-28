@@ -1,0 +1,57 @@
+{
+  "schema": "CNG_A732_GUEST_REVIEW_V1",
+  "stage": "A7-01",
+  "state": "BLOCKED_PENDING_ENVIRONMENT_AND_EXPLICIT_APPROVAL",
+  "scope": {
+    "guest_id": null,
+    "guest_image_sha256": null,
+    "guest_creation_evidence": null,
+    "is_new_disposable_guest": false,
+    "original_cng_wfp_lab_used": false,
+    "host_or_current_vm_mutation": false,
+    "real_claude_clash_wsl_or_chatgpt_involved": false,
+    "any_external_egress": false,
+    "guest_isolation_evidence": null,
+    "independently_accessible_local_console": null,
+    "tested_stub_executable_sha256": null,
+    "reviewed_wfp_fixture_sha256": null,
+    "exact_filter_schema_review": null,
+    "expected_test_appids": [],
+    "planned_scenario": "A7-01-LOOPBACK-FILTER-ATTRIBUTION-ONLY"
+  },
+  "rollback": {
+    "immutable_snapshot_id": null,
+    "offline_restore_rehearsal_evidence": null,
+    "rescue_console_is_independent": false,
+    "rollback_requires_guest_network": false,
+    "named_test_provider_guid": null,
+    "named_test_sublayer_guid": null,
+    "planned_exact_object_manifest": [],
+    "baseline_guest_wfp_state_hash": null,
+    "recovery_guest_wfp_state_hash": null,
+    "non_target_stub_baseline_evidence": null,
+    "non_target_stub_recovered_evidence": null
+  },
+  "evidence": {
+    "guest_clock_and_timezone": null,
+    "baseline_case_evidence": null,
+    "active_filter_readback_evidence": null,
+    "independently_correlated_filter_event_evidence": null,
+    "recovered_case_evidence": null,
+    "filter_id_expected": null,
+    "layer_id_expected": null,
+    "generated_traffic_synthetic": true,
+    "raw_credentials_in_artifacts": false,
+    "real_user_network_metadata_in_artifacts": false,
+    "export_requires_manual_redaction_review": true,
+    "netevents_or_capture_option_changes_allowed": false
+  },
+  "authorization": {
+    "state": "NOT_GRANTED",
+    "decision_token": null,
+    "scope_digest": null,
+    "authorizing_human": null,
+    "explicit_case_by_case_permission": false,
+    "automatic_execution_allowed": false
+  }
+}
