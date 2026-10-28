@@ -86,7 +86,12 @@ struct LocalOverlappedPipe {
         const DWORD duplicateError = duplicate == INVALID_HANDLE_VALUE ?
             GetLastError() : ERROR_SUCCESS;
         if (duplicate != INVALID_HANDLE_VALUE) CloseHandle(duplicate);
-        Require(duplicate == INVALID_HANDLE_VALUE && duplicateError == ERROR_ACCESS_DENIED,
+        // A saturated single-instance pipe can report ACCESS_DENIED or PIPE_BUSY.
+        // Log the observed code; never accept a second successful server handle.
+        std::cout << "A719_SECOND_SERVER_DENIAL_ERROR=" << duplicateError
+                  << "\n" << std::flush;
+        Require(duplicate == INVALID_HANDLE_VALUE &&
+                (duplicateError == ERROR_ACCESS_DENIED || duplicateError == ERROR_PIPE_BUSY),
                 "A719_SECOND_SERVER_INSTANCE_WAS_NOT_DENIED");
 
         Handle connectEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));

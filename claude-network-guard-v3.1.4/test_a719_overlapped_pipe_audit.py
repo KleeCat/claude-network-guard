@@ -80,6 +80,11 @@ class NamedPipeScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "REQUIRED_SCOPE_MISSING"):
             guard.verify_scope(self.text.replace("FILE_FLAG_FIRST_PIPE_INSTANCE", "0", 1))
 
+    def test_single_instance_denial_reports_both_expected_windows_codes(self):
+        self.assertIn("ERROR_PIPE_BUSY", self.text)
+        self.assertIn("ERROR_ACCESS_DENIED", self.text)
+        self.assertIn("A719_SECOND_SERVER_DENIAL_ERROR=", self.text)
+
     def test_no_claim_of_hard_deadline(self):
         self.assertIn("NOT proof of an absolute real-time bound", self.text)
 
