@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.31 primary thread object DACL and OWNER RIGHTS
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a731-thread-object-dacl-wfp-free.yml'
 permissions:
   contents: read
 
