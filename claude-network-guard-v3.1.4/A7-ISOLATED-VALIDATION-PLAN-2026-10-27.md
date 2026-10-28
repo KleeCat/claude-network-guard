@@ -125,6 +125,7 @@
 - [A.7.7 A7-09 / A7-11 隔离实验审查卡](A77-ISOLATED-FAILURE-EXPERIMENT-CARDS-2026-10-28.md)：已整理代理节点故障、DIRECT 回退、端口身份异常、WFP session 退出与启动期的 **Scope / Rollback / Evidence** 卡片；只是审核设计，独立 GUEST 拓扑、Filter ID 证据采集和独立恢复验证均**未批准也未执行**。
 - [A.7.8 固定哈希的 FIX6 真实比较器离线测试](A78-PINNED-FIX6-STRICT-COMPARATOR-MOCK-2026-10-28.md)：**15 项源提取器 Python 回归测试 + 43 项原函数 C++ mock 断言，通过**；逐字提取 FIX6 原始比较器，仅用虚构 AppID/字段测试，不编译或运行 Windows WFP writer。识别出预期和实际**同时重复**时原比较器可以接受该输入；现有四条预期 schema 不重复，FIX6 本体未修改、未在 Windows/BFE 环境运行。
 - [A.7.9 FIX7 重复字段校验加固候选](A79-FIX7-UNIQUE-CONDITION-COMPILE-ONLY-2026-10-28.md)：**40 项仓库安全回归 + 18 项 FIX6→FIX7 最小变更溯源测试 + 75 项原 FIX7 C++ 比较函数 mock 断言通过**；Windows 两个构建配置**仅编译**并通过导入表检查，**未运行/未分发实验 EXE**。FIX7 为独立候选，原 FIX6 固定 SHA 未改变；FIX7 SHA 已加入 A.7.3 仓库安全门禁。不能将模拟比较器通过等同于真实 WFP/BFE 过滤器读回与分类事件归因。
+- [A.7.10 FIX8 实验探针超时与异常清理加固](A710-FIX8-BOUNDED-PROBE-CLEANUP-COMPILE-ONLY-2026-10-28.md)：独立候选 FIX8 仅修改探针子进程/管道处理区，补充并行有界输出、异常退出时的终止尝试及结果核验；**29 项源码安全测试 + 47 项仓库门禁测试（76/76）PASS，Windows 默认只读和实验门控版仅编译、检查 PE 导入表，均未执行或上传。** 源码固定 SHA `0DFE5750CED1AEC2AFE8A4270102FC94398D6D0C854489F6875095212836344E`；FIX7 未改变。**这是静态验证，不是 Windows 子进程异常实测，更非 WFP 正式验收**。
 - 上述结果仅表示设计/CI 门槛可用，**A7-01 至 A7-13 所有需要真实 WFP/隔离环境的验收案例均尚未执行**。不允许把 mock pass 当作网络泄漏证明，也不能据此部署到 HOST。
 
 **最终状态：** A.7 设计已准备好评审；没有任何 A.7 案例开始运行。原实验 VM 不开机、不接交换机，HOST、Claude、Clash、WSL 和所有防火墙保持原样。
