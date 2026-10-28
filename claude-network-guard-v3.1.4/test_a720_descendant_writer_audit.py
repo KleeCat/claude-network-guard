@@ -11,6 +11,11 @@ class DescendantWriterAuditTests(unittest.TestCase):
         cls.candidate = gate.SOURCE.read_bytes()
         cls.text = cls.candidate.decode("utf-8")
 
+    def test_prelaunch_exception_reports_original_error(self):
+        self.assertIn("A720_CREATEPROCESS_FAILED_WIN32=", self.text)
+        self.assertIn("A720_PRE_CHILD_FAILURE=", self.text)
+        self.assertIn("!childWasCreated || obs.childExitConfirmed", self.text)
+
     def test_exact_source_pins(self):
         gate.audit(self.original, self.candidate)
 
