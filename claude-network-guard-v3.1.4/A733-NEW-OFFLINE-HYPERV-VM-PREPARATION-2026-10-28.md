@@ -2,7 +2,7 @@
 
 **2026-10-28 JST。用户同意新建一台独立 VM；仅允许该 VM 的创建/离线准备。不授权 WFP writer、创建或连接交换机、修改主机网络、启动原 CNG-WFP-Lab 或使用真实 Claude/Clash/Mihomo/WSL。**
 
-> **最新状态更新：新 VM 已在用户自己的 Windows HOST 创建，准确 ID `4fd64c9b-5e10-401a-a834-d3996200e315`，关机、零网卡。首次全配置读回发现动态内存为 true，后由用户仅对准确新 VM 执行 `Set-VMMemory`，返回固定启动内存 4 GiB / `DynamicMemoryEnabled=False` / `Off`。完整时间线见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。** 下文原始 CI、下载、执行命令为历史交付材料，不是再次创建的指令；**不要重跑创建脚本**。Guest OS/恢复演练/WFP 仍未完成；[A.7.36](A735-OFFLINE-WINDOWS-ISO-INVENTORY-AND-AUTHENTICITY-GATE-2026-10-28.md) 已验证 ISO 的 SHA-256 与微软官方简体中文 x64 基准一致，但 vTPM 尚为 False，[A.7.37](A737-OFFLINE-VTPM-SCOPED-ENABLEMENT-2026-10-28.md) 已备妥限定操作（未执行）。
+> **最新状态更新：新 VM 已在用户自己的 Windows HOST 创建，准确 ID `4fd64c9b-5e10-401a-a834-d3996200e315`，关机、零网卡。首次全配置读回发现动态内存为 true，后由用户仅对准确新 VM 执行 `Set-VMMemory`，返回固定启动内存 4 GiB / `DynamicMemoryEnabled=False` / `Off`。完整时间线见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。** 下文原始 CI、下载、执行命令为历史交付材料，不是再次创建的指令；**不要重跑创建脚本**。Guest OS/恢复演练/WFP 仍未完成；[A.7.36](A735-OFFLINE-WINDOWS-ISO-INVENTORY-AND-AUTHENTICITY-GATE-2026-10-28.md) 已验证 ISO 的 SHA-256 与微软官方简体中文 x64 基准一致，且 [A.7.39](A739-VTPM-FOUR-BYTE-PLACEHOLDER-CORRECTION-2026-10-28.md) 已由用户本机实际启用并核验 vTPM True、Key Protector 5207 字节。下一步为 [A.7.40 新 VM 离线 ISO/DVD/UEFI 首启动准备](A740-WIN11-ISO-OFFLINE-DVD-BOOT-PREPARATION-2026-10-28.md)（未执行）。
 
 ## 最终只读 CI 证据
 
@@ -119,11 +119,11 @@
 
 ## 新 VM 创建后仍必须独立完成
 
-已获得并从用户本机哈希验证 `D:\ISO\Windows11_Client_x64_zh-cn_26300_9457.iso` 与微软官方简体中文 x64 基准一致。**下一步**先为准确新 VM 配置本地 Key Protector 与 vTPM（当前 `False`，见 A.7.37），复核后再安排完全离线 Windows 安装、无需网络的 console、干净 checkpoint 与**不含 WFP 的快照恢复演练**。安装/恢复目前还没完成。
+已获得并从用户本机哈希验证 `D:\ISO\Windows11_Client_x64_zh-cn_26300_9457.iso` 与微软官方简体中文 x64 基准一致。**已完成**准确新 VM 的本地 Key Protector 和 vTPM True 实际读回（见 A.7.39）。**下一步**按 A.7.40 仅向准确新 VM 离线挂载已经验哈希的 ISO 并调整 DVD 首启动顺序，完成读回后再安排完全离线 Windows 安装、无需网络的 console、干净 checkpoint 与**不含 WFP 的快照恢复演练**。安装/恢复目前还没完成。
 
 A.7.32 的 `a732_wfp_guest_approval_manifest.json` 必须保持缺失字段和 NOT_GRANTED，直到可从真实 VM 查询出准确身份、Guest 镜像 SHA、离线恢复证明。新 VM 创建许可**不是**执行 WFP/BFE writer 的许可；后者需为精确 A7-01 范围与固定构建单独评审。
 
-**最新：本机新 VM 已创建且计划配置验收通过；Guest Windows、可信 ISO、离线控制台与快照恢复仍待完成；PRODUCTION NO-GO；原 VM/网络/真实软件不动。**
+**最新：本机新 VM 已创建且计划配置验收通过；Guest Windows、离线控制台与快照恢复仍待完成（ISO 已通过官方 SHA 校验；vTPM 已启用）；PRODUCTION NO-GO；原 VM/网络/真实软件不动。**
 
 ## 官方依据
 
