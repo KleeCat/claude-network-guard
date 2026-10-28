@@ -4,9 +4,6 @@
 name: CNG v3.1.4 A7.9 FIX7 condition uniqueness offline and compile only
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a79-fix7-strict-unique-compile-only.yml'
 permissions:
   contents: read
 jobs:
