@@ -580,7 +580,9 @@ struct OwnedUnrelatedControl {
 };
 int SpawnOwnDescendant(bool inheritStdout, const wchar_t* marker) {
     const std::wstring self = OwnExe();
-    std::wstring command = L"\"" + self + L"\" --a720-writer-hold \"" +
+    std::wstring command = L"\"" + self +
+        (inheritStdout ? L"\" --a720-writer-hold \"" :
+                         L"\" --a720-writer-no-stdout \"") +
         std::wstring(marker) + L"\"";
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
@@ -739,11 +741,18 @@ int wmain(int argc, wchar_t** argv) {
             return SpawnOwnDescendant(
                 wcscmp(argv[1], L"--a720-spawn-held") == 0, argv[2]);
         }
-        if (argc == 3 && wcscmp(argv[1], L"--a720-writer-hold") == 0) {
-            Require(GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) == FILE_TYPE_PIPE ||
-                    GetStdHandle(STD_OUTPUT_HANDLE) == INVALID_HANDLE_VALUE ||
-                    GetStdHandle(STD_OUTPUT_HANDLE) == nullptr,
-                    "A720_DESCENDANT_UNEXPECTED_STDOUT_TYPE");
+        if (argc == 3 &&
+            (wcscmp(argv[1], L"--a720-writer-hold") == 0 ||
+             wcscmp(argv[1], L"--a720-writer-no-stdout") == 0)) {
+            const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+            const DWORD type = (output && output != INVALID_HANDLE_VALUE) ?
+                GetFileType(output) : FILE_TYPE_UNKNOWN;
+            if (wcscmp(argv[1], L"--a720-writer-hold") == 0)
+                Require(type == FILE_TYPE_PIPE,
+                        "A720_HELD_DESCENDANT_MUST_RETAIN_PIPE");
+            else
+                Require(type != FILE_TYPE_PIPE,
+                        "A720_DETACHED_DESCENDANT_MUST_NOT_HAVE_PIPE");
             if (!WriteSelfPidMarker(argv[2])) return 21;
             Sleep(60000); // disposable, Job-contained synthetic descendant
             return 73;
