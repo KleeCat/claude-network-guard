@@ -24,7 +24,7 @@ namespace fixture {
 constexpr ACCESS_MASK kClientMinimal = FILE_WRITE_DATA | SYNCHRONIZE;
 constexpr DWORD kReadDeadlineMs = 2500;
 constexpr DWORD kCancelCompletionDeadlineMs = 2500;
-constexpr DWORD kPipeOpen = PIPE_ACCESS_INBOUND |
+constexpr DWORD kPipeOpen = PIPE_ACCESS_INBOUND | WRITE_DAC |
     FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED;
 constexpr DWORD kPipeOtherOpen = PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED;
 constexpr DWORD kPipeMode = PIPE_TYPE_BYTE | PIPE_READMODE_BYTE |
@@ -183,7 +183,10 @@ struct TestPipe {
         const DWORD changed = SetSecurityInfo(server.Get(), SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
                 nullptr, nullptr, narrow.dacl, nullptr);
-        Require(changed == ERROR_SUCCESS, "A722_DACL_ATOMICITY_NOT_CLAIMED_SET_FAILED");
+        if (changed != ERROR_SUCCESS) {
+            std::cerr << "A722_SETSECURITYINFO_WIN32=" << changed << "\n" << std::flush;
+            throw std::runtime_error("A722_DACL_ATOMICITY_NOT_CLAIMED_SET_FAILED");
+        }
         VerifyActualDacl(server.Get(), identity.user, kClientMinimal);
     }
 };
