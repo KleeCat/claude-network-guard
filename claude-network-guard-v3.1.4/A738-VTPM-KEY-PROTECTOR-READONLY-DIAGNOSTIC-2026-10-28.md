@@ -1,6 +1,6 @@
 # A.7.38 — A.7.37 预检中断：Key Protector 长度与类型的纯只读诊断
 
-**2026-10-28 JST；HOST 诊断命令 PREPARED / NOT EXECUTED。A.7.37 已在任何 Set-VMKeyProtector/Enable-VMTPM 前中断。VTPM 未证实开启，ISO SHA 验证通过；Guest Windows/WFP 尚未执行，PRODUCTION NO-GO。**
+**2026-10-28 JST；HOST 只读诊断实际执行且确认 `System.Byte[]` 长度 4；A.7.37 旧预检过度拒绝。vTPM 当前 `False`，本轮仍无任何 TPM 写入；Guest Windows/WFP 尚未执行，PRODUCTION NO-GO。**
 
 ## 事件证据
 
@@ -67,3 +67,20 @@ A737_ABORT_PREEXISTING_KEY_PROTECTOR_MANUAL_REVIEW
 - 其它长度、返回类型或异常：标记 UNKNOWN，先保留现状。
 
 **目前必须由用户在自己的 HOST 执行一次纯只读诊断并返回标记间 JSON；不能上传原始 Key Protector、证书私钥、PFX 或 VM 保存状态。** 没有安装系统，vTPM 尚未核验，不能将实验安全门禁提前置为通过。
+
+## A.7.38 本机实际诊断结果（用户回传，不是 CI）
+
+```json
+{
+  "VMId": "4fd64c9b-5e10-401a-a834-d3996200e315",
+  "VMState": "Off",
+  "VMTpmEnabled": "False",
+  "KeyProtectorReturnedType": "System.Byte[]",
+  "KeyProtectorLength": 4,
+  "RawProtectorDataPrinted": false
+}
+```
+
+本机准确 VM 已符合关机、Gen2 和零网卡检查；保护器返回四字节数组。**这与微软 GuardedFabricTools 源码中视 `Length <= 4` 为“尚未配置实际保护器”的流程相一致**，可以解释 A.7.37 旧脚本仅以“非空”判断时的误报；这一长度启发式本身不构成对字节含义的独立解密或证明。
+
+状态：`A738_HOST_READONLY_DONE=True` / `A738_KP_LENGTH_4_OBSERVED=True` / `A738_TPM_CURRENTLY_FALSE=True` / `A738_NO_KEY_BYTES_EXPOSED=True`。不得重复运行 A.7.37 旧脚本。下一个实际动作见 [A.7.39 修正后的范围限制作业](A739-VTPM-FOUR-BYTE-PLACEHOLDER-CORRECTION-2026-10-28.md)：仍须精确 UUID、Off、零网卡、只针对新 VM，且在任何异常/部分完成时停止、不重试。原 VM/host 网络及 WFP 不动。
