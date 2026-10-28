@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.6 proxy fallback and WFP lifecycle OFFLINE tests
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a76-proxy-lifecycle-offline.yml'
 permissions:
   contents: read
 jobs:
