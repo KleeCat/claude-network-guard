@@ -2,6 +2,9 @@
 name: CNG v3.1.4 A7.10 FIX8 bounded probe lifecycle compile only
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a710-fix8-bounded-probe-compile-only.yml'
 permissions:
   contents: read
 jobs:
