@@ -266,7 +266,16 @@ void CaseRestrictedTokenDenied(TestPipe& pipe) {
 void CaseMinimalWriteAllowed(TestPipe& pipe) {
     Handle client(CreateFileW(pipe.name.c_str(), kClientMinimal, 0, nullptr,
                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
-    Require(client.Valid(), "A722_EXACT_MINIMAL_CLIENT_OPEN_FAILED");
+    if (!client.Valid()) {
+        const DWORD initialError = GetLastError();
+        bool dataOnlyOpened = false;
+        const DWORD dataOnlyError = OpenCode(
+            pipe.name.c_str(), FILE_WRITE_DATA, dataOnlyOpened);
+        std::cerr << "A722_MINIMAL_CLIENT_OPEN_WIN32=" << initialError
+                  << " DATA_ONLY_OPENED=" << dataOnlyOpened
+                  << " DATA_ONLY_WIN32=" << dataOnlyError << "\n" << std::flush;
+        throw std::runtime_error("A722_EXACT_MINIMAL_CLIENT_OPEN_FAILED");
+    }
     const char payload[] = "CNG-A722-MINIMAL";
     DWORD written = 0;
     Require(WriteFile(client.Get(), payload,
