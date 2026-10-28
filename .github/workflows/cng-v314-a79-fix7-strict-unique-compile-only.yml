@@ -4,6 +4,9 @@
 name: CNG v3.1.4 A7.9 FIX7 condition uniqueness offline and compile only
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a79-fix7-strict-unique-compile-only.yml'
 permissions:
   contents: read
 jobs:
@@ -17,8 +20,8 @@ jobs:
         run: |
           set -eu
           cd claude-network-guard-v3.1.4
-          python3 -B -m unittest -v test_a79_fix7_unique_field_proof
-          echo A79_PROVENANCE_TESTS_COMPLETE
+          python3 -B -m unittest -v test_a79_fix7_unique_field_proof test_a73_repository_guardrails
+          echo A79_PROVENANCE_AND_PINNED_GUARDRAILS_REGRESSIONS_COMPLETE
       - name: Only compile and run exact comparator bodies in Linux synthetic mock
         shell: bash
         run: |
