@@ -1,0 +1,167 @@
+# A7.25: only run a self-EXE local named-pipe relay on disposable Actions Windows.
+# Temporary exact-path bootstrap is deleted immediately after initial CI trigger.
+name: CNG v3.1.4 A7.25 original-sender relay PID gate counterexample
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a725-relay-origin-pid-boundary-wfp-free.yml'
+permissions:
+  contents: read
+
+jobs:
+  pinned-source-and-manual-safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate new relay source pin, negative tests, previous A7.19-24 and repository safety
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a725_relay_origin_audit test_a724_atomic_acl_pid_race_audit test_a723_create_time_security_audit test_a722_minimal_acl_restricted_audit test_a721_explicit_acl_client_pid_audit test_a720_descendant_writer_audit test_a719_overlapped_pipe_audit test_a73_repository_guardrails
+          python3 -B a725_relay_origin_audit.py
+      - name: Verify manual-only read-only workflows after exact bootstrap removal
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "claude-network-guard-v3.1.4")
+          import a73_repository_guardrails as g
+          files = g.load_repo_text(Path("."))
+          me = ".github/workflows/cng-v314-a725-relay-origin-pid-boundary-wfp-free.yml"
+          boot = (b"  push:\n    paths:\n"
+                  b"      - '.github/workflows/cng-v314-a725-relay-origin-pid-boundary-wfp-free.yml'\n")
+          if boot in files[me]:
+              if files[me].count(boot) != 1 or \
+                     g.Finding("UNEXPECTED_AUTOMATIC_TRIGGER", me) not in g.audit_text_files(files):
+                  raise SystemExit("A725_UNREVIEWED_BOOTSTRAP")
+              files[me] = files[me].replace(boot, b"")
+          elif g.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
+              raise SystemExit("A725_UNREVIEWED_WORKFLOW_EVENTS")
+          failures = g.audit_text_files(files)
+          for finding in failures:
+              print("A725_REPOSITORY_GUARDRAIL", finding.code, finding.path)
+          if failures:
+              raise SystemExit("A725_REPOSITORY_NOT_MANUAL_ONLY_READONLY")
+          print("A725_ALL_WORKFLOWS_MANUAL_ONLY_READONLY")
+          print("A725_PRODUCTION_AUTHORIZED=False")
+          PY
+
+  windows-disposable-exact-pid-and-origin-relay:
+    needs: pinned-source-and-manual-safety
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Repeat exact C++ pin and hostile-branch negative static audit on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a725_relay_origin_audit
+          if ($LASTEXITCODE -ne 0) { throw 'A725_WINDOWS_STATIC_TESTS_FAILED' }
+          python -B a725_relay_origin_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A725_WINDOWS_PIN_FAILED' }
+      - name: Find x64 MSVC toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $where -PathType Leaf)) { throw 'A725_VSWHERE_NOT_FOUND' }
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A725_MSVC_NOT_PRESENT' }
+          $bat = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $bat -PathType Leaf)) { throw 'A725_VCVARS64_NOT_FOUND' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A725_VCVARS64=$bat" -Encoding utf8
+      - name: Compile WFP-free single self-fixture with strict warnings and inspect PE
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A725_VCVARS64 exit /b 1
+          call "%A725_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A725-relay.obj" /Fe"%RUNNER_TEMP%\CNG-A725-relay.exe" "claude-network-guard-v3.1.4\a725_relay_original_sender_windows_fixture.cpp" Bcrypt.lib Advapi32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A725-relay.exe" > "%RUNNER_TEMP%\CNG-A725-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A725_WFP_FREE_SELF_RELAY_EXE_COMPILED_W4_WX
+      - name: Require expected local-only imports and reject WFP network imports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A725-imports.txt') -Raw
+          foreach ($bad in @('Fwpm','Fwpuclnt','WS2_32.dll','WINHTTP.dll','WININET.dll',
+                              'IPHLPAPI.dll','CreateRemoteThread','DuplicateHandle')) {
+            if ($imports.IndexOf($bad, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+              throw ('A725_FORBIDDEN_PE_IMPORT_' + $bad)
+            }
+          }
+          if ($imports -match '(?im)\bOpenProcess\b') {
+            throw 'A725_FORBIDDEN_DIRECT_OPENPROCESS_IMPORT'
+          }
+          foreach ($need in @('ADVAPI32.dll','BCRYPT.dll','GetSecurityInfo','GetAce',
+                              'CreateNamedPipeW','GetNamedPipeClientProcessId',
+                              'CreateProcessW','AssignProcessToJobObject',
+                              'CreateJobObjectW','QueryFullProcessImageNameW',
+                              'OpenProcessToken','GetTokenInformation','IsProcessInJob',
+                              'GetExitCodeProcess','GetTickCount64','CancelIoEx',
+                              'ReadFile','WriteFile','GetOverlappedResult')) {
+            if ($imports.IndexOf($need, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+              throw ('A725_REQUIRED_PE_IMPORT_MISSING_' + $need)
+            }
+          }
+          Write-Host 'A725_NO_WFP_OR_NETWORK_IMPORTS'
+          Write-Host 'A725_EXPECTED_SELF_PROCESS_AND_LOCAL_PIPE_APIS_PRESENT'
+      - name: Execute six real Win32 WFP-free self-process scenarios including PID relay counterexample
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = Join-Path $env:RUNNER_TEMP 'CNG-A725-relay.exe'
+          $output = @(& $exe 2>&1 | ForEach-Object { $_.ToString() })
+          $exit = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($exit -ne 0) { throw ('A725_WINDOWS_SELF_FIXTURE_FAILED_' + $exit) }
+          $passed = @($output | Where-Object { $_ -match '^A725_CASE_PASSED ' })
+          if ($passed.Count -ne 6 -or @($passed | Select-Object -Unique).Count -ne 6) {
+            throw 'A725_SIX_UNIQUE_REAL_WINDOWS_SCENARIOS_REQUIRED'
+          }
+          foreach ($required in @(
+              'A725_VERIFIED_PID_BEFORE_APPLICATION_READ',
+              'A725_ROGUE_SAME_LOGON_SAME_IMAGE_SAME_JOB_CONNECTED',
+              'A725_WRONG_CLIENT_REJECTED_WITHOUT_APPLICATION_READ',
+              'A725_EXPECTED_CHILD_NEVER_RESUMED',
+              'A725_BOTH_EXACT_CHILDREN_EXIT_CONFIRMED',
+              'A725_REAL_ROGUE_ORIGIN_EXIT_ZERO_AND_EXPECTED_RELAY_EXIT_ZERO',
+              'A725_DIRECT_CONNECTED_PID_WAS_EXPECTED_NOT_ROGUE',
+              'A725_ROGUE_ORIGIN_CONTENT_ACCEPTED_AFTER_LEGITIMATE_PID_GATE',
+              'A725_BOTH_RELAY_PARTICIPANTS_EXIT_INDEPENDENTLY_CONFIRMED',
+              'A725_FIVE_WFP_FREE_WINDOWS_SCENARIOS_PASSED=5',
+              'A725_SIX_WFP_FREE_WINDOWS_SCENARIOS_PASSED=6',
+              'A725_APPLICATION_READ_ATTEMPTS_TOTAL=2',
+              'A725_FIRST_CREATE_NARROW_LOGON_SID_OWNER_RIGHTS_ONLY',
+              'A725_NO_POST_CREATE_DACL_CHANGE',
+              'A725_ORIGIN_RELAY_DEMONSTRATES_PID_GATE_LIMIT',
+              'A725_SAME_LOGON_CLIENT_CAN_STILL_CONNECT_NOT_AUTHENTICATED',
+              'A725_PID_CHECK_IS_NOT_CRYPTOGRAPHIC_AUTHENTICATION',
+              'A725_NO_WFP_CLAUDE_PROXY_WSL_OR_HOST_EXECUTION',
+              'A725_PRODUCTION_AUTHORIZED=False')) {
+            if ($required -eq 'A725_FIVE_WFP_FREE_WINDOWS_SCENARIOS_PASSED=5') {
+              continue # replace old five-case marker; never require both
+            }
+            if (@($output | Where-Object { $_ -eq $required }).Count -ne 1) {
+              throw ('A725_RUNTIME_MARKER_MISSING_' + $required)
+            }
+          }
+          Write-Host 'A725_SIX_REAL_WINDOWS_PID_ORIGIN_RELAY_CASES_CONFIRMED'
+          Write-Host 'A725_NATURAL_EXIT_ZERO_FOR_ORIGIN_AND_EXPECTED_RELAY'
+          Write-Host 'A725_NO_FULL_WFP_BINARY_COMPILED_EXECUTED_OR_UPLOADED'
+          Write-Host 'A725_PRODUCTION_AUTHORIZED=False'
