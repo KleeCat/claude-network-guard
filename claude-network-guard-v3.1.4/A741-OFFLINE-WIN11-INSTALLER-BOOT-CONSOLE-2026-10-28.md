@@ -1,6 +1,6 @@
 # A.7.41 — 只通过本地 VMConnect 启动准确新 VM 的 Windows 11 离线安装引导
 
-**2026-10-28 JST；新 VM 已实际通过本地 VMConnect 进入 Hyper-V UEFI，但 DVD 启动失败；安装程序首屏尚未出现，GUEST Windows NOT INSTALLED，WFP NOT RUN，PRODUCTION NO-GO。**
+**2026-10-28 JST；首次 UEFI DVD 启动失败后，用户后续实测已进入 Windows 11 安装器、完成 Windows 11 专业版安装及离线 OOBE；A.7.43 宿主+客户机 PowerShell Direct 实测 26300.9457 与零网卡 PASS。尚无干净检查点/恢复演练/WFP，PRODUCTION NO-GO。**
 
 > **已收到用户本机 VMConnect 屏幕截图（不是 CI）。** 标题显示准确新 VM 名称 `CNG-A7-Disposable-Offline-20261028`，UEFI Boot Summary 显示 `SCSI DVD (0,1): The boot loader failed`，`SCSI Disk (0,0): The boot loader did not load an operating system`。这是一项真实的安装引导失败证据，不能再写成 BOOT NOT YET EXECUTED，也不能写成安装器已经成功引导。下一步见 [A.7.42 最小引导重试与失败分流](A742-UEFI-DVD-BOOT-LOADER-FAILED-FIRST-RETRY-2026-10-28.md)。
 
@@ -107,3 +107,7 @@ Virtual Machine Boot Summary
 Hyper-V 窗口标题明确是本次新 VM；没有证据表明用户已看到并按下 DVD 的短暂按键确认提示。第二项表示全新空白磁盘尚未含已安装的操作系统，符合先前 A.7.33 创建预期；**不是 VHDX 损坏的证明**。第一项本身不区分“错过 press any key 提示”和“Secure Boot 签名/固件兼容问题”，ISO SHA 已在 A.7.36 / A.7.40 与微软官方值一致。**严禁以此错误为由删除/重建 VM、取消 Secure Boot、取消 vTPM、接 vSwitch 或改旧 Lab。**
 
 最小下一步：只在准确 VMConnect 控制台内使用“操作 → 重置”重新进入 DVD 引导，同时迅速在 VM 控制台按空格，直到看到 Windows 安装首屏；如果仍显示同样错误，停止并只读审查新 VM 的 SecureBootTemplate、宿主与虚拟固件兼容性。此项重置需要用户在 HOST GUI 操作，未有用户执行反馈前，状态仍为 `BOOT_FAILED_PENDING_ONE_RETRY`；不得暗示已经修复。
+
+## 后续纠偏与完成状态（2026-10-28 JST）
+
+先前 Boot Summary 失败是**历史时间点**的真实现象，不是最新状态；用户随后上传新的 VMConnect 截图，明确显示 Windows 11 安装语言选择界面，并继续选择 Windows 11 专业版、正确的唯一 64GiB 未分配虚拟硬盘、完成 Windows 安装和 OOBE 本地账户创建。用户随后又以 PowerShell Direct 验证实际客户机版本为 Windows 11 专业版 `26300.9457`、Guest 物理网卡 0、HOST VM 网卡 0，证据见 [A.7.43](A743-HOST-POWERSHELL-DIRECT-OFFLINE-GUEST-VERIFICATION-2026-10-28.md)。不能凭该成功事实倒推失败的唯一根因；没有验证 Windows Boot Manager 的完整安全启动事件归因。**下一阶段 [A.7.44](A744-CLEAN-OFFLINE-CHECKPOINT-PREPARATION-2026-10-28.md) 尚未运行**。
