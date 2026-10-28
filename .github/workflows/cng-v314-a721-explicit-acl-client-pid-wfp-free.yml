@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.21 explicit pipe ACL and exact client PID WFP-free
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a721-explicit-acl-client-pid-wfp-free.yml'
 permissions:
   contents: read
 
@@ -98,13 +101,13 @@ jobs:
           $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A721-imports.txt') -Raw
           foreach ($bad in @('Fwpm','Fwpuclnt','WS2_32.dll','WINHTTP.dll','WININET.dll',
                               'IPHLPAPI.dll','CreateRemoteThread','TerminateJobObject')) {
-            if ($imports.Contains($bad)) { throw ('A721_FORBIDDEN_PE_IMPORT_' + $bad) }
+            if ($imports.IndexOf($bad, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { throw ('A721_FORBIDDEN_PE_IMPORT_' + $bad) }
           }
           foreach ($required in @('ADVAPI32.dll','BCRYPT.dll','ConvertStringSecurityDescriptorToSecurityDescriptorW',
                 'OpenProcessToken','GetTokenInformation','ConvertSidToStringSidW','GetSecurityInfo',
                 'CreateNamedPipeW','GetNamedPipeClientProcessId','ReadFile','CancelIoEx',
                 'GetOverlappedResult','CreateJobObjectW','AssignProcessToJobObject','ResumeThread')) {
-            if (-not $imports.Contains($required)) { throw ('A721_REQUIRED_PE_IMPORT_MISSING_' + $required) }
+            if ($imports.IndexOf($required, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { throw ('A721_REQUIRED_PE_IMPORT_MISSING_' + $required) }
           }
           Write-Host 'A721_NO_WFP_OR_NETWORK_IMPORTS'
           Write-Host 'A721_EXPLICIT_SECURITY_AND_CLIENT_PID_IMPORTS_CONFIRMED'
