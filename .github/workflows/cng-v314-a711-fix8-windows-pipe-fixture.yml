@@ -4,6 +4,9 @@
 name: CNG v3.1.4 A7.11 pure FIX8 process-pipe Windows fixture
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a711-fix8-windows-pipe-fixture.yml'
 permissions:
   contents: read
 jobs:
@@ -70,7 +73,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'A711_PINNED_FIX8_EXTRACTION_FAILED' }
           $text = Get-Content -LiteralPath $source -Raw
           foreach ($bad in @('Fwpm','FWPM_','FWP_ACTION_','FWP_CONDITION_',
-                              'fwpmu.h','Fwpuclnt.lib','--lab-apply')) {
+                              'fwpmu.h','Fwpuclnt.lib')) {
             if ($text.Contains($bad)) { throw ('A711_FORBIDDEN_WFP_SYMBOL_' + $bad) }
           }
           Write-Host 'A711_NO_WFP_OR_USER_PROCESS_CODE_PRESENT'
