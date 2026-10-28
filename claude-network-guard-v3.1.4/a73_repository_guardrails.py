@@ -33,6 +33,7 @@ A722_WORKFLOW = ".github/workflows/cng-v314-a722-minimal-acl-restricted-token-wf
 A723_WORKFLOW = ".github/workflows/cng-v314-a723-atomic-logon-owner-rights-wfp-free.yml"
 A724_WORKFLOW = ".github/workflows/cng-v314-a724-atomic-acl-pid-race-wfp-free.yml"
 A725_WORKFLOW = ".github/workflows/cng-v314-a725-relay-origin-pid-boundary-wfp-free.yml"
+A726_WORKFLOW = ".github/workflows/cng-v314-a726-duplicated-handle-pid-boundary-wfp-free.yml"
 A73_SELF_WORKFLOW = ".github/workflows/cng-v314-a73-repository-guardrails.yml"
 PINNED = {
     FIX5: "07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA",
@@ -147,6 +148,12 @@ REQUIRED_FIX11_EXTRA = REQUIRED_FIX10_EXTRA + (
     "FIX11: post-I/O completion gate",
     "LAB_ONLY: pinned probe deadline exceeded after pipe I/O",
 )
+REQUIRED_A726_WORKFLOW_MARKERS = (
+    "A726_WFP_FREE_SELF_DUPLICATE_EXE_COMPILED_W4_WX",
+    "A726_NO_WFP_OR_NETWORK_IMPORTS",
+    "A726_SIX_REAL_WINDOWS_DUPLICATED_HANDLE_CASES_CONFIRMED",
+    "A726_NO_FULL_WFP_BINARY_COMPILED_EXECUTED_OR_UPLOADED",
+)
 REQUIRED_A725_WORKFLOW_MARKERS = (
     "A725_WFP_FREE_SELF_RELAY_EXE_COMPILED_W4_WX",
     "A725_NO_WFP_OR_NETWORK_IMPORTS",
@@ -224,6 +231,7 @@ REQUIRED_WORKFLOWS = (
     A723_WORKFLOW,
     A724_WORKFLOW,
     A725_WORKFLOW,
+    A726_WORKFLOW,
 )
 
 
@@ -389,6 +397,12 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             for marker in REQUIRED_A725_WORKFLOW_MARKERS:
                 if marker not in content:
                     found.append(Finding("A725_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", path))
+        if path == A726_WORKFLOW:
+            if "actions/upload-artifact" in content:
+                found.append(Finding("A726_FIXTURE_ARTIFACT_UPLOAD_FOUND", path))
+            for marker in REQUIRED_A726_WORKFLOW_MARKERS:
+                if marker not in content:
+                    found.append(Finding("A726_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", path))
     return tuple(found)
 
 
