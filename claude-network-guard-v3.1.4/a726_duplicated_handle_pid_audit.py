@@ -66,7 +66,7 @@ REQUIRED = (
     "Handle duplicate(reinterpret_cast<HANDLE>(",
     "GetHandleInformation(duplicate.Get(), &flags)",
     "ExactTransfer(duplicate.Get(), content.data(),",
-    "const std::uint64_t localNumeric",  # audited below: allow mutable declaration instead
+    "std::uint64_t localNumeric =",
     "ExactTransfer(controlHandle.Get(),",
     "ExactTransfer(openerControl.server.Get(), &ack, 1, true)",
     "A726_APPLICATION_READ_BEFORE_EXPECTED_PID",
@@ -119,6 +119,11 @@ def verify_scope(source: str) -> None:
         raise ValueError("A726_WRONG_DIRECT_CLIENT_DID_NOT_FAIL_CLOSED")
     actual = block(source, "void CaseHandleDuplicatedIntoDifferentWriter(",
                    "int ChildDirect(")
+    verified_other_pid = actual.find(
+        "ConnectedPid(target.server.Get()) != job.wrong.Id()")
+    if (verified_other_pid < 0 or
+            "ApplicationReadAfterGate(" in actual[:verified_other_pid]):
+        raise ValueError("A726_SELF_HANDLE_DUPLICATION_PID_ORDER_BROKEN")
     order = (
         "job.Resume(job.expected)",
         "CheckRealControlPeer(openerControl, job.expected)",
@@ -179,7 +184,7 @@ def verify_scope(source: str) -> None:
     for case in CASES:
         if source.count("A726_CASE_PASSED " + case) != 1:
             raise ValueError("A726_CASE_MISSING_OR_DUPLICATE_" + case)
-    if source.count("kDuplicatedWriterMessage") != 5:
+    if source.count("kDuplicatedWriterMessage") != 6:
         raise ValueError("A726_TEST_PAYLOAD_PROVENANCE_CHANGED")
 
 def audit(data: bytes) -> None:

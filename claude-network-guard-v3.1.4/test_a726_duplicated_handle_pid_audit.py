@@ -90,8 +90,11 @@ class A726DuplicatedPipeHandleTests(unittest.TestCase):
         self.assertIn("ExactTransfer(duplicate.Get(), content.data()", writer)
 
     def test_writer_direct_open_injection_rejected(self):
+        writerStart = self.src.index("int ChildDuplicateWriter(")
         old = "Handle controlHandle = OpenSelfPipe(control, kControlClientDesired);"
-        bad = self.src.replace(old, "Handle bad = OpenSelfPipe(target, kTargetClientDesired);\n    "+old, 1)
+        bad = (self.src[:writerStart] +
+               self.src[writerStart:].replace(
+                   old, "Handle bad = OpenSelfPipe(target, kTargetClientDesired);\n    " + old, 1))
         with self.assertRaisesRegex(ValueError, "DUPLICATE_WRITER_MUST_NOT_OPEN_TARGET_BY_NAME"):
             gate.verify_scope(bad)
 
