@@ -11,6 +11,8 @@ class RepositoryPreflightTests(unittest.TestCase):
         self.fix5 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n").encode()
         self.fix6 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
                      "\n".join(guard.REQUIRED_FIX6_EXTRA) + "\n").encode()
+        self.fix7 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
+                     "\n".join(guard.REQUIRED_FIX7_EXTRA) + "\n").encode()
         self.workflow = ("name: fixture\non:\n  workflow_dispatch:\n"
                          "permissions:\n  contents: read\njobs:\n"
                          "  static:\n    runs-on: ubuntu-24.04\n").encode()
@@ -19,12 +21,22 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"FIX6_PE_INSPECTION_COMPLETE_NO_EXE_EXECUTION\n"
             b"FIX6_NO_EXE_EXECUTED_NO_BINARY_UPLOADED\n"
         )
-        self.files = {guard.FIX5: self.fix5, guard.FIX6: self.fix6}
+        self.fix7_workflow = self.workflow + (
+            b"A79_FIX7_BOTH_WINDOWS_CONFIGURATIONS_COMPILED_NO_EXE_EXECUTION\n"
+            b"A79_READONLY_EXE_HAS_NO_LISTED_WFP_WRITE_IMPORTS\n"
+            b"A79_GATED_EXE_NOT_RUN_AND_NOT_UPLOADED\n"
+        )
+        self.files = {
+            guard.FIX5: self.fix5, guard.FIX6: self.fix6,
+            guard.FIX7: self.fix7,
+        }
         self.files.update({name: self.workflow for name in guard.REQUIRED_WORKFLOWS})
         self.files[guard.FIX6_WORKFLOW] = self.fix6_workflow
+        self.files[guard.FIX7_WORKFLOW] = self.fix7_workflow
         self.good_hashes = {
             guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
             guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
+            guard.FIX7: hashlib.sha256(self.fix7).hexdigest().upper(),
         }
 
     def audit(self, files=None):
@@ -63,6 +75,47 @@ class RepositoryPreflightTests(unittest.TestCase):
         files = dict(self.files)
         files[guard.FIX6] = files[guard.FIX6].replace(b"StrictConditionsEqual", b"REMOVED")
         self.expect("FIX6_STRICT_READBACK_MARKER_MISSING", files)
+
+    def test_missing_fix7_source_fails(self):
+        files = dict(self.files)
+        del files[guard.FIX7]
+        self.expect("PINNED_SOURCE_MISSING", files)
+
+    def test_fix7_source_changed_after_pin_is_detected(self):
+        files = dict(self.files)
+        files[guard.FIX7] += b"\n// unreviewed experiment writer change"
+        self.expect("PINNED_SOURCE_HASH_CHANGED", files)
+
+    def test_fix7_both_sides_duplicate_guard_required(self):
+        files = dict(self.files)
+        files[guard.FIX7] = files[guard.FIX7].replace(
+            b"IsEqualGUID(expected[i].fieldKey, expected[j].fieldKey)", b"OMITTED"
+        )
+        self.expect("FIX7_UNIQUE_FIELD_GUARD_MISSING", files)
+
+    def test_fix7_missing_lab_isolation_marker_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX7] = files[guard.FIX7].replace(
+            b"RequireNoLiveNetworkAdapters", b"REMOVED"
+        )
+        self.expect("LAB_ISOLATION_GUARD_MISSING", files)
+
+    def test_fix7_workflow_missing_is_denied(self):
+        files = dict(self.files)
+        del files[guard.FIX7_WORKFLOW]
+        self.expect("REQUIRED_WORKFLOW_MISSING", files)
+
+    def test_fix7_executable_artifact_upload_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX7_WORKFLOW] += b"    uses: actions/upload-artifact@v4\n"
+        self.expect("FIX7_EXE_ARTIFACT_UPLOAD_FOUND", files)
+
+    def test_fix7_compile_only_safety_check_removed_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX7_WORKFLOW] = files[guard.FIX7_WORKFLOW].replace(
+            b"A79_GATED_EXE_NOT_RUN_AND_NOT_UPLOADED", b"OMITTED"
+        )
+        self.expect("FIX7_COMPILE_ONLY_SAFETY_CHECK_MISSING", files)
 
     def test_missing_workflow_is_detected(self):
         files = dict(self.files)
