@@ -84,7 +84,7 @@ def verify_scope(source: str) -> None:
         raise ValueError("A720_DESCENDANT_OBSERVATION_INCOMPLETE")
     if source.count("A720_UNRELATED_CONTROL_PRESERVED_THEN_EXACT_STOP_CONFIRMED") != 1:
         raise ValueError("A720_CONTROL_OBSERVATION_INCOMPLETE")
-    if source.count("PROC_THREAD_ATTRIBUTE_HANDLE_LIST") != 1 or \
+    if source.count("UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST") != 1 or \
             source.count("EXTENDED_STARTUPINFO_PRESENT") != 1:
         raise ValueError("A720_WHITELIST_CALL_CHAIN_MISSING")
     if source.count("ReadWithDeadline(") != 2:
