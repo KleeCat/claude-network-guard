@@ -2,7 +2,7 @@
 
 **2026-10-28 JST；HOST 已执行预检但在现有 Key Protector 非空检查处主动停止（未写入）；VTPM NOT VERIFIED；GUEST OS NOT INSTALLED / WFP NOT RUN / PRODUCTION NO-GO。**
 
-> **历史脚本已暂停/弃用，严禁重新运行本文件旧执行块。** 用户提供的首次执行日志触发 `A737_ABORT_PREEXISTING_KEY_PROTECTOR_MANUAL_REVIEW`；中断位置在 `Set-VMKeyProtector` 与 `Enable-VMTPM` 之前，因此**该次执行无这两项写入**。原判断 `@($existingKP).Count -gt 0` 过于粗略：非空返回未必等于实际配置了 Key Protector。微软维护的归档 `GuardedFabricTools` 在判断预先配置保护器时使用 `$kp.Length -gt 4`，但具体宿主实测长度尚未知，不能把 4 字节占位推断成已证实。见 [A.7.38 纯只读诊断](A738-VTPM-KEY-PROTECTOR-READONLY-DIAGNOSTIC-2026-10-28.md)。
+> **历史脚本已暂停/弃用，严禁重新运行本文件旧执行块。** 用户提供的首次执行日志触发 `A737_ABORT_PREEXISTING_KEY_PROTECTOR_MANUAL_REVIEW`；中断位置在 `Set-VMKeyProtector` 与 `Enable-VMTPM` 之前，因此**该次执行无这两项写入**。原判断 `@($existingKP).Count -gt 0` 过于粗略：非空返回未必等于实际配置了 Key Protector。微软维护的归档 `GuardedFabricTools` 在判断预先配置保护器时使用 `$kp.Length -gt 4`；用户已在 A.7.38 的本机只读诊断中实际确认 `System.Byte[]`、长度 **4**、TPM False、VM Off，属于该历史实现的初始占位数据情形。见 [A.7.38 诊断](A738-VTPM-KEY-PROTECTOR-READONLY-DIAGNOSTIC-2026-10-28.md)。**后续仅使用 [A.7.39 修正版](A739-VTPM-FOUR-BYTE-PLACEHOLDER-CORRECTION-2026-10-28.md)；旧 A.7.37 整块不可重跑，vTPM 尚未实际开启。**
 
 ## 证据前置
 
