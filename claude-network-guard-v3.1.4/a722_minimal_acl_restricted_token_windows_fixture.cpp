@@ -21,7 +21,8 @@
 #pragma comment(lib, "Advapi32.lib")
 
 namespace fixture {
-constexpr ACCESS_MASK kClientMinimal = FILE_WRITE_DATA | SYNCHRONIZE;
+constexpr ACCESS_MASK kClientDesired = FILE_WRITE_DATA | SYNCHRONIZE;
+constexpr ACCESS_MASK kClientMinimal = kClientDesired | FILE_READ_ATTRIBUTES;
 constexpr DWORD kReadDeadlineMs = 2500;
 constexpr DWORD kCancelCompletionDeadlineMs = 2500;
 constexpr DWORD kPipeOpen = PIPE_ACCESS_INBOUND | WRITE_DAC |
@@ -121,10 +122,12 @@ std::wstring InitialSddl(const OwnSid& id) {
     return L"D:P(A;;GA;;;" + id.sidText + L")";
 }
 std::wstring MinimalSddl(const OwnSid& id) {
-    // EXACT 0x00100002 = SYNCHRONIZE | FILE_WRITE_DATA.
+    // VERIFIED 0x00100082 = SYNCHRONIZE | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES.
+    // On the tested Windows runner, a 0x00100002 DACL denied CreateFileW
+    // even when that client requested only FILE_WRITE_DATA | SYNCHRONIZE.
     // Importantly excludes FILE_APPEND_DATA = FILE_CREATE_PIPE_INSTANCE,
     // FILE_WRITE_ATTRIBUTES, FILE_WRITE_EA and GENERIC_WRITE.
-    return L"D:P(A;;0x00100002;;;" + id.sidText + L")";
+    return L"D:P(A;;0x00100082;;;" + id.sidText + L")";
 }
 void VerifyActualDacl(HANDLE pipe, PSID user, ACCESS_MASK expected) {
     PSECURITY_DESCRIPTOR returned = nullptr;
@@ -204,9 +207,10 @@ void CaseDaclReadback(TestPipe& pipe) {
     VerifyActualDacl(pipe.server.Get(), pipe.identity.user, kClientMinimal);
     Require((kClientMinimal & FILE_CREATE_PIPE_INSTANCE) == 0 &&
             (kClientMinimal & FILE_WRITE_ATTRIBUTES) == 0 &&
-            (kClientMinimal & FILE_WRITE_EA) == 0,
+            (kClientMinimal & FILE_WRITE_EA) == 0 &&
+            (kClientMinimal & FILE_READ_ATTRIBUTES) != 0,
             "A722_MINIMAL_MASK_ACCIDENTALLY_BROADENED");
-    std::cout << "A722_EXACT_FILE_WRITE_DATA_SYNCHRONIZE_MASK_VERIFIED\n";
+    std::cout << "A722_EXACT_FILE_WRITE_DATA_READ_ATTRIBUTES_SYNCHRONIZE_MASK_VERIFIED\n";
     std::cout << "A722_CASE_PASSED EXACT_MINIMAL_DACL_READBACK\n";
 }
 void CaseGenericWriteDenied(TestPipe& pipe) {
@@ -255,7 +259,7 @@ void CaseRestrictedTokenDenied(TestPipe& pipe) {
     Require(ImpersonateLoggedOnUser(impersonationOwner.Get()) != FALSE,
             "A722_RESTRICTED_IMPERSONATION_START_FAILED");
     bool opened = false;
-    const DWORD error = OpenCode(pipe.name.c_str(), kClientMinimal, opened);
+    const DWORD error = OpenCode(pipe.name.c_str(), kClientDesired, opened);
     // Never leave THIS fixture's thread impersonating a restricted token.
     if (!RevertToSelf()) ExitProcess(77); // disposable synthetic fixture only
     Require(!opened && error == ERROR_ACCESS_DENIED,
@@ -263,64 +267,12 @@ void CaseRestrictedTokenDenied(TestPipe& pipe) {
     std::cout << "A722_RESTRICTED_TOKEN_USER_DENY_ONLY_ACCESS_DENIED\n";
     std::cout << "A722_CASE_PASSED RESTRICTED_SID_TOKEN_REJECTED\n";
 }
-// Scoped diagnostic ONLY after the strict minimal client has already failed.
-// The test never counts these extra grants as production-approved permissions.
-// In particular FILE_CREATE_PIPE_INSTANCE has a dangerous same-user server
-// creation implication and is tested LAST to characterize the incompatibility.
-void DiagnoseMissingClientOpenRights(TestPipe& pipe) {
-    struct Candidate {
-        const wchar_t* maskText;
-        ACCESS_MASK rights;
-        const char* label;
-    };
-    const Candidate trials[] = {
-        {L"0x00100082", kClientMinimal | FILE_READ_ATTRIBUTES, "READ_ATTRIBUTES"},
-        {L"0x00120002", kClientMinimal | READ_CONTROL, "READ_CONTROL"},
-        {L"0x00120082", kClientMinimal | FILE_READ_ATTRIBUTES | READ_CONTROL,
-            "READ_ATTRIBUTES_AND_CONTROL"},
-        {L"0x00100102", kClientMinimal | FILE_WRITE_ATTRIBUTES, "WRITE_ATTRIBUTES"},
-        {L"0x00100012", kClientMinimal | FILE_WRITE_EA, "WRITE_EA"},
-        {L"0x0010000A", kClientMinimal | FILE_READ_EA, "READ_EA"},
-        {L"0x0012019A", kClientMinimal | FILE_READ_ATTRIBUTES | READ_CONTROL |
-            FILE_WRITE_ATTRIBUTES | FILE_WRITE_EA | FILE_READ_EA,
-            "ALL_TESTED_EXTRA_BITS_EXCEPT_CREATE_INSTANCE"},
-        {L"0x00100006", kClientMinimal | FILE_CREATE_PIPE_INSTANCE,
-            "UNSAFE_FILE_CREATE_PIPE_INSTANCE"}
-    };
-    for (const Candidate& trial : trials) {
-        const std::wstring sddl = L"D:P(A;;" +
-            std::wstring(trial.maskText) + L";;;" +
-            pipe.identity.sidText + L")";
-        Descriptor candidate(sddl);
-        const DWORD setResult = SetSecurityInfo(pipe.server.Get(), SE_FILE_OBJECT,
-            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-            nullptr, nullptr, candidate.dacl, nullptr);
-        Require(setResult == ERROR_SUCCESS, "A722_DIAGNOSTIC_DACL_UPDATE_FAILED");
-        VerifyActualDacl(pipe.server.Get(), pipe.identity.user, trial.rights);
-        bool clientOpened = false;
-        const DWORD code = OpenCode(pipe.name.c_str(), kClientMinimal, clientOpened);
-        std::cerr << "A722_DIAGNOSTIC_GRANT=" << trial.label
-                  << " CLIENT_OPENED=" << clientOpened
-                  << " CLIENT_WIN32=" << code << "\n" << std::flush;
-        if (clientOpened) {
-            std::cerr << "A722_DIAGNOSTIC_CONNECTION_ONLY_NOT_A_PASS_CASE\n"
-                      << std::flush;
-            break;
-        }
-    }
-}
 void CaseMinimalWriteAllowed(TestPipe& pipe) {
-    Handle client(CreateFileW(pipe.name.c_str(), kClientMinimal, 0, nullptr,
+    Handle client(CreateFileW(pipe.name.c_str(), kClientDesired, 0, nullptr,
                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (!client.Valid()) {
-        const DWORD initialError = GetLastError();
-        bool dataOnlyOpened = false;
-        const DWORD dataOnlyError = OpenCode(
-            pipe.name.c_str(), FILE_WRITE_DATA, dataOnlyOpened);
-        std::cerr << "A722_MINIMAL_CLIENT_OPEN_WIN32=" << initialError
-                  << " DATA_ONLY_OPENED=" << dataOnlyOpened
-                  << " DATA_ONLY_WIN32=" << dataOnlyError << "\n" << std::flush;
-        DiagnoseMissingClientOpenRights(pipe);
+        std::cerr << "A722_MINIMAL_CLIENT_OPEN_WIN32=" << GetLastError()
+                  << "\n" << std::flush;
         throw std::runtime_error("A722_EXACT_MINIMAL_CLIENT_OPEN_FAILED");
     }
     const char payload[] = "CNG-A722-MINIMAL";
@@ -369,7 +321,7 @@ void CaseMinimalWriteAllowed(TestPipe& pipe) {
             received == sizeof(payload) - 1 &&
             std::string(bytes.data(), received) == payload,
             "A722_MINIMAL_PAYLOAD_READBACK_MISMATCH");
-    std::cout << "A722_FILE_WRITE_DATA_SYNCHRONIZE_WRITE_READ_CONFIRMED\n";
+    std::cout << "A722_FILE_WRITE_DATA_READ_ATTRIBUTES_SYNCHRONIZE_WRITE_READ_CONFIRMED\n";
     std::cout << "A722_CASE_PASSED MINIMAL_WRITE_ALLOWED\n";
 }
 void ParentTests() {
@@ -381,6 +333,7 @@ void ParentTests() {
     CaseRestrictedTokenDenied(test);
     CaseMinimalWriteAllowed(test);
     std::cout << "A722_SIX_WFP_FREE_WINDOWS_CASES_PASSED=6\n";
+    std::cout << "A722_READ_ATTRIBUTES_REQUIRED_BY_WINDOWS_CLIENT_OPEN_TEST\n";
     std::cout << "A722_SETSECURITYINFO_POST_CREATE_WINDOW_NOT_PRODUCTION_SAFE\n";
     std::cout << "A722_OWNER_IMPLICIT_RIGHTS_AND_SAME_USER_RISK_REMAIN\n";
     std::cout << "A722_RESTRICTED_TOKEN_IS_NOT_DIFFERENT_OS_USER_TEST\n";
