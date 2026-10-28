@@ -13,6 +13,8 @@ class RepositoryPreflightTests(unittest.TestCase):
                      "\n".join(guard.REQUIRED_FIX6_EXTRA) + "\n").encode()
         self.fix7 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
                      "\n".join(guard.REQUIRED_FIX7_EXTRA) + "\n").encode()
+        self.fix8 = ("\n".join(guard.REQUIRED_LAB_BARRIERS) + "\n" +
+                     "\n".join(guard.REQUIRED_FIX8_EXTRA) + "\n").encode()
         self.workflow = ("name: fixture\non:\n  workflow_dispatch:\n"
                          "permissions:\n  contents: read\njobs:\n"
                          "  static:\n    runs-on: ubuntu-24.04\n").encode()
@@ -26,17 +28,25 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"A79_READONLY_EXE_HAS_NO_LISTED_WFP_WRITE_IMPORTS\n"
             b"A79_GATED_EXE_NOT_RUN_AND_NOT_UPLOADED\n"
         )
+        self.fix8_workflow = self.workflow + (
+            b"A710_BOTH_FIX8_WINDOWS_CONFIGURATIONS_COMPILE_ONLY_SUCCESS\n"
+            b"A710_READONLY_PE_NO_WFP_WRITE_IMPORTS\n"
+            b"A710_GATED_PE_IMPORTS_PRESENT_NOT_EXECUTED_NOT_UPLOADED\n"
+            b"A710_WINDOWS_EXACT_DELTA_AUDIT_PASSED\n"
+        )
         self.files = {
             guard.FIX5: self.fix5, guard.FIX6: self.fix6,
-            guard.FIX7: self.fix7,
+            guard.FIX7: self.fix7, guard.FIX8: self.fix8,
         }
         self.files.update({name: self.workflow for name in guard.REQUIRED_WORKFLOWS})
         self.files[guard.FIX6_WORKFLOW] = self.fix6_workflow
         self.files[guard.FIX7_WORKFLOW] = self.fix7_workflow
+        self.files[guard.FIX8_WORKFLOW] = self.fix8_workflow
         self.good_hashes = {
             guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
             guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
             guard.FIX7: hashlib.sha256(self.fix7).hexdigest().upper(),
+            guard.FIX8: hashlib.sha256(self.fix8).hexdigest().upper(),
         }
 
     def audit(self, files=None):
@@ -116,6 +126,47 @@ class RepositoryPreflightTests(unittest.TestCase):
             b"A79_GATED_EXE_NOT_RUN_AND_NOT_UPLOADED", b"OMITTED"
         )
         self.expect("FIX7_COMPILE_ONLY_SAFETY_CHECK_MISSING", files)
+
+    def test_missing_fix8_source_is_denied(self):
+        files = dict(self.files)
+        del files[guard.FIX8]
+        self.expect("PINNED_SOURCE_MISSING", files)
+
+    def test_fix8_unreviewed_source_mutation_detected(self):
+        files = dict(self.files)
+        files[guard.FIX8] += b"\n// unreviewed mutation"
+        self.expect("PINNED_SOURCE_HASH_CHANGED", files)
+
+    def test_fix8_missing_bounded_probe_marker_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX8] = files[guard.FIX8].replace(
+            b"PeekNamedPipe(reader.handle", b"REMOVED"
+        )
+        self.expect("FIX8_BOUNDED_PROBE_GUARD_MISSING", files)
+
+    def test_fix8_missing_dynamic_session_marker_is_denied(self):
+        files = dict(self.files)
+        files[guard.FIX8] = files[guard.FIX8].replace(
+            b"FWPM_SESSION_FLAG_DYNAMIC", b"REMOVED"
+        )
+        self.expect("LAB_ISOLATION_GUARD_MISSING", files)
+
+    def test_fix8_missing_required_workflow_denied(self):
+        files = dict(self.files)
+        del files[guard.FIX8_WORKFLOW]
+        self.expect("REQUIRED_WORKFLOW_MISSING", files)
+
+    def test_fix8_binary_artifact_upload_denied(self):
+        files = dict(self.files)
+        files[guard.FIX8_WORKFLOW] += b"    uses: actions/upload-artifact@v4\n"
+        self.expect("FIX8_EXE_ARTIFACT_UPLOAD_FOUND", files)
+
+    def test_fix8_windows_import_safety_gate_removed_denied(self):
+        files = dict(self.files)
+        files[guard.FIX8_WORKFLOW] = files[guard.FIX8_WORKFLOW].replace(
+            b"A710_READONLY_PE_NO_WFP_WRITE_IMPORTS", b"REMOVED"
+        )
+        self.expect("FIX8_COMPILE_ONLY_SAFETY_CHECK_MISSING", files)
 
     def test_missing_workflow_is_detected(self):
         files = dict(self.files)
