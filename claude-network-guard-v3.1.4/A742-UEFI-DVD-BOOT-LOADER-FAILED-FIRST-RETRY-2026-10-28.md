@@ -1,6 +1,6 @@
 # A.7.42 — Hyper-V UEFI DVD The boot loader failed：最小重试与诊断分流
 
-**2026-10-28 JST；A.7.40 DVD 配置成功；A.7.41 VMConnect 首次实际启动进入 UEFI 但 ISO 引导失败。当前 BOOT_FAILED_PENDING_ONE_RETRY / GUEST_OS_NOT_INSTALLED / WFP_NOT_RUN / PRODUCTION_NO_GO。**
+**2026-10-28 JST；首次 DVD 引导失败的排障记录已关闭为 RESOLVED_BY_SUBSEQUENT_INSTALLER_BOOT：用户之后进入 Windows 11 安装器、完成 OOBE；A.7.43 Guest 26300.9457/零网卡读回 PASS。具体 UEFI 失败根因未被独立证实；恢复演练/WFP 仍 NOT_RUN，PRODUCTION NO-GO。**
 
 ## 实际现场证据（来自操作者提供的 VMConnect 截图）
 
@@ -49,3 +49,7 @@
 ## 安全边界和后续证据
 
 本阶段唯一运行态操作是用户手动对准确新 VM 重置，以捕获极短的 DVD 按键启动提示；从当前截图判断原 `CNG-WFP-Lab` 未被涉及，先前 A.7.40 旧 Lab 检查点核验 PASS。后续诊断只读。新 VM 仍不允许任何网卡/vSwitch、主机防火墙和 WFP 写入、实际 Claude/Clash/WSL 修改。若再次失败，需回传画面与上述只读诊断输出；如出现 Windows Setup 首屏，回传截图再进入离线安装引导。未经下游独立审核，不应启用 WFP writer。
+
+## 后续实测（历史分流已经终结）
+
+用户后续 VMConnect 截图明确显示从相同 DVD ISO 启动的 Windows 11 安装器；成功创建 Windows 11 专业版本地账户并进入桌面，最终通过 [A.7.43 PowerShell Direct](A743-HOST-POWERSHELL-DIRECT-OFFLINE-GUEST-VERIFICATION-2026-10-28.md) 实测 build `26300.9457`，Guest/Host 零网卡。首次 UEFI Boot Summary 的报错不再构成安装阻碍；**不要再重置、不用更改 Secure Boot 模板、不再做 ISO 故障排除**。下一阶段 [A.7.44](A744-CLEAN-OFFLINE-CHECKPOINT-PREPARATION-2026-10-28.md) 正常关机、弹出 ISO、建立干净回滚点，尚待用户本机执行。成功进入安装器本身不能证明首次失败具体原因就是没按空格。
