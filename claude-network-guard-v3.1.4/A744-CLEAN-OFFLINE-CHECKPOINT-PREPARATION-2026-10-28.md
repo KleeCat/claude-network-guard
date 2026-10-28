@@ -1,6 +1,6 @@
 # A.7.44 — Windows 11 独立零网卡 Guest 的正常关机、安装 ISO 弹出和干净检查点准备
 
-**2026-10-28 JST；HOST ACTION PREPARED / NOT EXECUTED；CHECKPOINT NOT CREATED；RESTORE DRILL NOT RUN；WFP NOT RUN；PRODUCTION NO-GO。**
+**2026-10-28 JST；HOST PREWRITE CHECKS EXECUTED, ABORTED ON GUEST BITLOCKER READBACK (ProtectionStatus=Off, EncryptionPercentage=100)；NO STOP/ISO EJECT/CHECKPOINT；USER LATER REBOOTED HOST AND REPORTS NEW VM OFF (POSTREBOOT UNVERIFIED)；RESTORE DRILL/WFP NOT RUN；PRODUCTION NO-GO。**
 
 ## 真实前置证据
 
@@ -13,6 +13,18 @@
 **硬门禁**：预检不匹配则在写入前停止；若已有新 VM checkpoint 则停止，防止建立无法归因的链；如果 Guest BitLocker `ProtectionStatus` 不是 `Off` 或 `EncryptionPercentage` 不为 0，就停止并先单独规划密钥/恢复，不打印 BitLocker 恢复密钥。`Stop-VM` 后如没有真实 Off 则不作任何强制断电。若 DVD 弹出、检查点创建或末尾核验有任何异常，则保留现状，不自行重跑或删除任何 `.avhdx` 文件。
 
 依据：微软 [Stop-VM](https://learn.microsoft.com/en-us/powershell/module/hyper-v/stop-vm) 文档说明默认采用客户机 OS 正常关机，`-TurnOff` 为断电模拟，不能代替。微软 [Set-VMDvdDrive](https://learn.microsoft.com/en-us/powershell/module/hyper-v/set-vmdvddrive) 的 Example 2 明确 `-Path $null` 弹出 ISO；微软 [Checkpoint-VM](https://learn.microsoft.com/en-us/powershell/module/hyper-v/checkpoint-vm) 支持指定 VM 和 `-SnapshotName`；[Hyper-V Checkpoints](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/checkpoints) 说明 Standard 检查点及其并非完整备份。考虑 EFI Windows Boot Manager 是 NVRAM 启动来源，当前阶段**刻意保留原 BootOrder**；ISO 已弹出，不需要把 HDD 强行放在第一位，后续通过实际 Guest 重启确认引导。
+
+## 首次本机实际执行：BitLocker 安全门禁主动停止
+
+用户于 2026-10-28 JST 提供真实 HOST 管理员 PowerShell 输出（保存在会话上传的 Windows Po.md）；实际执行到：
+```text
+A744_GUEST_BITLOCKER_PROTECTION=Off
+A744_GUEST_BITLOCKER_ENCRYPTION_PERCENT=100
+A744_ABORT_BITLOCKER_ENCRYPTION_OR_PROTECTION_REVIEW
+```
+这一结果来自 **PowerShell Direct 成功读回的 Guest BitLocker C: 状态**。按原脚本控制流，因加密百分比 100 而在 `A744_ALL_PREWRITE_GATES_PASSED=True` 之前 throw；**从未执行 Stop-VM / Set-VMDvdDrive / Checkpoint-VM**。这是 fail-closed 设计生效，不是 Windows 安装失败。微软 BitLocker operations guide 指明 Protection Off 但仍 FullyEncrypted 可见于自动设备加密待激活、clear-key 或保护挂起等情况；需要读回 `VolumeStatus`、`EncryptionMethod`、`KeyProtectorType`（不要打印 RecoveryPassword/密钥）判定，不能直接声称磁盘已解密。不得自动启用/暂停/解密 BitLocker，不更改 vTPM / UEFI / 启动顺序以绕过检查。
+
+随后用户明确报告 **重启 Windows HOST 后新 VM 已关闭**；原新 VM 自动启动动作为 Nothing，因此这是预期运行行为，但目前还没有重启后的宿主 PowerShell 读回（具体 Off/Save/错误状态以现场命令为准）。**旧 A.7.44 脚本不可不加修改地重跑**，因为它要求 Running 且会再次被 BitLocker 非零加密门禁中止。下一步是宿主只读核对准确新 VM ID/name/Off/零网卡/唯一磁盘/ISO 未变/无 checkpoint/旧 Lab Off，确认后可安全启动新 VM 并通过 PowerShell Direct 只读诊断 BitLocker。之后再重新设计 checkpoint 安全门禁，需妥善考虑 BitLocker 已加密卷和 vTPM 状态的一致性及可恢复性；绝不可在尚无成功回滚证据的情况下执行 WFP。
 
 ## 宿主机管理员 PowerShell（每行以分号分隔，即使复制粘贴压成一行也不会损坏）
 
