@@ -44,6 +44,10 @@
 
 拟议的 [a732_wfp_guest_approval_gate.py](a732_wfp_guest_approval_gate.py) 只负责读取此 JSON、返回缺失事实和人工审核要求；只要任何关键前置字段缺失，结果是 BLOCKED_PENDING_PREFLIGHT。**即便全部字段在未来补齐，也只能进入 MANUAL_REVIEW_REQUIRED，而不是自动执行授权。** JSON 自称获批准、测试标志为真或 CI PASS 不能替代当前会话针对具体范围的明确授权。
 
+## 4.1 纯离线 CI 实际结果（绝非运行授权）
+
+[GitHub Actions #40653912665](https://github.com/KleeCat/claude-network-guard/actions/runs/40653912665) 最终 **SUCCESS**：Ubuntu 共 **445/445 Python 源码/负面安全测试 OK**（新增 A7.32 36 项及前序回归）；未启动 Windows、VM、Hyper-V、网络程序或完整 WFP writer，**artifacts 0**。默认 JSON 清单实际产生 A732_SAFE_DEFAULT_STATUS=BLOCKED_PENDING_PREFLIGHT、A732_MISSING_PREFLIGHT_FACTS=27；即便模拟补齐所有事实，也只返回 MANUAL_REVIEW_REQUIRED，不构成自动执行许可。新增 CI 工作流已恢复 workflow_dispatch-only、contents:read、persist-credentials:false、无构建产物上传。此结论只属于离线审批门禁，不等于任何真实 WFP filter 命中或 Guest 隔离能力。
+
 ## 5. 实际需要用户干预的边界
 
 目前没有独立且已批准的新 Guest 或离线救援方案。要从离线设计进入实际 WFP 写入测试，必须先就**另建一次性无外网 Guest**取得单独明确许可；接着核对 Guest 的 console、快照恢复、GUEST 网络隔离、完整 writer 哈希、准确 WFP 对象与可能副作用，再对特定 A7-01 writer 执行单独征得许可。**环境准备许可不等于 WFP 写入许可**，更不许可对真实 Claude/Clash/WSL 或 HOST 的任何变更。
