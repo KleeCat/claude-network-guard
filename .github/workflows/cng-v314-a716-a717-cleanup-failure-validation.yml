@@ -2,9 +2,6 @@
 # No executable is uploaded; the user's host, network and VM are not touched.
 name: CNG v3.1.4 A7.16-17 cleanup failure comparison and FIX10 compile-only
 on:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a716-a717-cleanup-failure-validation.yml'
   workflow_dispatch:
 permissions:
   contents: read
