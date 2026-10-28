@@ -70,7 +70,8 @@ DWORD ReadMarker(const std::wstring& marker) {
     return static_cast<DWORD>(std::strtoul(content, nullptr, 10));
 }
 bool Spawn(const std::wstring& exe, const std::wstring& args,
-           bool inheritStdout, DWORD flags, PROCESS_INFORMATION* out) {
+           bool inheritStdout, DWORD flags, PROCESS_INFORMATION* out,
+           HANDLE overrideStdout = nullptr) {
     const std::wstring cmd = L"\"" + exe + L"\" " + args;
     std::vector<wchar_t> mutableCmd(cmd.begin(), cmd.end());
     mutableCmd.push_back(L'\0');
@@ -79,8 +80,8 @@ bool Spawn(const std::wstring& exe, const std::wstring& args,
     if (inheritStdout) {
         si.dwFlags = STARTF_USESTDHANDLES;
         si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-        si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
-        si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+        si.hStdOutput = overrideStdout ? overrideStdout : GetStdHandle(STD_OUTPUT_HANDLE);
+        si.hStdError = si.hStdOutput;
     }
     return CreateProcessW(exe.c_str(), mutableCmd.data(), nullptr, nullptr,
                           inheritStdout ? TRUE : FALSE, flags, nullptr,
@@ -90,6 +91,18 @@ void ParentTest() {
     const std::wstring self = OwnExe();
     const std::wstring marker = Marker();
     DeleteFileW(marker.c_str());
+
+    // Private anonymous pipe is not the GitHub runner console. Only direct
+    // child and its same-Job descendant may inherit the writer handle.
+    SECURITY_ATTRIBUTES attrs{};
+    attrs.nLength = sizeof(attrs);
+    attrs.bInheritHandle = TRUE;
+    HANDLE rawReader = nullptr, rawWriter = nullptr;
+    Need(CreatePipe(&rawReader, &rawWriter, &attrs, 0) != FALSE,
+         "A713_PRIVATE_PIPE_CREATE");
+    Owned reader(rawReader), writer(rawWriter);
+    Need(SetHandleInformation(reader.handle, HANDLE_FLAG_INHERIT, 0) != FALSE,
+         "A713_PRIVATE_PIPE_READER_NONINHERITABLE");
 
     Owned job(CreateJobObjectW(nullptr, nullptr));
     Need(job.handle != nullptr, "A713_JOB_CREATE");
@@ -102,8 +115,9 @@ void ParentTest() {
     PROCESS_INFORMATION pi{};
     const std::wstring args = L"--fixture-parent-with-grandchild \"" +
                               marker + L"\"";
-    Need(Spawn(self, args, false, CREATE_SUSPENDED | CREATE_NO_WINDOW, &pi),
-         "A713_SUSPENDED_CHILD_CREATE");
+    Need(Spawn(self, args, true, CREATE_SUSPENDED | CREATE_NO_WINDOW,
+               &pi, writer.handle), "A713_SUSPENDED_CHILD_CREATE");
+    writer.close();  // no parent writer survives; only assigned Job processes
     Owned direct(pi.hProcess), thread(pi.hThread);
     // Assignment happens BEFORE first instruction of the child runs.
     if (!AssignProcessToJobObject(job.handle, direct.handle)) {
