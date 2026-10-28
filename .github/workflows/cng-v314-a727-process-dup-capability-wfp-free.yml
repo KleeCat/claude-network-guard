@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.27 process duplication capability rights WFP-free
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a727-process-dup-capability-wfp-free.yml'
 permissions:
   contents: read
 
@@ -90,7 +93,7 @@ jobs:
           dumpbin /imports "%RUNNER_TEMP%\CNG-A727-cap.exe" > "%RUNNER_TEMP%\CNG-A727-imports.txt"
           if errorlevel 1 exit /b 1
           echo A727_WFP_FREE_SELF_CAPABILITY_EXE_COMPILED_W4_WX
-      - name: PE preflight: require local Windows process APIs, reject WFP/network
+      - name: "PE preflight: require local Windows process APIs, reject WFP/network"
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
