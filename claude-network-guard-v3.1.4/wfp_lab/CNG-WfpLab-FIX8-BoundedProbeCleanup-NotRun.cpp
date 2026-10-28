@@ -486,15 +486,15 @@ struct ScopedPinnedProbeTerminator {
             const DWORD error = GetLastError();
             if (WaitForSingleObject(process, 0) != WAIT_OBJECT_0) {
                 std::cerr << "LAB_PINNED_PROBE_CLEANUP_TERMINATE_FAILED_0x"
-                          << std::hex << std::uppercase << error << "\\n";
+                          << std::hex << std::uppercase << error << "\n";
             }
             return;
         }
         const DWORD terminated = WaitForSingleObject(process, 5000);
         if (terminated != WAIT_OBJECT_0)
-            std::cerr << "LAB_PINNED_PROBE_TERMINATION_UNCONFIRMED\\n";
+            std::cerr << "LAB_PINNED_PROBE_TERMINATION_UNCONFIRMED\n";
         else
-            std::cerr << "LAB_PINNED_PROBE_TERMINATION_CONFIRMED\\n";
+            std::cerr << "LAB_PINNED_PROBE_TERMINATION_CONFIRMED\n";
     }
 };
 
@@ -523,9 +523,9 @@ ProbeResult RunPinnedProbe(const std::wstring& path, const wchar_t* arguments) {
     startup.hStdError = writer.handle;
     PROCESS_INFORMATION processInfo{};
 
-    const std::wstring command = L"\\\"" + path + L"\\\" " + arguments;
+    const std::wstring command = L"\"" + path + L"\" " + arguments;
     std::vector<wchar_t> commandLine(command.begin(), command.end());
-    commandLine.push_back(L'\\0');
+    commandLine.push_back(L'\0');
     if (!CreateProcessW(path.c_str(), commandLine.data(), nullptr, nullptr,
                         TRUE, CREATE_NO_WINDOW, nullptr, nullptr,
                         &startup, &processInfo))
