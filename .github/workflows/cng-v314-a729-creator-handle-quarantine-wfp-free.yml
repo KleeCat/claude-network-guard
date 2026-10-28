@@ -1,0 +1,155 @@
+# A7.29: WFP-free exact own suspended self EXE, private Job, one Event only.
+# Exact-own-YAML path one-shot push bootstrap MUST be removed immediately.
+name: CNG v3.1.4 A7.29 creator process handle quarantine WFP-free
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a729-creator-handle-quarantine-wfp-free.yml'
+permissions:
+  contents: read
+
+jobs:
+  source-pin-and-repository-safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check exact A729 source and all A719-A728 safety controls
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a729_creator_handle_quarantine_audit test_a728_create_time_process_dacl_audit test_a727_process_dup_capability_audit test_a726_duplicated_handle_pid_audit test_a725_relay_origin_audit test_a724_atomic_acl_pid_race_audit test_a723_create_time_security_audit test_a722_minimal_acl_restricted_audit test_a721_explicit_acl_client_pid_audit test_a720_descendant_writer_audit test_a719_overlapped_pipe_audit test_a73_repository_guardrails
+          python3 -B a729_creator_handle_quarantine_audit.py
+      - name: Verify dispatch-only read-only entire repo with exact scoped bootstrap removed
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0,"claude-network-guard-v3.1.4")
+          import a73_repository_guardrails as g
+          files=g.load_repo_text(Path("."))
+          me=".github/workflows/cng-v314-a729-creator-handle-quarantine-wfp-free.yml"
+          one_shot=(b"  push:\n    paths:\n"
+                    b"      - '.github/workflows/cng-v314-a729-creator-handle-quarantine-wfp-free.yml'\n")
+          if one_shot in files[me]:
+              if files[me].count(one_shot)!=1 or \
+                     g.Finding("UNEXPECTED_AUTOMATIC_TRIGGER",me) not in g.audit_text_files(files):
+                  raise SystemExit("A729_BOOTSTRAP_NOT_EXACTLY_OWN_YAML")
+              files[me]=files[me].replace(one_shot,b"")
+          elif g.workflow_event_keys(files[me].decode("utf-8"))!=("workflow_dispatch",):
+              raise SystemExit("A729_UNREVIEWED_AUTOMATIC_EVENT")
+          problems=g.audit_text_files(files)
+          for issue in problems:
+              print("A729_REPOSITORY_VIOLATION",issue.code,issue.path)
+          if problems:
+              raise SystemExit("A729_REPOSITORY_SAFETY_GATE_FAILED")
+          print("A729_ALL_WORKFLOWS_MANUAL_ONLY_READONLY")
+          print("A729_PRODUCTION_AUTHORIZED=False")
+          PY
+
+  windows-one-suspended-child-capability-drop:
+    needs: source-pin-and-repository-safety
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Repeat exact SHA256 and negative tests before any execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a729_creator_handle_quarantine_audit
+          if ($LASTEXITCODE -ne 0) { throw 'A729_STATIC_TESTS_FAILED' }
+          python -B a729_creator_handle_quarantine_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A729_SHA_PIN_FAILED' }
+      - name: Locate x64 MSVC on disposable Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $where=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $where -PathType Leaf)) { throw 'A729_VSWHERE_NOT_FOUND' }
+          $vs=& $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A729_MSVC_NOT_FOUND' }
+          $bat=Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $bat -PathType Leaf)) { throw 'A729_VCVARS64_NOT_FOUND' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A729_VCVARS64=$bat" -Encoding utf8
+      - name: Compile only WFP-free self capability fixture with W4 WX
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A729_VCVARS64 exit /b 1
+          call "%A729_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A729-quarantine.obj" /Fe"%RUNNER_TEMP%\CNG-A729-quarantine.exe" "claude-network-guard-v3.1.4\a729_creator_handle_quarantine_windows_fixture.cpp" Advapi32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A729-quarantine.exe" > "%RUNNER_TEMP%\CNG-A729-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A729_WFP_FREE_CREATOR_CAPABILITY_EXE_COMPILED_W4_WX
+      - name: PE preflight local-only process security and no network/WFP imports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $imports=Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A729-imports.txt') -Raw
+          foreach ($bad in @('Fwpm','Fwpuclnt','WS2_32.dll','WINHTTP.dll','WININET.dll',
+                              'IPHLPAPI.dll','CreateRemoteThread','CreateNamedPipeW',
+                              'ReadProcessMemory','WriteProcessMemory')) {
+            if ($imports.IndexOf($bad,[System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+              throw ('A729_FORBIDDEN_PE_IMPORT_'+$bad)
+            }
+          }
+          foreach ($req in @('ADVAPI32.dll','CreateProcessW','OpenProcess',
+                              'GetSecurityInfo','GetAce','DuplicateHandle',
+                              'CreateRestrictedToken','DuplicateTokenEx',
+                              'ImpersonateLoggedOnUser','OpenThreadToken','RevertToSelf',
+                              'CreateJobObjectW','AssignProcessToJobObject',
+                              'GetTokenInformation','GetProcessId','WaitForSingleObject')) {
+            if ($imports.IndexOf($req,[System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+              throw ('A729_REQUIRED_PE_IMPORT_NOT_FOUND_'+$req)
+            }
+          }
+          Write-Host 'A729_NO_WFP_OR_NETWORK_PE_IMPORTS'
+          Write-Host 'A729_ONLY_OWN_PROCESS_AND_EVENT_APIS_PRESENT'
+      - name: Execute only nine own-child handle quarantine Win32 cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$false
+          $exe=Join-Path $env:RUNNER_TEMP 'CNG-A729-quarantine.exe'
+          $output=@(& $exe 2>&1 | ForEach-Object { $_.ToString() })
+          $exit=$LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($exit -ne 0) { throw ('A729_WINDOWS_WFP_FREE_FIXTURE_FAILED_'+$exit) }
+          $cases=@($output | Where-Object { $_ -match '^A729_CASE_PASSED ' })
+          if ($cases.Count -ne 9 -or @($cases | Select-Object -Unique).Count -ne 9) {
+            throw 'A729_NINE_UNIQUE_CASES_NOT_PROVEN'
+          }
+          foreach ($marker in @(
+              'A729_RESTRICTED_THREAD_SEDEBUG_DISABLED',
+              'A729_REDUCED_DUP_WIN32=5',
+              'A729_RESTRICTED_FRESH_DUP_OPEN_WIN32=5',
+              'A729_RESTRICTED_FRESH_NARROW_OPEN_WIN32=0',
+              'A729_RESTRICTED_FRESH_WRITE_DAC_WIN32=5',
+              'A729_IMPERSONATION_REVERTED_CONFIRMED',
+              'A729_NINE_WFP_FREE_WIN32_CASES_PASSED=9',
+              'A729_NO_HIGH_CHILD_PROCESS_HANDLE_RETAINED_AFTER_DROP',
+              'A729_NO_EXTERNAL_PROCESS_ACCESSED_OR_MODIFIED',
+              'A729_NO_TOKEN_PRIVILEGES_OR_HOST_SETTINGS_CHANGED',
+              'A729_DOES_NOT_PROVE_NO_OTHER_PROCESS_HOLDS_COPY',
+              'A729_NO_NAMED_PIPE_WFP_NETWORK_OR_REAL_CLAUDE',
+              'A729_PRODUCTION_AUTHORIZED=False')) {
+            if (@($output | Where-Object { $_ -eq $marker }).Count -ne 1) {
+              throw ('A729_REQUIRED_RUNTIME_MARKER_MISSING_'+$marker)
+            }
+          }
+          Write-Host 'A729_NINE_REAL_WINDOWS_CREATOR_HANDLE_DROP_CASES_CONFIRMED'
+          Write-Host 'A729_PRIVATE_JOB_CHILD_EXIT_AND_REVERT_CONFIRMED'
+          Write-Host 'A729_NO_FULL_WFP_EXECUTABLE_BUILT_RUN_OR_UPLOADED'
+          Write-Host 'A729_PRODUCTION_AUTHORIZED=False'
