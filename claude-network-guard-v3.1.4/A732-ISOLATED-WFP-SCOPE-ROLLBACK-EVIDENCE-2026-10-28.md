@@ -4,17 +4,17 @@
 
 本材料将 [A.7 隔离验证总计划](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md) 的 Scope/Rollback/Evidence 三联单具体化为 **A7-01 仅回环、虚构 AppID 与 WFP filter-id 事件归因**的审批前置文件，补充此前 [A.7.7 A7-09/A7-11 失效审查卡](A77-ISOLATED-FAILURE-EXPERIMENT-CARDS-2026-10-28.md)。
 
-**目前没有已批准的新 VM/GUEST 身份、可证实的独立恢复通道、独立 WFP 分类事件采集方案及用户针对特定实验 writer 的许可。禁止实际执行完整 WFP 程序。** A.7.19–A.7.31 已通过的是独立无 WFP Windows OS 机制测试，并非 WFP 过滤器命中或真实出口安全证明。
+**截至 2026-10-28 最新本机回传：已创建并核验独立零网卡、关机 VM，ID `4fd64c9b-5e10-401a-a834-d3996200e315`，固定 4 GiB 内存修正已验收，详见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。但 GUEST Windows 尚未安装，仍没有独立恢复演练、安装镜像可信来源/哈希、独立 WFP 分类事件采集方案或针对特定 writer 的许可。** 禁止实际执行完整 WFP 程序。 A.7.19–A.7.31 已通过的是独立无 WFP Windows OS 机制测试，并非 WFP 过滤器命中或真实出口安全证明。
 
 ## 1. Scope Card
 
 | 栏目 | 当前状态 | 实际隔离运行前必须证明 |
 | --- | --- | --- |
 | 案例 | A7-01 ONLY | 虚构自进程、独立回环 stub、一次一个 filter、协议/地址族和精准 AppID |
-| GUEST | UNASSIGNED | 另建独立一次性 GUEST，记录 VM ID、镜像 SHA-256、创建时间、账户和只属于该 GUEST 的身份 |
+| GUEST | **HOST VM_CREATED_CONFIG_ACCEPTED / GUEST_OS_NOT_INSTALLED** | 已读回 VM ID；安装后仍须核对镜像 SHA-256、Guest OS 身份/时间/账户以及只属于该 Guest 的实验身份 |
 | 原 CNG-WFP-Lab | 严禁使用 | 保持 Off、无 vSwitch、不修改 Before-WFP-Lab 检查点、不接入网络 |
 | HOST/Claude/Clash/WSL/ChatGPT | 禁止介入 | 不改、不停、不更新真实应用或共享网络服务；任何 writer 只能存在于另行授权的 GUEST |
-| GUEST 网络 | NOT VERIFIED | A7-01 优先全离线、无外部适配器，仅模拟 loopback；需要非回环要新卡和独立审批 |
+| GUEST 网络 | **HOST 零网卡已核对，GUEST 未安装** | A7-01 仍全离线，仅模拟 loopback；Windows 安装后再次检查零网卡/网络隔离，非回环需新卡和单独审批 |
 | 输入二进制 | NOT PROVIDED | 受审测试 stub 和完整 writer 的固定 SHA-256、完整启动参数、创建的 WFP 对象、逐项风险 |
 | WFP 对象 | NOT PROVIDED | 目标 Provider/Sublayer/Filter 的 GUID、Layer、flags、AppID、conditions、action 与预期 Filter ID |
 | 任何异常 | STOP | 预设身份或权限不符、Guest 网络外联、原 VM 被接触、真实 AppID、读回不一致、无事件归因，均立即停止 |
@@ -50,9 +50,9 @@
 
 ## 5. 实际需要用户干预的边界
 
-**授权衔接更新（2026-10-28 JST）：用户已于 16:57 明确表示“我们可以继续创建新的vm啊”，因此独立离线 VM 的创建与准备已获许可，无需再次询问同一项许可。** [A.7.33](A733-NEW-OFFLINE-HYPERV-VM-PREPARATION-2026-10-28.md) 已提供固定来源、默认只预检、显式 `-Create` 的创建脚本和本机运行入口。当前缺少的是用户 Windows 宿主的实际创建结果，而不是创建意向。
+**授权衔接更新（2026-10-28 JST）：用户已于 16:57 明确表示“我们可以继续创建新的vm啊”，因此独立离线 VM 的创建与准备已获许可，无需再次询问同一项许可。** [A.7.33](A733-NEW-OFFLINE-HYPERV-VM-PREPARATION-2026-10-28.md) 已提供固定来源、默认只预检、显式 `-Create` 的创建脚本和本机运行入口。创建输出已收到、已确认并在 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md) 归档；不再需要用户重复创建。
 
-目前仍没有可验证的新 Guest 身份、已安装系统或离线救援演练证据。取得真实 VM 输出后，继续核对安装介质、console、快照恢复、GUEST 网络隔离、完整 writer 哈希、准确 WFP 对象与可能副作用，再对特定 A7-01 writer 的执行范围进行审核。**环境准备许可不等于 WFP 写入许可**；本材料仍不许可对真实 Claude/Clash/WSL 或 HOST 网络/防火墙的变更。不得将尚未发生的创建、安装或恢复事实填成已完成。
+虽然有已证实的 VM ID，目前仍没有可验证的 **Guest OS 身份**、已安装系统或离线救援演练证据。下一步只读盘点 `D:\ISO` 中的候选离线 Windows 安装镜像，再在确认来源/哈希后准备 Guest 离线安装和 console、快照恢复；完整 writer 哈希、准确 WFP 对象、分类事件采集与可能副作用须单独审核，特定 A7-01 writer 的执行另需许可。**环境准备许可不等于 WFP 写入许可**；本材料仍不许可对真实 Claude/Clash/WSL 或 HOST 网络/防火墙的变更。不得将尚未发生的创建、安装或恢复事实填成已完成。
 
 在此之前 A7-01 至 A7-13 的真实 WFP/联网验收保持 NOT_RUN / BLOCKED_NO_ENV，生产 NO-GO。
 
