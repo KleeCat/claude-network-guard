@@ -11,6 +11,14 @@ class DescendantWriterAuditTests(unittest.TestCase):
         cls.candidate = gate.SOURCE.read_bytes()
         cls.text = cls.candidate.decode("utf-8")
 
+    def test_detached_descendant_explicit_no_pipe_mode(self):
+        self.assertIn('L"--a720-writer-no-stdout"', self.text)
+        self.assertIn("A720_DETACHED_DESCENDANT_MUST_NOT_HAVE_PIPE", self.text)
+        self.assertIn("A720_HELD_DESCENDANT_MUST_RETAIN_PIPE", self.text)
+        with self.assertRaisesRegex(ValueError, "REQUIRED_SCOPE_MISSING"):
+            gate.verify_scope(self.text.replace(
+                "A720_DETACHED_DESCENDANT_MUST_NOT_HAVE_PIPE", "REMOVED", 1))
+
     def test_descendant_diagnostic_preserves_failure_detail(self):
         self.assertIn("A720_DESCENDANT_DIAGNOSTIC inherited=", self.text)
         self.assertIn("childCode=", self.text)
