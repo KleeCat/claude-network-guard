@@ -402,10 +402,10 @@ Handle OpenSelfPipe(const std::wstring& name, ACCESS_MASK access) {
     Must(IsDisposablePipe(name), "A726_CHILD_PIPE_NAME_NOT_DISPOSABLE");
     const ULONGLONG start = GetTickCount64();
     for (;;) {
-        Handle h(CreateFileW(name.c_str(), access, 0, nullptr,
+        HANDLE raw = CreateFileW(name.c_str(), access, 0, nullptr,
                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED,
-                   nullptr));
-        if (h.Valid()) return Handle(h.h);
+                   nullptr);
+        if (raw != INVALID_HANDLE_VALUE) return Handle(raw);
         const DWORD code = GetLastError();
         if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PIPE_BUSY) {
             std::cerr << "A726_OPEN_SELF_PIPE_WIN32=" << code << "\n";
@@ -542,7 +542,7 @@ void CaseHandleDuplicatedIntoDifferentWriter(const OwnLogon& own) {
               DUPLICATE_SAME_ACCESS) != FALSE && remoteRaw &&
               remoteRaw != INVALID_HANDLE_VALUE,
          "A726_EXACT_SELF_TO_SELF_DUPLICATE_HANDLE_FAILED");
-    const std::uint64_t remoteNumeric =
+    std::uint64_t remoteNumeric =
           static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteRaw));
 
     // Explicitly release the opener. The duplicate keeps the pipe open
@@ -559,7 +559,7 @@ void CaseHandleDuplicatedIntoDifferentWriter(const OwnLogon& own) {
     job.Resume(job.wrong);
     CheckRealControlPeer(writerControl, job.wrong);
     ExactTransfer(writerControl.server.Get(),
-                  const_cast<std::uint64_t*>(&remoteNumeric),
+                  &remoteNumeric,
                   sizeof(remoteNumeric), true);
     ConfirmNaturalZero(job.wrong, "A726_REMOTE_DUPLICATE_WRITER_NOT_NATURAL_ZERO");
     Must(ConnectedPid(target.server.Get()) == job.expected.Id() &&
@@ -599,12 +599,12 @@ int ChildOriginalOpener(const std::wstring& target,
                         const std::wstring& control) {
     Handle targetHandle = OpenSelfPipe(target, kTargetClientDesired);
     Handle controlHandle = OpenSelfPipe(control, kControlClientDesired);
-    const std::uint64_t localNumeric =
+    std::uint64_t localNumeric =
         static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(
                                           targetHandle.Get()));
     Must(localNumeric != 0, "A726_SOURCE_HANDLE_CANNOT_BE_NULL");
     ExactTransfer(controlHandle.Get(),
-             const_cast<std::uint64_t*>(&localNumeric),
+             &localNumeric,
              sizeof(localNumeric), true);
     unsigned char ack = 0;
     ExactTransfer(controlHandle.Get(), &ack, 1, false);
