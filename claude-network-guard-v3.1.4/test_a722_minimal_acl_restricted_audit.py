@@ -21,9 +21,16 @@ class MinimalRightsRestrictedTokenAuditTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertEqual(self.src.count("A722_CASE_PASSED " + label), 1)
 
-    def test_precise_write_data_mask(self):
-        self.assertIn("FILE_WRITE_DATA | SYNCHRONIZE", self.src)
-        self.assertIn("0x00100002", self.src)
+    def test_precise_narrow_mask_and_requested_client_rights(self):
+        self.assertIn("kClientDesired = FILE_WRITE_DATA | SYNCHRONIZE;", self.src)
+        self.assertIn("kClientMinimal = kClientDesired | FILE_READ_ATTRIBUTES;", self.src)
+        self.assertIn("0x00100082", self.src)
+        self.assertIn("D:P(A;;0x00100082;;;", self.src)
+        self.assertIn("A722_READ_ATTRIBUTES_REQUIRED_BY_WINDOWS_CLIENT_OPEN_TEST", self.src)
+
+    def test_client_asks_for_no_more_than_write_and_synchronize(self):
+        self.assertIn("CreateFileW(pipe.name.c_str(), kClientDesired", self.src)
+        self.assertIn("OpenCode(pipe.name.c_str(), kClientDesired", self.src)
 
     def test_file_create_instance_is_omitted(self):
         self.assertIn("kClientMinimal & FILE_CREATE_PIPE_INSTANCE", self.src)
@@ -89,22 +96,13 @@ class MinimalRightsRestrictedTokenAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "UNREVIEWED_RESTRICTED_TOKEN_SITE"):
             gate.verify_scope(self.src + "\nCreateRestrictedToken(")
 
-    def test_access_mask_matrix_only_runs_after_failed_strict_client(self):
-        self.assertIn("DiagnoseMissingClientOpenRights(pipe);", self.src)
-        self.assertIn("A722_DIAGNOSTIC_GRANT=", self.src)
-        self.assertIn("A722_DIAGNOSTIC_CONNECTION_ONLY_NOT_A_PASS_CASE", self.src)
-        self.assertIn("UNSAFE_FILE_CREATE_PIPE_INSTANCE", self.src)
-        with self.assertRaisesRegex(ValueError, "REQUIRED_EXACT_SECURITY_SCOPE_MISSING"):
-            gate.verify_scope(self.src.replace(
-                "A722_DIAGNOSTIC_CONNECTION_ONLY_NOT_A_PASS_CASE", "REMOVED", 1))
-
-    def test_failed_minimal_open_has_win32_and_data_only_diagnostics(self):
+    def test_temporary_acl_matrix_removed_after_mechanism_identified(self):
+        self.assertNotIn("DiagnoseMissingClientOpenRights", self.src)
+        self.assertNotIn("UNSAFE_FILE_CREATE_PIPE_INSTANCE", self.src)
         self.assertIn("A722_MINIMAL_CLIENT_OPEN_WIN32=", self.src)
-        self.assertIn("DATA_ONLY_OPENED=", self.src)
-        self.assertIn("FILE_WRITE_DATA, dataOnlyOpened", self.src)
 
     def test_minimal_client_can_read_back_payload(self):
-        self.assertIn("A722_FILE_WRITE_DATA_SYNCHRONIZE_WRITE_READ_CONFIRMED", self.src)
+        self.assertIn("A722_FILE_WRITE_DATA_READ_ATTRIBUTES_SYNCHRONIZE_WRITE_READ_CONFIRMED", self.src)
         self.assertIn("GetOverlappedResult(pipe.server.Get(), &ov", self.src)
 
     def test_security_limit_is_not_overclaimed(self):

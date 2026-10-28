@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.22 minimal named pipe rights and restricted token WFP-free
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a722-minimal-acl-restricted-token-wfp-free.yml'
 permissions:
   contents: read
 
@@ -134,13 +137,14 @@ jobs:
             throw 'A722_SIX_DISTINCT_WIN32_SCENARIOS_REQUIRED'
           }
           foreach ($marker in @('A722_SECOND_INSTANCE_BASELINE_BEFORE_TIGHTENING',
-                               'A722_EXACT_FILE_WRITE_DATA_SYNCHRONIZE_MASK_VERIFIED',
+                               'A722_EXACT_FILE_WRITE_DATA_READ_ATTRIBUTES_SYNCHRONIZE_MASK_VERIFIED',
                                'A722_GENERIC_WRITE_ACCESS_DENIED',
                                'A722_WRITE_ATTRIBUTES_ACCESS_DENIED',
                                'A722_SECOND_SERVER_CREATE_RIGHTS_DENIED',
                                'A722_RESTRICTED_TOKEN_USER_DENY_ONLY_ACCESS_DENIED',
-                               'A722_FILE_WRITE_DATA_SYNCHRONIZE_WRITE_READ_CONFIRMED',
+                               'A722_FILE_WRITE_DATA_READ_ATTRIBUTES_SYNCHRONIZE_WRITE_READ_CONFIRMED',
                                'A722_SIX_WFP_FREE_WINDOWS_CASES_PASSED=6',
+                               'A722_READ_ATTRIBUTES_REQUIRED_BY_WINDOWS_CLIENT_OPEN_TEST',
                                'A722_SETSECURITYINFO_POST_CREATE_WINDOW_NOT_PRODUCTION_SAFE',
                                'A722_OWNER_IMPLICIT_RIGHTS_AND_SAME_USER_RISK_REMAIN',
                                'A722_RESTRICTED_TOKEN_IS_NOT_DIFFERENT_OS_USER_TEST',

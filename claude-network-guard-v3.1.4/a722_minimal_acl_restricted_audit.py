@@ -9,7 +9,7 @@ import hashlib
 from pathlib import Path
 
 SOURCE = Path(__file__).with_name("a722_minimal_acl_restricted_token_windows_fixture.cpp")
-SOURCE_SHA256 = "69791920DB06DFBA34F7D82A5F1A7BE48DD22DD212A1EBE9E402AE31B4F5A900"
+SOURCE_SHA256 = "4CCFC1362ECB93F39AAAF5D265B920F691477EF45833379E1F0BCFB72C9006CB"
 REQUIRED = (
     "BCryptGenRandom(nullptr, random.data()",
     "PIPE_REJECT_REMOTE_CLIENTS",
@@ -20,11 +20,12 @@ REQUIRED = (
     "FILE_CREATE_PIPE_INSTANCE",
     "FILE_WRITE_ATTRIBUTES",
     "FILE_WRITE_EA",
-    "constexpr ACCESS_MASK kClientMinimal = FILE_WRITE_DATA | SYNCHRONIZE;",
-    "0x00100002",
+    "constexpr ACCESS_MASK kClientDesired = FILE_WRITE_DATA | SYNCHRONIZE;",
+    "constexpr ACCESS_MASK kClientMinimal = kClientDesired | FILE_READ_ATTRIBUTES;",
+    "0x00100082",
     'std::wstring InitialSddl(',
     'std::wstring MinimalSddl(',
-    "D:P(A;;0x00100002;;;",
+    "D:P(A;;0x00100082;;;",
     "ConvertStringSecurityDescriptorToSecurityDescriptorW(",
     "SetSecurityInfo(server.Get(), SE_FILE_OBJECT",
     "PROTECTED_DACL_SECURITY_INFORMATION",
@@ -53,14 +54,10 @@ REQUIRED = (
     "A722_RESTRICTED_TOKEN_USER_DENY_ONLY_ACCESS_DENIED",
     "A722_EXACT_MINIMAL_CLIENT_OPEN_FAILED",
     "A722_MINIMAL_CLIENT_OPEN_WIN32=",
-    "A722_DIAGNOSTIC_GRANT=",
-    "A722_DIAGNOSTIC_CONNECTION_ONLY_NOT_A_PASS_CASE",
-    "UNSAFE_FILE_CREATE_PIPE_INSTANCE",
-    "ALL_TESTED_EXTRA_BITS_EXCEPT_CREATE_INSTANCE",
-    "DATA_ONLY_OPENED=",
+    "A722_READ_ATTRIBUTES_REQUIRED_BY_WINDOWS_CLIENT_OPEN_TEST",
     "WriteFile(client.Get(), payload",
     "GetOverlappedResult(pipe.server.Get(), &ov",
-    "A722_FILE_WRITE_DATA_SYNCHRONIZE_WRITE_READ_CONFIRMED",
+    "A722_FILE_WRITE_DATA_READ_ATTRIBUTES_SYNCHRONIZE_WRITE_READ_CONFIRMED",
     "A722_SIX_WFP_FREE_WINDOWS_CASES_PASSED=6",
     "A722_SETSECURITYINFO_POST_CREATE_WINDOW_NOT_PRODUCTION_SAFE",
     "A722_OWNER_IMPLICIT_RIGHTS_AND_SAME_USER_RISK_REMAIN",
@@ -99,7 +96,7 @@ def verify_scope(source: str) -> None:
             raise ValueError("A722_FORBIDDEN_WFP_NETWORK_OR_PROCESS_SITE_" + name)
     if source.count("CreateNamedPipeW(") != 3:
         raise ValueError("A722_UNREVIEWED_PIPE_INSTANCE_CREATION")
-    if source.count("SetSecurityInfo(") != 2:
+    if source.count("SetSecurityInfo(") != 1:
         raise ValueError("A722_UNREVIEWED_MUTATION_SITE")
     if source.count("CreateRestrictedToken(") != 1:
         raise ValueError("A722_UNREVIEWED_RESTRICTED_TOKEN_SITE")
