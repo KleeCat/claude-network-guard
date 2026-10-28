@@ -127,6 +127,7 @@
 - [A.7.9 FIX7 重复字段校验加固候选](A79-FIX7-UNIQUE-CONDITION-COMPILE-ONLY-2026-10-28.md)：**40 项仓库安全回归 + 18 项 FIX6→FIX7 最小变更溯源测试 + 75 项原 FIX7 C++ 比较函数 mock 断言通过**；Windows 两个构建配置**仅编译**并通过导入表检查，**未运行/未分发实验 EXE**。FIX7 为独立候选，原 FIX6 固定 SHA 未改变；FIX7 SHA 已加入 A.7.3 仓库安全门禁。不能将模拟比较器通过等同于真实 WFP/BFE 过滤器读回与分类事件归因。
 - [A.7.10 FIX8 实验探针超时与异常清理加固](A710-FIX8-BOUNDED-PROBE-CLEANUP-COMPILE-ONLY-2026-10-28.md)：独立候选 FIX8 仅修改探针子进程/管道处理区，补充并行有界输出、异常退出时的终止尝试及结果核验；**29 项源码安全测试 + 47 项仓库门禁测试（76/76）PASS，Windows 默认只读和实验门控版仅编译、检查 PE 导入表，均未执行或上传。** 源码固定 SHA `0DFE5750CED1AEC2AFE8A4270102FC94398D6D0C854489F6875095212836344E`；FIX7 未改变。**这是静态验证，不是 Windows 子进程异常实测，更非 WFP 正式验收**。
 - [A.7.11 真正 Windows API 的合成子进程/管道验收](A711-WINDOWS-PIPE-LIFECYCLE-ISOLATED-FIXTURE-2026-10-28.md)：**20/20 源码提取安全回归 + 5/5 Windows 托管 runner 的真实进程/管道案例通过**。从哈希固定 FIX8 原源码逐字提取进程与管道函数，运行一个完全无 WFP 代码、只允许自启动虚构子进程的临时 EXE，验证正常、12 KiB 大输出、非零退出码、超过 16 KiB 拒绝和卡住的假子进程成功终止（隔离测试超时设为 3.5 秒）。**没有运行 FIX8 完整 WFP writer；Windows 多线程同步管道在 `PeekNamedPipe` 阻塞、后代继承写端和 Probe TOCTOU 等边界仍未实测/解决；生产 NO-GO**。
+- [A.7.12 后代进程继承管道写端真实负面测试](A712-INHERITED-WRITER-DESCENDANT-NEGATIVE-2026-10-28.md)：**84/84 Python 安全回归 + 6/6 Windows 合成用例 PASS**，确认 FIX8 可以在直接子进程退出、后代仍持有 stdout 写端时正确报超时，但 **不能保证后代也被终止**。演示中的后代为无 WFP 的自启动测试程序，已按固定短寿命自行退出。需另验 Job Object 的整树清理策略，完整 FIX8 仍未执行，生产 NO-GO。
 - 上述结果仅表示设计/CI 门槛可用，**A7-01 至 A7-13 所有需要真实 WFP/隔离环境的验收案例均尚未执行**。不允许把 mock pass 当作网络泄漏证明，也不能据此部署到 HOST。
 
 **最终状态：** A.7 设计已准备好评审；没有任何 A.7 案例开始运行。原实验 VM 不开机、不接交换机，HOST、Claude、Clash、WSL 和所有防火墙保持原样。
