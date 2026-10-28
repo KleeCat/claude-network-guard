@@ -35,6 +35,7 @@ A724_WORKFLOW = ".github/workflows/cng-v314-a724-atomic-acl-pid-race-wfp-free.ym
 A725_WORKFLOW = ".github/workflows/cng-v314-a725-relay-origin-pid-boundary-wfp-free.yml"
 A726_WORKFLOW = ".github/workflows/cng-v314-a726-duplicated-handle-pid-boundary-wfp-free.yml"
 A727_WORKFLOW = ".github/workflows/cng-v314-a727-process-dup-capability-wfp-free.yml"
+A728_WORKFLOW = ".github/workflows/cng-v314-a728-create-time-process-dacl-wfp-free.yml"
 A73_SELF_WORKFLOW = ".github/workflows/cng-v314-a73-repository-guardrails.yml"
 PINNED = {
     FIX5: "07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA",
@@ -149,6 +150,12 @@ REQUIRED_FIX11_EXTRA = REQUIRED_FIX10_EXTRA + (
     "FIX11: post-I/O completion gate",
     "LAB_ONLY: pinned probe deadline exceeded after pipe I/O",
 )
+REQUIRED_A728_WORKFLOW_MARKERS = (
+    "A728_WFP_FREE_PROCESS_DACL_EXE_COMPILED_W4_WX",
+    "A728_NO_WFP_OR_NETWORK_IMPORTS",
+    "A728_NINE_REAL_WINDOWS_CREATE_TIME_PROCESS_DACL_CASES_CONFIRMED",
+    "A728_NO_FULL_WFP_BINARY_BUILT_RUN_OR_UPLOADED",
+)
 REQUIRED_A727_WORKFLOW_MARKERS = (
     "A727_WFP_FREE_SELF_CAPABILITY_EXE_COMPILED_W4_WX",
     "A727_NO_WFP_OR_NETWORK_IMPORTS",
@@ -240,6 +247,7 @@ REQUIRED_WORKFLOWS = (
     A725_WORKFLOW,
     A726_WORKFLOW,
     A727_WORKFLOW,
+    A728_WORKFLOW,
 )
 
 
@@ -417,6 +425,12 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             for marker in REQUIRED_A727_WORKFLOW_MARKERS:
                 if marker not in content:
                     found.append(Finding("A727_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", path))
+        if path == A728_WORKFLOW:
+            if "actions/upload-artifact" in content:
+                found.append(Finding("A728_FIXTURE_ARTIFACT_UPLOAD_FOUND", path))
+            for marker in REQUIRED_A728_WORKFLOW_MARKERS:
+                if marker not in content:
+                    found.append(Finding("A728_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", path))
     return tuple(found)
 
 

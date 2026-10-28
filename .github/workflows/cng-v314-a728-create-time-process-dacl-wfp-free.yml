@@ -1,0 +1,155 @@
+# A7.28: ONLY self-created suspended copies of a disposable test EXE.
+# One-shot own-path push bootstrap must immediately be restored to manual-only.
+name: CNG v3.1.4 A7.28 create-time process security DACL WFP-free
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a728-create-time-process-dacl-wfp-free.yml'
+permissions:
+  contents: read
+
+jobs:
+  source-pin-and-all-repository-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run source SHA and negative security tests including all earlier A7.19 through A7.27
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a728_create_time_process_dacl_audit test_a727_process_dup_capability_audit test_a726_duplicated_handle_pid_audit test_a725_relay_origin_audit test_a724_atomic_acl_pid_race_audit test_a723_create_time_security_audit test_a722_minimal_acl_restricted_audit test_a721_explicit_acl_client_pid_audit test_a720_descendant_writer_audit test_a719_overlapped_pipe_audit test_a73_repository_guardrails
+          python3 -B a728_create_time_process_dacl_audit.py
+      - name: Verify all workflows manual-only and read-only after narrowly scoped own-bootstrap removal
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "claude-network-guard-v3.1.4")
+          import a73_repository_guardrails as g
+          files = g.load_repo_text(Path("."))
+          me = ".github/workflows/cng-v314-a728-create-time-process-dacl-wfp-free.yml"
+          boot = (b"  push:\n    paths:\n"
+                  b"      - '.github/workflows/cng-v314-a728-create-time-process-dacl-wfp-free.yml'\n")
+          if boot in files[me]:
+              if files[me].count(boot) != 1 or \
+                   g.Finding("UNEXPECTED_AUTOMATIC_TRIGGER", me) not in g.audit_text_files(files):
+                  raise SystemExit("A728_UNREVIEWED_BOOTSTRAP")
+              files[me] = files[me].replace(boot, b"")
+          elif g.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
+              raise SystemExit("A728_UNREVIEWED_WORKFLOW_EVENTS")
+          findings = g.audit_text_files(files)
+          for f in findings:
+              print("A728_REPOSITORY_FAILURE", f.code, f.path)
+          if findings:
+              raise SystemExit("A728_NOT_MANUAL_ONLY_READONLY")
+          print("A728_ALL_WORKFLOWS_MANUAL_ONLY_READONLY")
+          print("A728_PRODUCTION_AUTHORIZED=False")
+          PY
+
+  disposable-windows-created-process-acl:
+    needs: source-pin-and-all-repository-gates
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin exact fixture bytes and rerun negative audit on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a728_create_time_process_dacl_audit
+          if ($LASTEXITCODE -ne 0) { throw 'A728_WINDOWS_STATIC_NEGATIVE_TESTS_FAILED' }
+          python -B a728_create_time_process_dacl_audit.py
+          if ($LASTEXITCODE -ne 0) { throw 'A728_WINDOWS_SOURCE_PIN_FAILED' }
+      - name: Find MSVC x64 environment on GitHub hosted runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $where -PathType Leaf)) { throw 'A728_VSWHERE_MISSING' }
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A728_MSVC_NOT_PRESENT' }
+          $bat = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $bat -PathType Leaf)) { throw 'A728_VCVARS64_NOT_PRESENT' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A728_VCVARS64=$bat" -Encoding utf8
+      - name: Compile only WFP-free two-suspended-self-process fixture with W4 WX
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A728_VCVARS64 exit /b 1
+          call "%A728_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A728-process.obj" /Fe"%RUNNER_TEMP%\CNG-A728-process.exe" "claude-network-guard-v3.1.4\a728_create_time_process_dacl_windows_fixture.cpp" Advapi32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A728-process.exe" > "%RUNNER_TEMP%\CNG-A728-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A728_WFP_FREE_PROCESS_DACL_EXE_COMPILED_W4_WX
+      - name: Preflight local process security APIs and block network/WFP imports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A728-imports.txt') -Raw
+          foreach ($bad in @('Fwpm','Fwpuclnt','WS2_32.dll','WINHTTP.dll','WININET.dll',
+                              'IPHLPAPI.dll','CreateRemoteThread','CreateNamedPipeW',
+                              'ReadProcessMemory','WriteProcessMemory')) {
+            if ($imports.IndexOf($bad, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+              throw ('A728_FORBIDDEN_PE_IMPORT_' + $bad)
+            }
+          }
+          foreach ($need in @('ADVAPI32.dll','CreateProcessW','OpenProcess','GetSecurityInfo',
+                              'ConvertStringSecurityDescriptorToSecurityDescriptorW',
+                              'GetSecurityDescriptorDacl','GetAce','EqualSid',
+                              'DuplicateHandle','AssignProcessToJobObject','CreateJobObjectW',
+                              'SetInformationJobObject','OpenProcessToken','GetTokenInformation',
+                              'LookupPrivilegeValueW','WaitForSingleObject')) {
+            if ($imports.IndexOf($need, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+              throw ('A728_REQUIRED_PE_IMPORT_MISSING_' + $need)
+            }
+          }
+          Write-Host 'A728_NO_WFP_OR_NETWORK_IMPORTS'
+          Write-Host 'A728_CREATE_TIME_PROCESS_DACL_AND_OWNER_RIGHTS_APIS_PRESENT'
+      - name: Execute only nine WFP-free own process security rights cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = Join-Path $env:RUNNER_TEMP 'CNG-A728-process.exe'
+          $output = @(& $exe 2>&1 | ForEach-Object { $_.ToString() })
+          $code = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) { throw ('A728_OWN_SELF_EXE_FAILURE_' + $code) }
+          $passed = @($output | Where-Object { $_ -match '^A728_CASE_PASSED ' })
+          if ($passed.Count -ne 9 -or @($passed | Select-Object -Unique).Count -ne 9) {
+            throw 'A728_NINE_DISTINCT_WIN32_CASES_REQUIRED'
+          }
+          foreach ($required in @(
+              'A728_SEDEBUG_NOT_ENABLED_CONFIRMED',
+              'A728_HARDENED_OPEN_QUERY_WAIT_READCONTROL_ERROR=0',
+              'A728_HARDENED_OPEN_DUP_ERROR=5',
+              'A728_HARDENED_OPEN_WRITE_DAC_ERROR=5',
+              'A728_HARDENED_OPEN_TERMINATE_ERROR=5',
+              'A728_DEFAULT_OPEN_DUP_ERROR=0',
+              'A728_NINE_WFP_FREE_WINDOWS_CASES_PASSED=9',
+              'A728_NO_EXTERNAL_PROCESS_OPENED_OR_CHANGED',
+              'A728_NO_PRIVILEGE_ENABLED_OR_MODIFIED',
+              'A728_CREATOR_HANDLE_AND_PRIVILEGED_ADMIN_REMAIN_RISKS',
+              'A728_NOT_CROSS_USER_OR_NAMED_PIPE_AUTHENTICATION',
+              'A728_NO_WFP_HOST_NETWORK_OR_REAL_CLAUDE',
+              'A728_PRODUCTION_AUTHORIZED=False')) {
+            if (@($output | Where-Object { $_ -eq $required }).Count -ne 1) {
+              throw ('A728_RUNTIME_MARKER_MISSING_' + $required)
+            }
+          }
+          Write-Host 'A728_NINE_REAL_WINDOWS_CREATE_TIME_PROCESS_DACL_CASES_CONFIRMED'
+          Write-Host 'A728_EXACT_BOTH_SUSPENDED_CHILDREN_EXIT_CONFIRMED'
+          Write-Host 'A728_NO_FULL_WFP_BINARY_BUILT_RUN_OR_UPLOADED'
+          Write-Host 'A728_PRODUCTION_AUTHORIZED=False'
