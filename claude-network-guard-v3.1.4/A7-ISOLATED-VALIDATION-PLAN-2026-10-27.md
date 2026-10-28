@@ -128,6 +128,7 @@
 - [A.7.10 FIX8 实验探针超时与异常清理加固](A710-FIX8-BOUNDED-PROBE-CLEANUP-COMPILE-ONLY-2026-10-28.md)：独立候选 FIX8 仅修改探针子进程/管道处理区，补充并行有界输出、异常退出时的终止尝试及结果核验；**29 项源码安全测试 + 47 项仓库门禁测试（76/76）PASS，Windows 默认只读和实验门控版仅编译、检查 PE 导入表，均未执行或上传。** 源码固定 SHA `0DFE5750CED1AEC2AFE8A4270102FC94398D6D0C854489F6875095212836344E`；FIX7 未改变。**这是静态验证，不是 Windows 子进程异常实测，更非 WFP 正式验收**。
 - [A.7.11 真正 Windows API 的合成子进程/管道验收](A711-WINDOWS-PIPE-LIFECYCLE-ISOLATED-FIXTURE-2026-10-28.md)：**20/20 源码提取安全回归 + 5/5 Windows 托管 runner 的真实进程/管道案例通过**。从哈希固定 FIX8 原源码逐字提取进程与管道函数，运行一个完全无 WFP 代码、只允许自启动虚构子进程的临时 EXE，验证正常、12 KiB 大输出、非零退出码、超过 16 KiB 拒绝和卡住的假子进程成功终止（隔离测试超时设为 3.5 秒）。**没有运行 FIX8 完整 WFP writer；Windows 多线程同步管道在 `PeekNamedPipe` 阻塞、后代继承写端和 Probe TOCTOU 等边界仍未实测/解决；生产 NO-GO**。
 - [A.7.12 后代进程继承管道写端真实负面测试](A712-INHERITED-WRITER-DESCENDANT-NEGATIVE-2026-10-28.md)：**84/84 Python 安全回归 + 6/6 Windows 合成用例 PASS**，确认 FIX8 可以在直接子进程退出、后代仍持有 stdout 写端时正确报超时，但 **不能保证后代也被终止**。演示中的后代为无 WFP 的自启动测试程序，已按固定短寿命自行退出。需另验 Job Object 的整树清理策略，完整 FIX8 仍未执行，生产 NO-GO。
+- [A.7.13 Windows Job Object 整树清理独立证明](A713-JOB-OBJECT-DESCENDANT-CLEANUP-PROOF-2026-10-28.md)：**65/65 Python 静态安全回归 + Windows 实际合成 Job 机制 PASS**。先挂起、将自启动假子进程加入只属于它们的 Job，恢复线程后确认后代继承 Job；关闭 Job 时后代退出，而无关虚构进程继续运行。**这是隔离机制证据，尚未整合到 FIX8 WFP Lab 候选，更不是生产保护。**
 - 上述结果仅表示设计/CI 门槛可用，**A7-01 至 A7-13 所有需要真实 WFP/隔离环境的验收案例均尚未执行**。不允许把 mock pass 当作网络泄漏证明，也不能据此部署到 HOST。
 
 **最终状态：** A.7 设计已准备好评审；没有任何 A.7 案例开始运行。原实验 VM 不开机、不接交换机，HOST、Claude、Clash、WSL 和所有防火墙保持原样。
