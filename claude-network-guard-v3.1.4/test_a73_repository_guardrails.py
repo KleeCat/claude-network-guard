@@ -62,6 +62,7 @@ class RepositoryPreflightTests(unittest.TestCase):
         self.a724_workflow = self.workflow + ("\n".join(guard.REQUIRED_A724_WORKFLOW_MARKERS) + "\n").encode()
         self.a725_workflow = self.workflow + ("\n".join(guard.REQUIRED_A725_WORKFLOW_MARKERS) + "\n").encode()
         self.a726_workflow = self.workflow + ("\n".join(guard.REQUIRED_A726_WORKFLOW_MARKERS) + "\n").encode()
+        self.a727_workflow = self.workflow + ("\n".join(guard.REQUIRED_A727_WORKFLOW_MARKERS) + "\n").encode()
         self.files = {
             guard.FIX5: self.fix5, guard.FIX6: self.fix6,
             guard.FIX7: self.fix7, guard.FIX8: self.fix8,
@@ -83,6 +84,7 @@ class RepositoryPreflightTests(unittest.TestCase):
         self.files[guard.A724_WORKFLOW] = self.a724_workflow
         self.files[guard.A725_WORKFLOW] = self.a725_workflow
         self.files[guard.A726_WORKFLOW] = self.a726_workflow
+        self.files[guard.A727_WORKFLOW] = self.a727_workflow
         self.good_hashes = {
             guard.FIX5: hashlib.sha256(self.fix5).hexdigest().upper(),
             guard.FIX6: hashlib.sha256(self.fix6).hexdigest().upper(),
@@ -260,6 +262,22 @@ class RepositoryPreflightTests(unittest.TestCase):
         marker = guard.REQUIRED_A726_WORKFLOW_MARKERS[0].encode()
         files[guard.A726_WORKFLOW] = self.a726_workflow.replace(marker, b"REMOVED", 1)
         self.expect("A726_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", files)
+
+    def test_a727_missing_workflow_refused(self):
+        files = dict(self.files)
+        del files[guard.A727_WORKFLOW]
+        self.expect("REQUIRED_WORKFLOW_MISSING", files)
+
+    def test_a727_artifact_upload_refused(self):
+        files = dict(self.files)
+        files[guard.A727_WORKFLOW] += b"\nuses: actions/upload-artifact@v4\n"
+        self.expect("A727_FIXTURE_ARTIFACT_UPLOAD_FOUND", files)
+
+    def test_a727_windows_security_marker_required(self):
+        files = dict(self.files)
+        marker = guard.REQUIRED_A727_WORKFLOW_MARKERS[0].encode()
+        files[guard.A727_WORKFLOW] = self.a727_workflow.replace(marker, b"REMOVED", 1)
+        self.expect("A727_WINDOWS_SCOPE_SAFETY_CHECK_MISSING", files)
 
     def test_good_synthetic_repository_passes(self):
         self.assertEqual(self.audit(), ())
