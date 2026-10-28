@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.29 creator process handle quarantine WFP-free
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a729-creator-handle-quarantine-wfp-free.yml'
 permissions:
   contents: read
 
