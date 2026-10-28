@@ -1,6 +1,8 @@
 # A.7.41 — 只通过本地 VMConnect 启动准确新 VM 的 Windows 11 离线安装引导
 
-**2026-10-28 JST；前置准备完成，HOST BOOT NOT YET EXECUTED。允许只在本地 VMConnect 里手动启动新建隔离 VM 并观察安装器首屏，不安装 Guest、不运行 WFP；PRODUCTION NO-GO。**
+**2026-10-28 JST；新 VM 已实际通过本地 VMConnect 进入 Hyper-V UEFI，但 DVD 启动失败；安装程序首屏尚未出现，GUEST Windows NOT INSTALLED，WFP NOT RUN，PRODUCTION NO-GO。**
+
+> **已收到用户本机 VMConnect 屏幕截图（不是 CI）。** 标题显示准确新 VM 名称 `CNG-A7-Disposable-Offline-20261028`，UEFI Boot Summary 显示 `SCSI DVD (0,1): The boot loader failed`，`SCSI Disk (0,0): The boot loader did not load an operating system`。这是一项真实的安装引导失败证据，不能再写成 BOOT NOT YET EXECUTED，也不能写成安装器已经成功引导。下一步见 [A.7.42 最小引导重试与失败分流](A742-UEFI-DVD-BOOT-LOADER-FAILED-FIRST-RETRY-2026-10-28.md)。
 
 ## 用户 HOST 已完成的证据（不属于本步骤的启动）
 
@@ -88,3 +90,20 @@ A.7.33–A.7.39：新 VM `CNG-A7-Disposable-Offline-20261028`（ID `4fd64c9b-5e1
 4. 一旦看到 Windows 安装器第一个语言/安装欢迎页面即截图并回传；这只是 boot reached installer，不证明 Guest Windows 已安装或成功恢复。
 
 **当前 WFP scope 仍 NOT_APPROVED/NOT_RUN。** 禁止在用户 HOST/旧 Lab 修改 WFP、防火墙、网络、Clash/Mihomo、Claude、WSL。新 VM 始终零网卡，安装期间任何网络强制要求不能以临时添加 vSwitch 解决；如 OOBE 阻塞，另行评审可审核的合法离线方案。安装完成后的干净快照与真正无 WFP 回滚演练仍是进入 Guest WFP 实验的前置条件。
+
+## A.7.41 HOST 屏幕实际结果：UEFI Boot Summary，未进入 Windows 安装程序
+
+2026-10-28 JST 用户上传的 VMConnect 截图呈现：
+
+```text
+Microsoft Hyper-V UEFI
+Virtual Machine Boot Summary
+1. SCSI DVD (0,1)
+   The boot loader failed.
+2. SCSI Disk (0,0)
+   The boot loader did not load an operating system.
+```
+
+Hyper-V 窗口标题明确是本次新 VM；没有证据表明用户已看到并按下 DVD 的短暂按键确认提示。第二项表示全新空白磁盘尚未含已安装的操作系统，符合先前 A.7.33 创建预期；**不是 VHDX 损坏的证明**。第一项本身不区分“错过 press any key 提示”和“Secure Boot 签名/固件兼容问题”，ISO SHA 已在 A.7.36 / A.7.40 与微软官方值一致。**严禁以此错误为由删除/重建 VM、取消 Secure Boot、取消 vTPM、接 vSwitch 或改旧 Lab。**
+
+最小下一步：只在准确 VMConnect 控制台内使用“操作 → 重置”重新进入 DVD 引导，同时迅速在 VM 控制台按空格，直到看到 Windows 安装首屏；如果仍显示同样错误，停止并只读审查新 VM 的 SecureBootTemplate、宿主与虚拟固件兼容性。此项重置需要用户在 HOST GUI 操作，未有用户执行反馈前，状态仍为 `BOOT_FAILED_PENDING_ONE_RETRY`；不得暗示已经修复。
