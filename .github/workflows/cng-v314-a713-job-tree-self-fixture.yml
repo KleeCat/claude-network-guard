@@ -4,9 +4,6 @@
 name: CNG v3.1.4 A7.13 Windows Job tree cleanup synthetic proof
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a713-job-tree-self-fixture.yml'
 permissions:
   contents: read
 jobs:
