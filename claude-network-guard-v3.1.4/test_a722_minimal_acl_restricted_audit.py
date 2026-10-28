@@ -37,6 +37,14 @@ class MinimalRightsRestrictedTokenAuditTests(unittest.TestCase):
         self.assertIn("FILE_WRITE_ATTRIBUTES, opened", self.src)
         self.assertIn("A722_WRITE_ATTRIBUTES_ACCESS_DENIED", self.src)
 
+    def test_server_only_write_dac_required_for_test_update(self):
+        self.assertIn("kPipeOpen = PIPE_ACCESS_INBOUND | WRITE_DAC |", self.src)
+        self.assertIn("A722_SETSECURITYINFO_WIN32=", self.src)
+        with self.assertRaisesRegex(ValueError, "REQUIRED_EXACT_SECURITY_SCOPE_MISSING"):
+            gate.verify_scope(self.src.replace(
+                "kPipeOpen = PIPE_ACCESS_INBOUND | WRITE_DAC |",
+                "kPipeOpen = PIPE_ACCESS_INBOUND |", 1))
+
     def test_dacl_update_and_actual_readback(self):
         self.assertIn("SetSecurityInfo(server.Get(), SE_FILE_OBJECT", self.src)
         self.assertIn("GetSecurityInfo(pipe, SE_FILE_OBJECT", self.src)
