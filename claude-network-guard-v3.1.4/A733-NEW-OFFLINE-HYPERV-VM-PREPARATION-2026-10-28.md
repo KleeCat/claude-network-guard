@@ -2,7 +2,7 @@
 
 **2026-10-28 JST。用户同意新建一台独立 VM；仅允许该 VM 的创建/离线准备。不授权 WFP writer、创建或连接交换机、修改主机网络、启动原 CNG-WFP-Lab 或使用真实 Claude/Clash/Mihomo/WSL。**
 
-> **最新状态更新：新 VM 已在用户自己的 Windows HOST 创建，准确 ID `4fd64c9b-5e10-401a-a834-d3996200e315`，关机、零网卡。首次全配置读回发现动态内存为 true，后由用户仅对准确新 VM 执行 `Set-VMMemory`，返回固定启动内存 4 GiB / `DynamicMemoryEnabled=False` / `Off`。完整时间线见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。** 下文原始 CI、下载、执行命令为历史交付材料，不是再次创建的指令；**不要重跑创建脚本**。Guest OS/ISO/恢复演练/WFP 仍未完成。
+> **最新状态更新：新 VM 已在用户自己的 Windows HOST 创建，准确 ID `4fd64c9b-5e10-401a-a834-d3996200e315`，关机、零网卡。首次全配置读回发现动态内存为 true，后由用户仅对准确新 VM 执行 `Set-VMMemory`，返回固定启动内存 4 GiB / `DynamicMemoryEnabled=False` / `Off`。完整时间线见 [A.7.34](A734-HOST-VM-CREATED-DYNAMIC-MEMORY-DEVIATION-2026-10-28.md)。** 下文原始 CI、下载、执行命令为历史交付材料，不是再次创建的指令；**不要重跑创建脚本**。Guest OS/恢复演练/WFP 仍未完成；[A.7.36](A735-OFFLINE-WINDOWS-ISO-INVENTORY-AND-AUTHENTICITY-GATE-2026-10-28.md) 已验证 ISO 的 SHA-256 与微软官方简体中文 x64 基准一致，但 vTPM 尚为 False，[A.7.37](A737-OFFLINE-VTPM-SCOPED-ENABLEMENT-2026-10-28.md) 已备妥限定操作（未执行）。
 
 ## 最终只读 CI 证据
 
@@ -119,7 +119,7 @@
 
 ## 新 VM 创建后仍必须独立完成
 
-先提供本机现成、合法的离线 Windows 安装 ISO/受信任镜像，在新 VM 离线安装 Windows、确认 console 能够完全不依赖网络访问、建立干净 checkpoint，并**实际做一次不含 WFP 的快照恢复演练**。它们目前还没完成。
+已获得并从用户本机哈希验证 `D:\ISO\Windows11_Client_x64_zh-cn_26300_9457.iso` 与微软官方简体中文 x64 基准一致。**下一步**先为准确新 VM 配置本地 Key Protector 与 vTPM（当前 `False`，见 A.7.37），复核后再安排完全离线 Windows 安装、无需网络的 console、干净 checkpoint 与**不含 WFP 的快照恢复演练**。安装/恢复目前还没完成。
 
 A.7.32 的 `a732_wfp_guest_approval_manifest.json` 必须保持缺失字段和 NOT_GRANTED，直到可从真实 VM 查询出准确身份、Guest 镜像 SHA、离线恢复证明。新 VM 创建许可**不是**执行 WFP/BFE writer 的许可；后者需为精确 A7-01 范围与固定构建单独评审。
 
