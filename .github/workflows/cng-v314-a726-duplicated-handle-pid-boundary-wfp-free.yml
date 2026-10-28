@@ -3,9 +3,6 @@
 name: CNG v3.1.4 A7.26 exact-owned duplicated pipe handle PID boundary
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a726-duplicated-handle-pid-boundary-wfp-free.yml'
 permissions:
   contents: read
 
