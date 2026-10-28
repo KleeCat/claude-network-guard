@@ -1,0 +1,108 @@
+# A7.16: only the proven self-fixture + injected cleanup failures.
+# One-shot workflow-file-only push trigger is removed immediately after queueing.
+name: CNG v3.1.4 A7.16 exact FIX9 cleanup failures self-fixture
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a716-cleanup-failure-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  source-safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify provenance, negative contracts and existing safeguards
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a716_cleanup_failure_fixture test_a715_fix9_windows_fixture test_a714_fix9_job_delta_audit test_a73_repository_guardrails
+          python3 -B a714_fix9_job_delta_audit.py
+      - name: Audit all workflows excluding exact single bootstrap
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path('.'))
+          me = '.github/workflows/cng-v314-a716-cleanup-failure-fixture.yml'
+          one_shot = (b"  push:\n" b"    paths:\n"
+                      b"      - '.github/workflows/cng-v314-a716-cleanup-failure-fixture.yml'\n")
+          if one_shot in files[me]:
+              if files[me].count(one_shot) != 1:
+                  raise SystemExit('A716_BOOTSTRAP_NOT_UNIQUE')
+              before = guard.audit_text_files(files)
+              if not any(x.code == 'UNEXPECTED_AUTOMATIC_TRIGGER' and x.path == me for x in before):
+                  raise SystemExit('A716_BOOTSTRAP_NOT_REJECTED')
+              files[me] = files[me].replace(one_shot, b'')
+          findings = guard.audit_text_files(files)
+          if findings:
+              for finding in findings: print(finding.code, finding.path)
+              raise SystemExit('A716_REPOSITORY_SAFETY_DENIED')
+          print('A716_ALL_WORKFLOWS_MANUAL_ONLY_READONLY_EXCEPT_ONE_SHOT_CHECKED')
+          PY
+  windows-exact-helper-injected-only:
+    needs: source-safety
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate pinned unmodified FIX9 helpers with isolated failure hooks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cd claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a716_cleanup_failure_fixture
+          if ($LASTEXITCODE -ne 0) { throw 'A716_WINDOWS_PROVENANCE_FAILED' }
+          python -B a716_cleanup_failure_fixture.py (Join-Path $env:RUNNER_TEMP 'CNG-A716-generated.cpp')
+          if ($LASTEXITCODE -ne 0) { throw 'A716_GENERATOR_FAILED' }
+      - name: Find MSVC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'A716_VSWHERE_MISSING' }
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A716_MSVC_MISSING' }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw 'A716_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A716_VCVARS64=$vcvars" -Encoding utf8
+      - name: Compile only the standalone generated self-fixture
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A716_VCVARS64 exit /b 1
+          call "%A716_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MT /Fo"%RUNNER_TEMP%\CNG-A716.obj" /Fe"%RUNNER_TEMP%\CNG-A716-fixture.exe" "%RUNNER_TEMP%\CNG-A716-generated.cpp"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A716-fixture.exe" > "%RUNNER_TEMP%\CNG-A716-imports.txt"
+          if errorlevel 1 exit /b 1
+          echo A716_ONLY_NO_WFP_SELF_FIXTURE_COMPILED
+      - name: Check PE scope and run base thirteen plus four fault scenarios
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A716-imports.txt') -Raw
+          foreach ($bad in @('Fwpm', 'Fwpuclnt', 'WS2_32.dll', 'WINHTTP.dll', 'WININET.dll', 'ADVAPI32.dll', 'IPHLPAPI.dll')) {
+            if ($imports -match [regex]::Escape($bad)) { throw ('A716_FORBIDDEN_PE_IMPORT_' + $bad) }
+          }
+          foreach ($needed in @('CreateJobObjectW', 'SetInformationJobObject', 'AssignProcessToJobObject',
+                                'IsProcessInJob', 'ResumeThread', 'CreateProcessW', 'PeekNamedPipe',
+                                'TerminateProcess', 'WaitForSingleObject')) {
+            if ($imports -notmatch [regex]::Escape($needed)) { throw ('A716_REQUIRED_API_ABSENT_' + $needed) }
+          }
+          Write-Host 'A716_SAFE_JOB_AND_PROCESS_IMPORTS_ONLY'
+          & (Join-Path $env:RUNNER_TEMP 'CNG-A716-fixture.exe')
+          if ($LASTEXITCODE -ne 0) { throw ('A716_EXPECTED_FAILURE_FIXTURE_FAILED_' + $LASTEXITCODE) }
+          Write-Host 'A716_EXPECTED_NEGATIVES_ARE_PROVEN_NO_PRODUCTION_PERMISSION'
