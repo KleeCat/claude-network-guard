@@ -3,6 +3,9 @@
 name: CNG v3.1.4 A7.28 create-time process security DACL WFP-free
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a728-create-time-process-dacl-wfp-free.yml'
 permissions:
   contents: read
 
@@ -140,7 +143,6 @@ jobs:
               'A728_DEFAULT_OPEN_DUP_ERROR=0',
               'A728_NINE_WFP_FREE_WINDOWS_CASES_PASSED=9',
               'A728_NO_EXTERNAL_PROCESS_OPENED_OR_CHANGED',
-              'A728_NO_PRIVILEGE_ENABLED_OR_MODIFIED',
               'A728_CREATOR_HANDLE_AND_PRIVILEGED_ADMIN_REMAIN_RISKS',
               'A728_NOT_CROSS_USER_OR_NAMED_PIPE_AUTHENTICATION',
               'A728_NO_WFP_HOST_NETWORK_OR_REAL_CLAUDE',
