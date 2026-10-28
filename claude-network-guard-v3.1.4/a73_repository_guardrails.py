@@ -15,11 +15,14 @@ from typing import Mapping
 
 FIX5 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX5-RuleActiveAuto.cpp"
 FIX6 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX6-StrictReadback-NotRun.cpp"
+FIX7 = "claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab-FIX7-UniqueFieldReadback-NotRun.cpp"
 FIX6_WORKFLOW = ".github/workflows/cng-v314-lab-fix6-strict-readback-compile-only.yml"
+FIX7_WORKFLOW = ".github/workflows/cng-v314-a79-fix7-strict-unique-compile-only.yml"
 A73_SELF_WORKFLOW = ".github/workflows/cng-v314-a73-repository-guardrails.yml"
 PINNED = {
     FIX5: "07699B0E33998E77F7AC29D4FAF463F1748169916FED01A7DB363484043D8DCA",
     FIX6: "D9F59A9856C441F4A0739CC210B9D01CB5319F48286236FF9440E1C3539D953E",
+    FIX7: "169F55141148031B90720D0779C019C46512649FD195722F495BFCE225D4EAB8",
 }
 # Match event keys with either empty or inline YAML values (e.g. push: {branches: [main]}).
 # Exact two-space event indentation matches the repository workflow conventions.
@@ -89,6 +92,12 @@ REQUIRED_FIX6_EXTRA = (
     "conditionSemanticsMatch",
     "LAB_DIAGNOSTIC_FULL_CONDITION_READBACK_MATCHED=4",
 )
+# FIX7 is a separate NOT-RUN candidate; never weaken existing FIX6 pin.
+REQUIRED_FIX7_EXTRA = REQUIRED_FIX6_EXTRA + (
+    "IsEqualGUID(actual[i].fieldKey, actual[j].fieldKey)",
+    "IsEqualGUID(expected[i].fieldKey, expected[j].fieldKey)",
+    "Reject duplicated field keys on EITHER side",
+)
 REQUIRED_WORKFLOWS = (
     ".github/workflows/cng-v314-a4-offline-safety-model-test.yml",
     ".github/workflows/cng-v314-a5-control-plane-offline-test.yml",
@@ -99,6 +108,7 @@ REQUIRED_WORKFLOWS = (
     ".github/workflows/cng-v314-host-scope-readonly-static-check.yml",
     ".github/workflows/cng-v314-lab-fix5-ruleactive-build.yml",
     FIX6_WORKFLOW,
+    FIX7_WORKFLOW,
 )
 
 
@@ -126,6 +136,10 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
             for marker in REQUIRED_FIX6_EXTRA:
                 if marker not in content:
                     found.append(Finding("FIX6_STRICT_READBACK_MARKER_MISSING", path))
+        if path == FIX7:
+            for marker in REQUIRED_FIX7_EXTRA:
+                if marker not in content:
+                    found.append(Finding("FIX7_UNIQUE_FIELD_GUARD_MISSING", path))
 
     for path in REQUIRED_WORKFLOWS:
         if path not in files:
@@ -158,6 +172,16 @@ def audit_text_files(files: Mapping[str, bytes]) -> tuple[Finding, ...]:
                            "FIX6_NO_EXE_EXECUTED_NO_BINARY_UPLOADED"):
                 if marker not in content:
                     found.append(Finding("FIX6_PE_IMPORT_SAFETY_CHECK_MISSING", path))
+        if path == FIX7_WORKFLOW:
+            if "actions/upload-artifact" in content:
+                found.append(Finding("FIX7_EXE_ARTIFACT_UPLOAD_FOUND", path))
+            for marker in (
+                "A79_FIX7_BOTH_WINDOWS_CONFIGURATIONS_COMPILED_NO_EXE_EXECUTION",
+                "A79_READONLY_EXE_HAS_NO_LISTED_WFP_WRITE_IMPORTS",
+                "A79_GATED_EXE_NOT_RUN_AND_NOT_UPLOADED",
+            ):
+                if marker not in content:
+                    found.append(Finding("FIX7_COMPILE_ONLY_SAFETY_CHECK_MISSING", path))
     return tuple(found)
 
 
