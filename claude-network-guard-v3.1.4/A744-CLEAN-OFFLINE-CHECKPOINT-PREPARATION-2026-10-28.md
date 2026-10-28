@@ -131,3 +131,31 @@ A744_ABORT_BITLOCKER_ENCRYPTION_OR_PROTECTION_REVIEW
 **解释**：宿主重启应用 VM `AutomaticStopAction=Save`，所以新 VM 是 `Saved`（保存内存状态），而不是 `Off`；`AutomaticStartAction=Nothing` 则不会自启动。此前预检仅接受 `Off`，属于脚本对 `Saved` 的分支遗漏；VM 运行身份、硬盘与零网卡、原实验机快照均未发现偏差。正确行动是**仅针对 UUID 核验后的 Saved 新 VM，使用 `Start-VM -VM $v` 恢复其保存的执行状态**；不得用 `Remove-VMSavedState`、`Restart-VM`、`Stop-VM -TurnOff` 丢弃状态，也不应改动旧 VM。恢复后再次检查 Running/零网卡，并通过 PowerShell Direct 只读检查 Windows BitLocker `VolumeStatus`、`EncryptionMethod`、`LockStatus`、`ProtectionStatus`、`EncryptionPercentage` 与**仅 KeyProtectorType**（不得输出密钥/RecoveryPassword）。
 
 **尚未收到恢复执行结果；A.7.44 Checkpoint NOT_CREATED，BitLocker Protection Off / Encrypted 100% 待澄清；WFP/生产仍 NO-GO。**
+
+## A.7.45 主机 Saved 恢复成功与 Guest BitLocker 全量只读诊断（2026-10-28 JST）
+
+用户在真实 HOST 管理员 PowerShell 通过安全预检后，对 UUID `4fd64c9b-5e10-401a-a834-d3996200e315` 的准确新 VM 执行 `Start-VM -VM $v`，成功从 Saved 恢复到 Running。随后使用 PowerShell Direct（本地凭据输入，未记录密码）读取客户机状态，结果原文如下：
+
+```text
+A745_SAVED_STATE_PREFLIGHT_PASSED=True
+A745_VM_RESUMED_RUNNING=True
+A745_NETWORK_ADAPTERS=0
+A745_BITLOCKER_READBACK_BEGIN
+{
+  "VolumeStatus": "FullyEncrypted",
+  "ProtectionStatus": "Off",
+  "LockStatus": "Unlocked",
+  "EncryptionPercentage": 100,
+  "EncryptionMethod": "XtsAes128",
+  "KeyProtectorTypes": "",
+  "GuestPhysicalAdapterCount": 0
+}
+A745_BITLOCKER_READBACK_END
+A745_NO_BITLOCKER_OR_CHECKPOINT_CHANGES=True
+```
+
+**解释与纠偏**：VM 确已运行且 HOST Hyper-V NIC=0、Guest physical NIC=0；卷显示 FullyEncrypted/XtsAes128，但 Protection Off、Unlocked、没有已列出的密钥保护器。微软 [BitLocker Overview](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/) 描述 Windows 11 安装后自动设备加密可能预配 clear-key、类似 suspended 状态；[GetProtectionStatus](https://learn.microsoft.com/en-us/windows/win32/secprov/getprotectionstatus-win32-encryptablevolume) 明确 Protection Off 时可表示密钥可在磁盘明文访问。该状态**不证明已启用 BitLocker 密钥保护/静态保密**，应避免在新 disposable VM 存放敏感材料。
+
+由于这是独立 disposable VM，可以在**保留原有磁盘加密状态与 vTPM 原样不变**的前提下创建测试 checkpoint，并以实际恢复验证其可用性。原 A.7.44 脚本中 `EncryptionPercentage -ne 0` 即 abort 的门禁过于保守，**不能直接再次执行原脚本**；新安全路径应只针对同一 UUID 严格验证 Running、零 NIC、唯一正确磁盘、ISO、SecureBoot/vTPM、固定内存、Standard checkpoint、当前无 checkpoint、旧 Lab 状态/旧 checkpoint ID、D 盘可用容量，确认后只请求 Guest 正常关机，不做强制关机。Guest 真正 Off 后弹出已校验 Windows ISO，不改变 UEFI 启动顺序，然后创建命名 `A7-Clean-Win11-Offline-Baseline` 的一个离线 Standard checkpoint，并核验 VM Off/零 NIC/ISO 已弹出/checkpoint 唯一 ID/旧 Lab 未变。若任何步骤异常，停止，不重复执行，不删除 AVHDX，也不对已加密卷执行 Disable/Resume/Protect 等操作。
+
+**当前只读诊断和恢复事实已经通过，checkpoint 尚未创建，回滚演练/WFP 均 NOT_RUN，生产 NO-GO。** 随后 A.7 的 checkpoint 恢复演练只做无害标记文件，不得在正式 WFP writer 运行前跳过。
