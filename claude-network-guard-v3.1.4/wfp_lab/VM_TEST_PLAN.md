@@ -1,3 +1,14 @@
+# 2026-10-29 — A.7.50 当前执行路线（优先于下文历史说明）
+
+**A.7.49H 已在新建零网卡 Hyper-V Guest 完成微软官方 MSVC 14.44.35207 和 Windows SDK 10.0.26100.0 的离线安装，实测 `A749H_INSTALL_EXIT_CODE=0`、`ToolchainVerified=true`。WFP 未执行，生产仍 NO-GO。**
+
+**不要直接运行旧版 `BUILD-AND-DRYRUN-VM-ONLY.ps1`。** 它假定 `cl.exe` 已在当前 PowerShell PATH，而且尝试以 `/DCNG_ENABLE_LAB_APPLY /c` 编译 WFP writer 对象；当前源码要求双重宏 `CNG_ACK_LAB_BUILD`，旧脚本会失败且构建范围不符合现阶段仅允许默认只读构建的约束。即使只是对象文件，也不纳入 A.7.50。
+
+新准备的 **`A750-READONLY-COMPILE-DRYRUN-VM-ONLY.ps1`** 只供精确校验后的新 Guest 使用：确认机型、Build 26300、计算机名、零物理网卡以及两个源码文件的固定 SHA-256；通过 Guest 内 `VsDevCmd.bat` 设置编译环境；**不定义任何 WFP 写入宏、不编译 writer `.obj`、不运行 `--lab-apply`**；仅编译编译期剔除了 WFP writer 的默认只读程序和回环 Probe，并运行默认 dry-run / Probe `--help`；复核静态导入表不存在 WFP Engine 引用和零网卡状态。该新脚本目前 **仅提交/静态审查，未在 Guest 运行或证明通过**。在运行它之前，宿主机仍必须验证精确 VM UUID、零 Hyper-V 虚拟网卡、基线检查点和原实验机未改变，然后再把被固定 hash 的源码安全传入新 Guest。
+
+下文 v3.1.1~v3.1.4 说明为历史计划，不应覆盖上述现行边界；动态 WFP 过滤器与生产防护均未获得许可。
+
+---
 # v3.1.4 优先说明
 
 当前 Windows 构建脚本生成的 `CNG-WfpLab.exe` 是**编译期移除 WFP 写入路径的只读程序**；`--lab-apply` 将被拒绝。WFP 写入分支仅编译成独立 `.obj`，不链接、不执行。下文涉及动态会话实际拦截的内容只是长期实验设计草案，**不适用于当前 v3.1.4 构建产物**；不要按旧文档尝试启用实验规则。
