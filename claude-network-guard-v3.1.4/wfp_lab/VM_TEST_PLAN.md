@@ -1,6 +1,6 @@
-## Current status (2026-10-29): O32 failed closed; O321 prepared
+## Current status (2026-10-29): O321 actual PASS; next is canonical baseline digest + P0 review
 
-O32 reported zero filters/callouts against known counts 498/90 and aborted its expected-count gate; final host isolation guard passed. O321 corrects nested collection detection by immediate parent name and reads only the same pinned snapshots. SHA-256: `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`. Authorization remains NOT_GRANTED; production NO-GO.
+O321 was actually run and passed all six expected collection counts and content-multiset comparisons: filters 498, providers 13, providercontexts 335, layers 99, callouts 90, sublayers 22; each changed-item count is 0. Both existing snapshots are 1,782,883 bytes, netevents option fingerprint matches O2, Guest physical NICs=0, original failure evidence preserved, and final HOST isolation guard passed. No WFP writes/options writes or network probes occurred. Actual evidence: [O321 record](../A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md). Next safe work is a canonical aggregate policy-object digest from the same existing snapshots and the P0 pre-write review packet. Authorization remains NOT_GRANTED; production NO-GO.
 
 ---
 
