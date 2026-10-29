@@ -1,6 +1,6 @@
 # A750 P0G2 — Read-only existing WFP event availability check
 
-**2026-10-29 JST. DESIGN COMPLETE; SEPARATE SOURCE DRAFT AUTHORED; COMPILE-ONLY CI PENDING. NOT RUN. No diagnostic option changes are permitted.**
+**2026-10-29 JST. DESIGN COMPLETE; SOURCE DRAFT AUTHORED; WINDOWS COMPILE-ONLY PASSED; NOT LINKED OR RUN. No diagnostic option changes are permitted.**
 
 ## Purpose
 
@@ -26,6 +26,18 @@ The separate source draft is [`wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObser
 - It enumerates only pre-existing events from a fixed 30-minute UTC window and at most 64 records, using `FwpmNetEventCreateEnumHandle0` and `FwpmNetEventEnum2`. Microsoft documents that enumeration returns events logged before the enum handle was created; it is not a live subscription and cannot prove future-case attribution. [Microsoft: `FwpmNetEventEnum0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmneteventenum0) · [Microsoft: `FWPM_NET_EVENT_ENUM_TEMPLATE0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_net_event_enum_template0)
 - For classify-drop and classify-allow records, it checks timestamp, nonzero filter/layer identifiers, required header flags, and exact raw AppID-blob SHA-256 against the already pinned target/non-target AppID identities. It exports only aggregate counts and state markers, never addresses, AppID bytes, user IDs, filter IDs, layer IDs, or raw payloads. The relevant event structure contains timestamp/type and classify records expose filter ID/layer ID. [Microsoft: `FWPM_NET_EVENT2`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_net_event2) · [Microsoft: `FWPM_NET_EVENT_CLASSIFY_DROP2`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_net_event_classify_drop2) · [Microsoft: `FWPM_NET_EVENT_CLASSIFY_ALLOW0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_net_event_classify_allow0)
 - Hitting the 64-record cap is treated as inconclusive rather than a complete enumeration. API cleanup failure also prevents a success classification.
+
+### Immutable observer source identity and compile-only result
+
+| Field | Value |
+|---|---|
+| Source | `wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp` |
+| Git blob SHA-1 | `010b94462d265313124acab3f2ad06edd4c31f47` |
+| SHA-256 reported by Windows CI | `4CB010A6B7D6345CDDD06E290F5882162E953AF8A6D9AE1493801034096A602A` |
+| Bytes | 15,950 |
+| CI run | [40864053332](https://github.com/KleeCat/claude-network-guard/actions/runs/40864053332) |
+
+The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c` and emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`. It did not link a binary, run the observer, access a Guest, query live WFP, or modify any diagnostic setting. The Ubuntu job passed 164 static/approval/repository tests; the source SHA/length pin was added afterward and is queued for the next static-only validation. A compile pass does not establish API runtime access or event availability.
 
 The source's default classification is a capability result only. `AVAILABLE_FOR_FUTURE_CASE_REVIEW` means at least one pre-existing event had the minimum fields and matched one of the fixed AppID identities; it does not mean that the event came from a future experiment or that a filter caused a particular outcome. A future observer run must still be wrapped by the full HOST/Guest guard and must report current clock/timezone.
 
@@ -58,4 +70,4 @@ The original FIX11 candidate remains rejected as-is because its target path/hash
 
 The authorization manifest remains unchanged: `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`. Do not compile a writer-enabled build, invoke `--lab-apply`, create/delete/modify WFP objects, change diagnostic settings, or run active target/non-target cases until the human explicitly approves the exact reviewed scope through the approved authorization process.
 
-**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_AUTHORED=True`; `P0G2_OBSERVER_COMPILE_ONLY_PENDING=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_AUTHORED=True`; `P0G2_OBSERVER_COMPILE_ONLY_PASS=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
