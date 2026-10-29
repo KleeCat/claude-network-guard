@@ -239,6 +239,24 @@ std::wstring NonTargetExePath() {
     return LocalAppDataBase() + L"\\CNG-A750L-NonTarget-L1\\CNG-NonTargetProbe.exe";
 }
 
+void RequireNoReparseAncestors(const std::wstring& filePath) {
+    if (filePath.size() < 3 || filePath[1] != L':')
+        throw std::runtime_error("A750P0_ABORT_PATH_NOT_LOCAL_DRIVE");
+    const std::size_t last = filePath.find_last_of(L'\\\\');
+    if (last == std::wstring::npos)
+        throw std::runtime_error("A750P0_ABORT_PATH_HAS_NO_PARENT");
+    const std::wstring parent = filePath.substr(0, last);
+    for (std::size_t end = 3; end <= parent.size();) {
+        const std::size_t next = parent.find(L'\\\\', end);
+        const std::wstring component = parent.substr(0, next == std::wstring::npos ? parent.size() : next);
+        const DWORD attrs = GetFileAttributesW(component.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+            throw std::runtime_error("A750P0_ABORT_PATH_ANCESTOR_INVALID_OR_REPARSE");
+        if (next == std::wstring::npos) break;
+        end = next + 1;
+    }
+}
+
 void RequireOrdinaryFile(const std::wstring& path, bool directory) {
     const DWORD attrs = GetFileAttributesW(path.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES)
@@ -1048,12 +1066,11 @@ void ApplyTemporaryFilters(const std::wstring& path, const std::wstring& nonTarg
     const ULONGLONG startedAt = a750p0StartedAt;
     std::wcout << L"LAB_RULEACTIVE_READY cooperative_budget_seconds=60 hard_deadline=UNVERIFIED"
                << L" probe_timeout_ms=" << kProbeTimeoutMs << L"\n" << std::flush;
-    unsigned mismatches = 0;
     for (const auto& test : cases) {
         if (GetTickCount64() - startedAt >= kMaxActiveMs)
             throw std::runtime_error("LAB_ONLY: RuleActive session safety deadline exceeded");
         RequireNoLiveNetworkAdapters();
-        RequirePinnedProbeHash(path); // Recheck the exact executable before each spawn.
+        // Both exact EXE handles remain open with FILE_SHARE_READ only; the pinned file objects cannot be opened for write/delete while this phase runs.
         std::wcout << L"LAB_RULEACTIVE_PROBE_BEGIN " << test.name << L"\n" << std::flush;
         const ProbeResult observed = RunPinnedProbe(path, test.arguments);
         PrintProbeOutput(observed.output);
