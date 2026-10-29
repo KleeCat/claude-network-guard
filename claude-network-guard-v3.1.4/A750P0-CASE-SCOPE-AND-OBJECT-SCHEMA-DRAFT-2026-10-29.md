@@ -48,7 +48,7 @@ All GUIDs above are proposed stable identifiers only. O323 must verify they do n
 
 ## 6. Pre-write blockers and human gate
 
-- O323 read-only collision check against both existing snapshots has not run yet; exact launcher and plan are pinned at [P0G1 script](wfp_lab/A750P0G1-HOST-READONLY-GUID-COLLISION-PREFLIGHT.ps1) and [P0G1 plan](A750P0G1-BASELINE-GUID-COLLISION-PREFLIGHT-2026-10-29.md).
+- P0G1 read-only collision check against both existing snapshots has not run yet; exact launcher: [script](wfp_lab/A750P0G1-HOST-READONLY-GUID-COLLISION-PREFLIGHT.ps1), Git blob `6e4cab080a23c79a4b37d2a4e9ba3c20391fd0f8`, SHA-256 `9054A183405C0B0B05986682390A6F983876AE71A1A14AD6F8C24F593FB23EE0`, size 8,610 bytes; [plan](A750P0G1-BASELINE-GUID-COLLISION-PREFLIGHT-2026-10-29.md).
 - Corrected writer source has not been authored, hash-pinned, compiled, or run; that work must not start until the object schema and the two decisions above are accepted.
 - Manifest `a732_wfp_guest_approval_manifest.json` remains blob `177720f9a90addf2fb973d5d5367cced16152df7`, `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`.
 - This draft is not approval. No `--lab-apply`, no WFP writes, no WFP diagnostic-option changes, no VM/network mutations.
