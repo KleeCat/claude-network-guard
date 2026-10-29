@@ -20,7 +20,7 @@
 
 实际 A.7.50O2 生成了两份各 1,782,883 字节的 WFP 状态快照，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。两者不同；XML Fragment 扫描成功，但原计数器寻找字面 `<filter>` 等元素导致所有对象计数为 0，不能据此认定 WFP 状态为空。`netevents` 选项指纹前后相同，Host/Guest 隔离复核通过，没有 WFP 写入或网络探测。
 
-A.7.50O3 与 O31 已实际完成；O31 将差异定位到会话元数据与采集时间，完整记录见 [O31 实测结果](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md)。下一步为 [A.7.50O32 逐对象内容比较](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md)，只读取现有快照。授权仍 `NOT_GRANTED`，生产 NO-GO。
+A.7.50O3、O31、O321 均已实际完成；O31 将原始哈希差异定位到会话元数据与采集时间，O321 进一步证明六类策略对象内容多重集一致。下一步为 O322 生成可复用聚合摘要，并使用 P0 预写审查包梳理候选 writer 与人类授权边界。授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 
