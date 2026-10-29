@@ -35,6 +35,8 @@ constexpr char kNonTargetAppIdSha256[] =
     "8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2";
 constexpr UINT32 kTargetAppIdBytes = 184;
 constexpr UINT32 kNonTargetAppIdBytes = 196;
+std::string gWindowStartFiletime = "unknown";
+std::string gWindowEndFiletime = "unknown";
 
 struct Counters {
     UINT32 enumerated = 0;
@@ -148,6 +150,8 @@ void PrintSummary(const char* classification, const char* reason,
     std::cout << "P0G2_COLLECTION_ENABLED=" << collectionState << "\n";
     std::cout << "P0G2_KEYWORD_MASK=" << keywordMask << "\n";
     std::cout << "P0G2_WINDOW_SECONDS=" << kWindowSeconds << "\n";
+    std::cout << "P0G2_WINDOW_START_FILETIME=" << gWindowStartFiletime << "\n";
+    std::cout << "P0G2_WINDOW_END_FILETIME=" << gWindowEndFiletime << "\n";
     std::cout << "P0G2_EVENTS_ENUMERATED=" << c.enumerated << "\n";
     std::cout << "P0G2_CLASSIFY_DROP_RECORDS=" << c.classifyDrop << "\n";
     std::cout << "P0G2_CLASSIFY_ALLOW_RECORDS=" << c.classifyAllow << "\n";
@@ -232,6 +236,7 @@ int wmain() {
     ULARGE_INTEGER startTicks{};
     startTicks.LowPart = endTime.dwLowDateTime;
     startTicks.HighPart = endTime.dwHighDateTime;
+    gWindowEndFiletime = std::to_string(startTicks.QuadPart);
     const ULONGLONG windowTicks = static_cast<ULONGLONG>(kWindowSeconds) * 10000000ULL;
     if (startTicks.QuadPart <= windowTicks) {
         Counters empty{};
@@ -242,6 +247,7 @@ int wmain() {
         return 3;
     }
     startTicks.QuadPart -= windowTicks;
+    gWindowStartFiletime = std::to_string(startTicks.QuadPart);
     FILETIME startTime{};
     startTime.dwLowDateTime = startTicks.LowPart;
     startTime.dwHighDateTime = startTicks.HighPart;
