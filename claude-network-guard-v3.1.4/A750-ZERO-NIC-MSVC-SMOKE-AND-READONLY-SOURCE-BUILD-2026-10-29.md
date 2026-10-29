@@ -73,3 +73,24 @@ A750D_NO_CHANGES_PERFORMED=True
 Based on the real second-session smoke evidence (non-empty exe + no active cmd/cl/link processes, yet first `Start-Process -Wait` never returned), the **prepared and still unexecuted** writer-free `wfp_lab/A750-READONLY-COMPILE-DRYRUN-VM-ONLY.ps1` was updated in commit `fb713f091b52b3529c09495d376a3a426495fa9f`. It now invokes its pinned Guest-local `build-readonly.cmd` directly with `& $env:ComSpec /D /C $cmd`, reads `$LASTEXITCODE`, and avoids `Start-Process -Wait`/process-tree wait. No WFP writer is built, macro enabled, or apply executed.
 
 HOST `git.exe` and `gh.exe` availability both actually confirmed `True` during initial smoke preflight, but **private-repository CLI authentication** has NOT been verified. A.7.50E may read the existing smoke output/execute the exact trivial program with second Guest PowerShell Direct session; a HOST `gh api repos/KleeCat/claude-network-guard --jq .private` read-only query can test CLI access without exposing tokens. Once evidence returns, prepare pinned-source transfer into Guest.
+
+## A.7.50E actual smoke PASS
+
+Actual HOST PowerShell Direct readback (2026-10-29):
+
+```text
+A750E_HOST_GUARD_PASSED=True
+SourceVerified=True
+ExecutableBytes=111104
+ExecutableSHA256=2AEC571D0EE6DB0E4F8AEE14A05371DC850CE56B69CAEA6F357542101619CB58
+ProgramOutput=A750_MSVC_SDK_SMOKE_OK
+ProgramExitCode=0
+CompilerProcessCount=0
+GuestPhysicalAdapterCount=0
+A750E_MSVC_SDK_SMOKE_VERIFIED=True
+A750E_GITHUB_CLI_PRIVATE_REPO_READ_OK=True
+A750E_WFP_NOT_RUN=True
+A750E_NETWORK_UNCHANGED=True
+```
+
+The C++ smoke compiler/linker/SDK runtime **passed**. Host `gh` has read access to the private source repository. Next step is preparing a narrowly scoped source transfer and no-writer build in Guest. A750 CNG source build is NOT RUN yet.
