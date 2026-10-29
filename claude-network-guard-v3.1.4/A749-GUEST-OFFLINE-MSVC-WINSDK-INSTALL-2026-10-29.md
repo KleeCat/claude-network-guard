@@ -138,3 +138,26 @@ A749F_WFP_NOT_RUN=True
 Host and Guest have no Microsoft Windows Code Signing PCA 2024 intermediary; Guest Microsoft Root Certificate Authority 2010 already exists. This confirms an exact gap matching Microsoft's Visual Studio certificate installation troubleshooting, without independently proving it is the only cause of OPC InvalidCertificate. Microsoft Learn official troubleshooting 2026-01-20: https://learn.microsoft.com/en-us/troubleshoot/developer/visualstudio/installation/install-failure-2017-later-versions . Microsoft lists direct certificate URI `https://www.microsoft.com/pkiops/certs/Microsoft%20Windows%20Code%20Signing%20PCA%202024.crt` and CLI command `CertUtil -addStore CA ...`. Note the page's heading describes Trusted Root store, but the command uses `CA` (Intermediate Certification Authorities), which is the correct store for a non-self-signed intermediate; do **not** install it into Guest Root and do not touch HOST cert stores.
 
 Current next proposal: Host download official CRT into isolated D: staging folder and require certificate subject CN=Microsoft Windows Code Signing PCA 2024, issuer Microsoft Root Certificate Authority 2010, thumbprint `D30F05F637E605239C0070D1EA9860D434AC2A94` and validity. Transfer via PowerShell Direct to zero-NIC Guest, verify exact Guest cert fingerprint + SHA256 bytes, then import just that intermediate to `Cert:\LocalMachine\CA`. Verify exact imported thumbprint, Guest/HOST NIC=0, baseline checkpoint and original Lab unchanged. Separate from any installer retry. Expected outcome: trust-chain remediation, NOT MSVC installation. Never bypass signature validation or connect Guest NIC.
+
+## A.7.49G actual PASS — Microsoft Windows Code Signing PCA 2024 imported into Guest CA
+
+Actual HOST Windows PowerShell output of A.7.49G1 and G2, 2026-10-29 JST:
+
+```text
+A749G1_CERT_SHA256=FE229EFC927F6D77B738896752A21803A59736BAA17BF5BE9A50C72E219CBCD2
+A749G1_OFFICIAL_CERT_VERIFIED=True
+A749G2_HOST_PREFLIGHT_PASSED=True
+A749G2_GUEST_IMPORT_STARTED=True
+ImportedThumbprint=D30F05F637E605239C0070D1EA9860D434AC2A94
+ImportedStore=LocalMachine\CA
+CertificateSHA256=FE229EFC927F6D77B738896752A21803A59736BAA17BF5BE9A50C72E219CBCD2
+RootStoreUnchanged=True
+GuestPhysicalAdapterCount=0
+A749G2_GUEST_PCA2024_IMPORT_VERIFIED=True
+A749G2_INSTALLER_NOT_RETRIED=True
+A749G2_WFP_NOT_RUN=True
+```
+
+Official cert was downloaded to HOST `D:\VSBT22\A749G-PCA2024\Microsoft Windows Code Signing PCA 2024.crt` and its exact thumbprint and SHA-256 verified; transferred as cert bytes via PowerShell Direct and imported ONLY to the disposable Guest's `Cert:\LocalMachine\CA` (no `Root` modification). No Guest network card added. A.7.49H may now reattempt the previously failed install **once** with `--noWeb --quiet --wait --norestart`, after checking original isolation, exact installed certificate, layout integrity, MSVC/SDK absence and Guest free space. Never run WFP writers or touch the HOST's certificate store.
+
+**Status:** `A749G_PCA2024_GUEST_CA_IMPORT_PASS=True`; `A749H_INSTALL_RETRY_NOT_YET_RUN`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
