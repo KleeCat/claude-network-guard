@@ -381,6 +381,8 @@ finally {
                 $files = @()
                 $nestedDirectories = @()
                 $exeHash = $null
+                $observerProcessStillRunning = $false
+                $observerPidIdentityMismatch = $false
                 if (-not [string]::IsNullOrWhiteSpace($Directory) -and (Test-Path -LiteralPath $Directory -PathType Container)) {
                     $files = @(Get-ChildItem -LiteralPath $Directory -File -Recurse -ErrorAction Stop)
                     $nestedDirectories = @(Get-ChildItem -LiteralPath $Directory -Directory -Recurse -ErrorAction Stop)
@@ -389,6 +391,23 @@ finally {
                     $exe = Join-Path $Directory 'P0G2-ReadonlyObserver.exe'
                     if (Test-Path -LiteralPath $exe -PathType Leaf) {
                         $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
+                    }
+                    $pidFile = Join-Path $Directory 'observer.pid.txt'
+                    if (Test-Path -LiteralPath $pidFile -PathType Leaf) {
+                        $pidText = [IO.File]::ReadAllText($pidFile).Trim()
+                        $observerPid = 0
+                        if (-not [int]::TryParse($pidText,[ref]$observerPid) -or $observerPid -le 0) {
+                            $observerPidIdentityMismatch = $true
+                        } else {
+                            $running = Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId = ' + $observerPid) -ErrorAction Stop
+                            if ($null -ne $running) {
+                                if ([string]::Equals([string]$running.ExecutablePath,$exe,[StringComparison]::OrdinalIgnoreCase)) {
+                                    $observerProcessStillRunning = $true
+                                } else {
+                                    $observerPidIdentityMismatch = $true
+                                }
+                            }
+                        }
                     }
                 } else {
                     $unexpectedFiles = @()
@@ -402,6 +421,8 @@ finally {
                     UnexpectedFileCount = $unexpectedFiles.Count
                     NestedDirectoryCount = $nestedDirectories.Count
                     ObserverExeSHA256 = $exeHash
+                    ObserverProcessStillRunning = $observerProcessStillRunning
+                    ObserverPidIdentityMismatch = $observerPidIdentityMismatch
                 }
             }
             if ($finalGuestState.ComputerName -cne 'DESKTOP-PKUS0NG' -or
@@ -411,6 +432,8 @@ finally {
                 $finalGuestState.TimeZone -cne 'China Standard Time' -or
                 [int]$finalGuestState.UnexpectedFileCount -ne 0 -or
                 [int]$finalGuestState.NestedDirectoryCount -ne 0 -or
+                [bool]$finalGuestState.ObserverProcessStillRunning -or
+                [bool]$finalGuestState.ObserverPidIdentityMismatch -or
                 ([string]$finalGuestState.ObserverExeSHA256 -cne $expectedExeSha256)) {
                 throw 'A750P0G2_ABORT_FINAL_GUEST_GUARD'
             }
@@ -456,7 +479,7 @@ if ($primaryError) {
     if ($primaryError -eq 'A750P0G2_ABORT_HOST_TIMEOUT' -and $hostTimeoutCleanupPassed) {
         Write-Host 'P0G2_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE'
         Write-Host 'P0G2_REASON=HOST_TIMEOUT'
-        Write-Host 'P0G2_TIMEOUT_PROCESS_STOP_CONFIRMED=True'
+        Write-Host 'P0G2_TIMEOUT_CLEANUP_CONFIRMED=True'
         Write-Host 'P0G2_FINAL_HOST_GUARD_PASSED=True'
     } elseif ($primaryError -eq 'A750P0G2_ABORT_GUEST_WATCHDOG_TIMEOUT' -and
               $null -ne $observerResult -and $observerResult.ProcessExited) {
