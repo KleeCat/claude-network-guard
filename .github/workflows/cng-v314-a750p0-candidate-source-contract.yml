@@ -145,6 +145,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: p0g2-readonly-observer
-          path: \${{ runner.temp }}/P0G2-ReadonlyArtifact/
+          path: ${{ runner.temp }}/P0G2-ReadonlyArtifact/
           if-no-files-found: error
           retention-days: 3
