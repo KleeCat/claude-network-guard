@@ -1,0 +1,60 @@
+# A.7.50O2 — Read-only WFP state snapshot recovery after multi-root XML failure
+
+**2026-10-29 JST. The first A.7.50O execution was attempted and stopped at the XML parser. The original evidence is preserved. The corrected A.7.50O2 script is prepared and hash-pinned, but has NOT been executed yet. No WFP writes, no option changes, no network probes. Authorization remains NOT_GRANTED; production NO-GO.**
+
+## 1. Actual first-run failure and recovery handling
+
+Actual user transcript:
+
+```text
+A750O_VERIFIED_HOST_LAUNCHER=True
+A750O_HOST_PREFLIGHT_PASSED=True
+System.Xml.XmlDocument.Load failed: multiple root elements, line 48194, position 2
+A750O_ABORT_READONLY_STATE_CHECK_FAILED_NO_RETRY
+```
+
+The failure occurred in the XML parser call `XmlDocument.Load($file)`, not in a WFP write command. The first script used `netsh wfp show state file=...` to create a Guest-local XML state export and then incorrectly assumed that output is a single-root XML document. The parser error means the actual file has more than one top-level element, which `XmlDocument.Load` in document mode rejects. The HOST preflight passed. The first script did not complete the second-snapshot comparison or final HOST guard, so **do not claim A.7.50O passed**.
+
+The old evidence directory `%LOCALAPPDATA%\CNG-A750O-WfpStateStability` is deliberately retained. Do not delete it, overwrite it, or rerun the original A.7.50O launcher. It may contain the first `wfpstate-01.xml`; that raw file can include sensitive WFP/IPsec configuration and must stay in the Guest.
+
+## 2. Corrected immutable script
+
+- [`wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1`](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1)
+- Git blob SHA-1: `af3e88c4eb77806355248d2d35a9b8811109432c`
+- Raw UTF-8 SHA-256: `55B3220FCA8CCFE9D1605A08CA2854686CAA5A0D6A45CE07DC42F7A6D1DEFC5A`
+- File size: 10,057 bytes.
+
+The fix changes XML inspection to `System.Xml.XmlReader` with `ConformanceLevel.Fragment`, which permits multiple top-level XML elements. It scans elements without rewriting the file, hashing original raw bytes before the scan. A scan exception is converted to a bounded `FragmentElementScanSucceeded=false` result without emitting the exception text or local path. The HOST receives only the two file hashes, byte sizes, counts, and boolean diagnostics; the XML stays Guest-local.
+
+The new run uses a **different** evidence directory: `%LOCALAPPDATA%\CNG-A750O2-WfpStateStability-20261029`. It refuses to overwrite an existing new-stage directory. It never touches the old A.7.50O failure directory.
+
+## 3. Static safety review
+
+- Exact HOST VM UUID, active differencing disk path, zero VM NICs, empty DVD, sole pinned baseline checkpoint ID/name, original `CNG-WFP-Lab` Off, original checkpoint ID, and original connected-switch count are guarded before and after the Guest step.
+- Guest identity is checked against the expected Windows 11 Build 26300 Hyper-V VM; physical NIC count must be zero.
+- Only `netsh wfp show state` and `netsh wfp show options optionsfor=netevents` are invoked. No `netsh wfp set options`, `netsh wfp capture`, WFP engine open, filter enumeration API, filter add/delete, transaction, network probe, VM configuration mutation, or original-lab action is present.
+- Two snapshots are taken three seconds apart. Hash equality is reported but is **not required to equal** for the diagnostic to finish; a differing hash is a meaningful result requiring analysis, not a reason to blindly retry.
+- If the XML fragment scan cannot parse the state file, both snapshot hashes are still returned, the final HOST guard is run, then the script fails closed. If netevents option output fingerprints differ, that is also reported and the final HOST guard runs before failure.
+- Only the command's declared summary data leaves the Guest. Raw WFP XML is not exported, copied to HOST, or committed to GitHub.
+
+## 4. Expected markers (not yet observed)
+
+```text
+A750O2_VERIFIED_HOST_LAUNCHER=True
+A750O2_HOST_PREFLIGHT_PASSED=True
+A750O2_READONLY_STATE_STABILITY_BEGIN
+A750O2_READONLY_STATE_STABILITY_END
+A750O2_HOST_GUEST_ISOLATION_UNCHANGED=True
+A750O2_NO_WFP_POLICY_OR_OPTION_WRITES=True
+A750O2_NO_NETWORK_PROBES=True
+A750O2_ORIGINAL_A750O_EVIDENCE_PRESERVED=True
+A750O2_RAW_WFP_STATE_HASH_STABLE=True|False
+A750O2_XML_FRAGMENT_SCANS_SUCCEEDED=True
+A750O2_NETEVENTS_OPTION_FINGERPRINT_UNCHANGED=True
+A750O2_READONLY_SNAPSHOT_AND_OPTION_CHECKS_COMPLETED=True
+A750O2_PRODUCTION_NO_GO=True
+```
+
+Expected output is not proof of execution. A real operator transcript is required to close this stage.
+
+**Current status:** `A750O_FAILURE_CAUSE_IDENTIFIED=True`; `A750O_OLD_EVIDENCE_PRESERVED=True`; `A750O2_FRAGMENT_READER_STATICALLY_REVIEWED=True`; `A750O2_SCRIPT_PINNED=True`; `A750O2_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
