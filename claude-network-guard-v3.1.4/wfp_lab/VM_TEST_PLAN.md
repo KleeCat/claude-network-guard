@@ -1,8 +1,8 @@
-## A.7.50O3 实测完成；A.7.50O31 路径级差异分析待运行
+## A.7.50O31 实测完成；A.7.50O32 逐对象比较待运行
 
-A.7.50O3 实际分析了两份既有 WFP 状态 XML。结构哈希相同 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，总元素 37,201，集合计数相同（filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22）；原始哈希不同。标签级变化仅为 `processid`、`sessionkey`、`timestamp`，各 2 个变化出现；属性值未变化。`netevents` 选项指纹不变，Guest 零物理网卡，最终 HOST guard 通过，无 WFP 写入或网络探测。
+实际 O31 输出已将原始哈希差异定位到 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey`、`wfpstate/timestamp` 三条路径（各 2 个变化出现）。两份快照的结构哈希均为 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，均含 37,201 个元素；filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22 的集合计数完全一致，属性值路径变化为 0。`netevents` 选项指纹不变，Guest 物理网卡为 0，原失败证据保留，最终 HOST guard 通过。
 
-下一步 [A.7.50O31 记录](../A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md) 与 [只读脚本](A750O31-HOST-READONLY-SNAPSHOT-PATH-DIFF.ps1) 将按 XML 元素祖先路径归因变化，只输出标签路径和计数，不输出原始值、不重新采集快照。当前待运行；A.7.32 授权仍 `NOT_GRANTED`。
+下一步 [A.7.50O32 记录](../A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md) 与 [只读脚本](A750O32-HOST-READONLY-POLICY-OBJECT-DIFF.ps1) 将逐项比较六类策略对象集合的规范化内容哈希，只输出计数和一致性结果，不导出原始值、不重新采集快照。当前待运行；A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 ## 历史记录：A.7.50O2 快照采集完成及旧计数器错误（已由上方实际结果更新）
