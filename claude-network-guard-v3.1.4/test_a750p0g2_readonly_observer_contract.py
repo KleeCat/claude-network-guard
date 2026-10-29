@@ -11,7 +11,7 @@ HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp"
 BODY = SOURCE.read_text(encoding="utf-8")
 OBSERVER_SHA256 = "PENDING_AFTER_CLEANUP_FIX"
-OBSERVER_BYTES = 15950
+OBSERVER_BYTES = 16295
 
 
 class A750P0G2ReadOnlyObserverContractTests(unittest.TestCase):
@@ -69,7 +69,7 @@ class A750P0G2ReadOnlyObserverContractTests(unittest.TestCase):
 
     def test_enum_create_failure_closes_enum_before_engine(self):
         block = BODY[BODY.index("if (code != ERROR_SUCCESS || !enumeration.value) {"):]
-        block = block[:block.index("\\n    Counters counters{};")]
+        block = block[:block.index("\n    Counters counters{};")]
         enum_close = block.index("enumeration.CloseOnce()")
         engine_close = block.index("engine.CloseOnce()")
         self.assertLess(enum_close, engine_close)
