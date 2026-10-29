@@ -4,18 +4,18 @@ O32 reported zero filters/callouts against known counts 498/90 and aborted its e
 
 ---
 
-## A.7.50O31 实测完成；A.7.50O32 逐对象比较待运行
+## 历史状态：A.7.50O31 实测完成；A.7.50O32 后来按预期计数门禁中止
 
 实际 O31 输出已将原始哈希差异定位到 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey`、`wfpstate/timestamp` 三条路径（各 2 个变化出现）。两份快照的结构哈希均为 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，均含 37,201 个元素；filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22 的集合计数完全一致，属性值路径变化为 0。`netevents` 选项指纹不变，Guest 物理网卡为 0，原失败证据保留，最终 HOST guard 通过。
 
-下一步 [A.7.50O32 记录](../A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md) 与 [只读脚本](A750O32-HOST-READONLY-POLICY-OBJECT-DIFF.ps1) 将逐项比较六类策略对象集合的规范化内容哈希，只输出计数和一致性结果，不导出原始值、不重新采集快照。当前待运行；A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
+原 A.7.50O32 实际运行后因 filters/callouts 计数为零而中止，旧版不得重复运行。下一步是 [A.7.50O321 修正版](A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)，仍只读取两份现有快照并核对全部六类集合的精确计数；A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 ## 历史记录：A.7.50O2 快照采集完成及旧计数器错误
 
 A.7.50O2 两份快照均为 1,782,883 字节，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。哈希不同，XML Fragment 扫描成功，但原计数器按字面 `filter/provider/sublayer/callout` 元素计数，错误地全部返回 0。`netevents` 选项指纹保持不变，Host/Guest 最终隔离复核通过。原始 XML 仍在 Guest，不能重跑或删除旧证据。
 
-O3/O31 已实际完成；差异仅定位于 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey`、`wfpstate/timestamp` 三条路径。下一步是 [A.7.50O32](../A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md) 的六类策略对象内容多重集比较。A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
+O3/O31 已实际完成；差异仅定位于 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey`、`wfpstate/timestamp` 三条路径。后续 O32 已因错误识别嵌套集合而中止；现在改由 [A.7.50O321](A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1) 执行六类策略对象内容多重集比较。A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 
@@ -26,7 +26,7 @@ O3/O31 已实际完成；差异仅定位于 `wfpstate/sessions/item/processid`�
 
 原 A.7.50O 在 HOST 预检后因 WFP 状态 XML 多根元素而中止，第二份快照和最终 HOST guard 未完成。保留 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability`，不得重跑原脚本。
 
-A.7.50O2 在独立目录中生成两份快照并通过最终 HOST 隔离复核，但旧计数逻辑导致整体验收中止。后续 O3/O31 已完成现有快照差异分析，下一步为 O32 逐对象比较。完整历史见 [恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md)。授权仍 `NOT_GRANTED`，生产 NO-GO。
+A.7.50O2 在独立目录中生成两份快照并通过最终 HOST 隔离复核，但旧计数逻辑导致整体验收中止。后续 O3/O31 已完成现有快照差异分析，下一步为 O321 逐对象比较。完整历史见 [恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md)。授权仍 `NOT_GRANTED`，生产 NO-GO。
 ## A.7.50M 实测通过：独立合成程序的 WFP AppID 身份已区分
 
 实际 A.7.50M PowerShell Direct 只读结果：目标 AppID SHA256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节）；非目标 AppID SHA256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节）；两者不同。零 Guest 物理网卡，WFP filter writes / enum / network probes 均为 0，Host/Guest isolation pass。详见 [A.7.50M 实测记录](../A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。
