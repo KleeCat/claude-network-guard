@@ -1,3 +1,19 @@
+# A.7.50O32 actual failure; A.7.50O321 corrected script prepared
+
+**Actual O32 execution failed closed; do not interpret its result as equality of all six collections.** The exact snapshot hashes and lengths matched. Providers=13, providercontexts=335, layers=99, and sublayers=22 each had zero changed item-hash occurrences. Filters and callouts were both counted as zero, contradicting O3's verified counts of 498 and 90. `ExpectedCollectionCountsMatchA750O3=False`, so final Guest acceptance aborted; the final HOST/Guest isolation guard passed. The netevents option fingerprint matched O2; Guest physical NICs=0; no WFP writes/options writes/network probes; original failure evidence remains.
+
+O32's bug was requiring a root-only parent path ending in `wfpstate/filters` or `wfpstate/callouts`. O3's successful counter uses the immediate parent element name, because those collections are nested in the actual XML. A new immutable correction uses the same immediate-parent-name rule and retains exact count guards.
+
+## O321 corrected script
+
+- [A.7.50O321 script](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)
+- Git blob SHA-1: `c3f51341070ae2c1d4894c44a0f0c0e3490138b6`
+- SHA-256: `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`
+- Size: 13,750 bytes.
+- It reads only the two existing snapshots, requires filters=498, providers=13, providercontexts=335, layers=99, callouts=90, sublayers=22, compares per-item canonical hash multisets, keeps raw values Guest-local, and runs the final HOST guard in `finally`.
+- No new WFP capture, policy/option writes, network probes, or VM configuration changes. The script is prepared but not yet run.
+
+---
 # A.7.50O32 — Canonical per-object comparison of existing WFP policy collections
 
 **2026-10-29 JST. PREPARED / NOT RUN.** A.7.50O31 successfully localized all observed raw snapshot differences to three XML paths. This stage further checks whether each policy collection item has identical canonical content across the two already-captured snapshots. It reads only the existing Guest-local XML files, pinned by exact SHA-256 and byte length. It does not capture a new WFP state snapshot.
