@@ -1,3 +1,11 @@
+## A.7.50M 实测通过：独立合成程序的 WFP AppID 身份已区分
+
+实际 A.7.50M PowerShell Direct 只读结果：目标 AppID SHA256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节）；非目标 AppID SHA256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节）；两者不同。零 Guest 物理网卡，WFP filter writes / enum / network probes 均为 0，Host/Guest isolation pass。详见 [A.7.50M 实测记录](../A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。
+
+这只证明两条合成路径有不同 WFP AppID 指纹，不代表任何 WFP 过滤器的运行时命中、非目标放行或回滚。A.7.32 authorization 仍 `NOT_GRANTED`。
+
+---
+
 ## A.7.50M 下一步：仅两份合成 EXE 的 WFP AppID 只读指纹核验（未执行）
 
 已在 A.7.50L 实际完成的独立非目标 Probe 本机 TCP/UDP 基线 **5/5 PASS** 后，仅针对两个已固定哈希的合成 EXE 准备 [A.7.50M AppID 读取计划](../A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。该阶段使用 Windows 用户态 `FwpmGetAppIdFromFileName0` 和 `FwpmFreeMemory0`，在精确零网卡 Guest 中查询并 SHA-256 散列两个 WFP AppID blob，确认路径对应的 WFP 标识是否真的不同；不导出原始路径/标识，不执行任一 Probe，不编译原生 WFP writer，不添加/删除过滤器。
