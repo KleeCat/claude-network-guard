@@ -1,4 +1,10 @@
-## A.7.50O 实测中止，A.7.50O2 已修正并固定哈希（待运行）
+## A.7.50O2 快照采集完成；对象计数错误，A.7.50O3 待运行
+
+A.7.50O2 两份快照均为 1,782,883 字节，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。哈希不同，XML Fragment 扫描成功，但原计数器按字面 `filter/provider/sublayer/callout` 元素计数，错误地全部返回 0。`netevents` 选项指纹保持不变，Host/Guest 最终隔离复核通过。原始 XML 仍在 Guest，不能重跑或删除旧证据。
+
+已准备 [A.7.50O3 现有快照差异分析记录](../A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) 和 [固定哈希只读脚本](A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)。O3 只读已有两份 XML，不再生成快照。A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
+
+---
 
 实际 A.7.50O 在 HOST 预检通过后，于 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而中止；第二份快照与最终 HOST guard 未完成。保留原目录 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability`，不得重跑原脚本。
 
