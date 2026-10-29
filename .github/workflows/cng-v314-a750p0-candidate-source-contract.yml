@@ -28,9 +28,10 @@ jobs:
           body = p.read_bytes()
           bootstrap = (b"  push:\n    paths:\n"
                        b"      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'\n")
-          if body.count(bootstrap) != 1:
-              raise SystemExit("A750P0_BOOTSTRAP_TRIGGER_NOT_UNIQUE")
-          p.write_bytes(body.replace(bootstrap, b""))
+          if body.count(bootstrap) == 1:
+              p.write_bytes(body.replace(bootstrap, b""))
+          elif b"on:\\n  workflow_dispatch:\\npermissions:" not in body:
+              raise SystemExit("A750P0_WORKFLOW_NEITHER_BOOTSTRAP_NOR_MANUAL_ONLY")
           PY
           cd claude-network-guard-v3.1.4
           python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
