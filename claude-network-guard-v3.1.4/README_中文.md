@@ -1,3 +1,10 @@
+## A.7.50O：只读 WFP 状态快照稳定性检查已准备（尚未运行）
+
+已准备固定哈希的 [A.7.50O 只读 WFP 状态快照脚本]( A750O-READONLY-WFP-STATE-STABILITY-PREPARED-2026-10-29.md )。它在新 Guest 内运行两次 `netsh wfp show state file=...`，仅向 HOST 返回状态 XML 的 SHA-256、字节数和 filter/provider/sublayer/callout 元素计数；原始 XML 留在 Guest 内，不上传、不输出。它还读取 `netsh wfp show options optionsfor=netevents` 前后指纹，不调用 `set options` 或 `capture`。此项只为未来可能的前后状态比较检查快照是否稳定，**尚未执行**，不修改 WFP。
+
+此前 A.7.50L 的非目标回环 5/5 PASS 和 A.7.50M 两个 AppID 指纹不同均为真实实测；WFP writer / `--lab-apply` 仍未授权，生产 NO-GO。
+
+---
 ## 2026-10-29 A.7.50M 实测通过：两个合成程序的 WFP AppID 指纹不同
 
 用户实际 PowerShell Direct 输出确认：目标 Probe AppID SHA-256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节），独立非目标 Probe AppID SHA-256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节），`A750M_TWO_WFP_APPID_HASHES_DISTINCT_VERIFIED=True`。Guest 物理网卡为 0，未执行 WFP 过滤器枚举、写入或网络探测，Host/Guest 隔离复核通过。
