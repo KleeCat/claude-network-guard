@@ -32,17 +32,17 @@ The separate source draft is [`wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObser
 | Field | Value |
 |---|---|
 | Source | `wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp` |
-| Git blob SHA-1 | `59ea9e1c60d73665f6e06427af0de099597342ff` |
-| SHA-256 reported by Windows CI | `201E3FDD0BED505D8D40BBD107C57FC265B51AA38487F2F6510D0D4080530711` |
-| Source bytes | 16,693 |
-| Executable SHA-256 | `A66C10F9E35D1F594E083F8623B5B471DE316C4AF0862CEC917D7C8C7BD8234B` |
+| Git blob SHA-1 | `acfe81118a24859c0f4bde281149c5bdef68ead7` |
+| SHA-256 reported by Windows CI | `866B34B81FA12F9B6F699C2C709BEC75D4C4227F18E551892561D04D064F44C9` |
+| Source bytes | 16,725 |
+| Executable SHA-256 | `FF6846CF2FB8DF3C1232475FB69619BB62C18A2C5F548EF27E2C68EFECA127C9` |
 | Executable bytes | 289,792 |
-| Artifact | `p0g2-readonly-observer`, ID `12897241920` |
-| CI run | [40874132642](https://github.com/KleeCat/claude-network-guard/actions/runs/40874132642) |
-| Artifact ZIP SHA-256 | `cc6a2c81b06b4885162ca07e7f1e6e34ba13c571c9d35713d191b50844b12652` |
+| Artifact | `p0g2-readonly-observer`, ID `12896864425` |
+| CI run | [40875507111](https://github.com/KleeCat/claude-network-guard/actions/runs/40875507111) |
+| Artifact ZIP SHA-256 | `da86f82ba8283b8e810423eaaef18bd6da27e85c23cf28faf6c2b2ae95dcc759` |
 | Source/manifest verification | [Windows CI job](https://github.com/KleeCat/claude-network-guard/actions/runs/40874132642) |
 
-The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c`, linked a separate read-only executable, audited its import table against the forbidden WFP-write/network/process-launch API list, and uploaded the executable plus manifest. It emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`, `P0G2_OBSERVER_LINKED_NOT_RUN=True`, and `P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True`. The Ubuntu job passed 174 static/approval/repository tests. The executable was **not run**, did not access a Guest or query live WFP, and did not modify any diagnostic setting. Compile/link/import review does not establish runtime access or event availability.
+The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c`, linked a separate read-only executable, audited its import table against the forbidden WFP-write/network/process-launch API list, and uploaded the executable plus manifest. It emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`, `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `P0G2_CAP_REACHED_IS_INCONCLUSIVE=True`, and `P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True`. The Ubuntu job passed 174 static/approval/repository tests. The executable was **not run**, did not access a Guest or query live WFP, and did not modify any diagnostic setting. Compile/link/import review does not establish runtime access or event availability.
 
 ### HOST launcher source identity
 
@@ -91,4 +91,4 @@ The original FIX11 candidate remains rejected as-is because its target path/hash
 
 The authorization manifest remains unchanged: `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`. Do not compile a writer-enabled build, invoke `--lab-apply`, create/delete/modify WFP objects, change diagnostic settings, or run active target/non-target cases until the human explicitly approves the exact reviewed scope through the approved authorization process.
 
-**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_SHA256=201E3FDD0BED505D8D40BBD107C57FC265B51AA38487F2F6510D0D4080530711`; `P0G2_OBSERVER_EXE_SHA256=A66C10F9E35D1F594E083F8623B5B471DE316C4AF0862CEC917D7C8C7BD8234B`; `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `HOST_LAUNCHER_SHA256=B8554D49C67AA3F397FD949F8CF83973B1D4A7B0F13766E0C8871D17394B9F3A`; `HOST_TIMEOUT_WRAPPER_NOT_YET_RUN=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_SHA256=866B34B81FA12F9B6F699C2C709BEC75D4C4227F18E551892561D04D064F44C9`; `P0G2_OBSERVER_EXE_SHA256=FF6846CF2FB8DF3C1232475FB69619BB62C18A2C5F548EF27E2C68EFECA127C9`; `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `HOST_LAUNCHER_SHA256=B8554D49C67AA3F397FD949F8CF83973B1D4A7B0F13766E0C8871D17394B9F3A`; `HOST_TIMEOUT_WRAPPER_NOT_YET_RUN=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
