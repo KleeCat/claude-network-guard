@@ -64,4 +64,4 @@ A750O32_PRODUCTION_NO_GO=True
 
 Interpretation: if every section reports `ChangedItemHashOccurrences=0`, the canonical item-content multisets for these six policy collections match across the two captured snapshots, which is stronger evidence than structure equality alone. This still does not prove real traffic behavior, correct WFP arbitration, or production leak prevention. Any nonzero item difference must be investigated before advancing.
 
-**Historical plan status superseded by actual O32 execution:** `A750O32_ACTUAL_RUN_ABORTED_EXPECTED_COUNTS=False`; `A750O32_FINAL_HOST_GUARD_PASSED=True`; `A750O321_SCRIPT_PINNED=True`; `A750O321_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+**Historical O32 failure status, superseded by O321 actual PASS:** `A750O32_ACTUAL_RUN_ABORTED_EXPECTED_COUNTS=False`; `A750O32_FINAL_HOST_GUARD_PASSED=True`; `A750O321_POLICY_OBJECT_MULTISETS_EQUAL=True`; `A750O321_FINAL_HOST_GUARD_PASSED=True`; `A750O322_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
