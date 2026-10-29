@@ -409,6 +409,11 @@ finally {
                             }
                         }
                     }
+                    $matchingObserverProcesses = @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop |
+                        Where-Object { [string]::Equals([string]$_.ExecutablePath,$exe,[StringComparison]::OrdinalIgnoreCase) })
+                    if ($matchingObserverProcesses.Count -gt 0) {
+                        $observerProcessStillRunning = $true
+                    }
                 } else {
                     $unexpectedFiles = @()
                 }
