@@ -1,3 +1,10 @@
+## A.7.50O：只读 WFP 状态快照稳定性检查已准备（尚未运行）
+
+已准备固定哈希的 [A.7.50O 只读 WFP 状态快照脚本]( A750O-READONLY-WFP-STATE-STABILITY-PREPARED-2026-10-29.md )。它在新 Guest 内运行两次 `netsh wfp show state file=...`，仅向 HOST 返回状态 XML 的 SHA-256、字节数和 filter/provider/sublayer/callout 元素计数；原始 XML 留在 Guest 内，不上传、不输出。它还读取 `netsh wfp show options optionsfor=netevents` 前后指纹，不调用 `set options` 或 `capture`。此项只为未来可能的前后状态比较检查快照是否稳定，**尚未执行**，不修改 WFP。
+
+此前 A.7.50L 的非目标回环 5/5 PASS 和 A.7.50M 两个 AppID 指纹不同均为真实实测；WFP writer / `--lab-apply` 仍未授权，生产 NO-GO。
+
+---
 ## 2026-10-29 A.7.50L 已实际执行：独立非目标合成程序 L1 基线 5/5 PASS
 
 **用户实际 HOST 管理员 PowerShell 回传**表明 A.7.50L 在新建零网卡可丢弃 Guest 成功：独立非目标 C++ 程序 MSVC 编译退出码 `0`，`A750L_NO_WFP_IMPORTS_IN_NON_TARGET_BINARY=True`，程序 SHA-256 `E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE`（289792 字节），与原目标 Probe `9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF` 分开。TCP4 7898/7899、UDP4 7898、TCP6 7898、UDP6 7898 五个 `127.0.0.1` / `::1` 固定案例均 `EXIT=0;SUCCESS=True`，脚本退出码 `0`，测试监听器结束且端口释放 `A750L_TEST_PORTS_STILL_BOUND=0`；Guest 物理网卡=0，HOST 后置 VM/原实验机/检查点隔离复核通过。
