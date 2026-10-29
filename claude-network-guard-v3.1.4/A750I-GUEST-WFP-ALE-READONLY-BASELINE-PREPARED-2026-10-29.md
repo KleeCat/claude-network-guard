@@ -1,6 +1,6 @@
 # A.7.50I — Guest-only WFP ALE_AUTH_CONNECT V4/V6 read-only baseline inventory
 
-**2026-10-29 JST. PREPARED / STATIC REVIEW ONLY. NOT COMPILED OR EXECUTED. WFP WRITER NOT APPROVED. PRODUCTION NO-GO.**
+**2026-10-29 JST actual update: Native compilation and Guest-only read-only WFP ALE enumeration succeeded, but final HOST postcheck failed due to a mixed PowerShell result array. A.7.50I2 read-only postcheck pending. WFP WRITER NOT APPROVED; PRODUCTION NO-GO.** Earlier PREPARED sections preserved as historical plans.
 
 ## Grounded prior evidence
 
@@ -44,3 +44,37 @@ Counts are a limited read-only **policy snapshot**. A success would NOT establis
 Current `a732_wfp_guest_approval_manifest.json` remains `authorization.state=NOT_GRANTED`. Any WFP writer / `--lab-apply` requires separate exact-scope user authorization and independent rollback/evidence review. **A.7.50I readiness is NOT authorization for WFP mutation.**
 
 **State:** `A750H_L1_LOOPBACK_PASS=True`; `A750I_STATIC_SOURCE_PREPARED=True`; `A750I_NATIVE_BUILD_NOT_RUN=True`; `A750I_ENUM_NOT_RUN=True`; `WFP_WRITER_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+
+## A.7.50I actual Guest enumeration PASS, final HOST postcheck blocked by result-shape error
+
+**Actual user HOST administrator Windows PowerShell transcript, 2026-10-29 JST. This section supersedes the earlier `NOT RUN` preparation banner and sections; final HOST postcheck was NOT completed by the original script.**
+
+```text
+A750I_VERIFIED_HOST_LAUNCHER=True
+A750I_HOST_PREFLIGHT_PASSED=True
+A750I_HOST_PINNED_READONLY_SOURCE_VERIFIED=True
+A750I_GUEST_PREFLIGHT_PASSED=True
+A750I_GUEST_SOURCE_SHA256_VERIFIED=True
+A750I_GUEST_READONLY_COMPILATION_STARTED=True
+A750I_COMPILE_EXIT_CODE=0
+A750I_ONLY_SIX_WFP_READONLY_IMPORTS_VERIFIED=True
+A750I_ENUM_EXIT_CODE=0
+A750I_ALE_AUTH_CONNECT_V4_READABLE=50;BLOCK=8;PERMIT=40;OTHER=2
+A750I_ALE_AUTH_CONNECT_V6_READABLE=74;BLOCK=8;PERMIT=64;OTHER=2
+A750I_GUEST_READONLY_RESULT_BEGIN
+[
+  {"value":"A750I-WFP-ALE-READONLY-INVENTORY.cpp","PSComputerName":"CNG-A7-Disposable-Offline-20261028"},
+  {"CompilerExitCode":0,"EnumExitCode":0,"ReadOnlyExeSHA256":"2E66ED1522CDEB3D51932E6F9A06CFAD322CC5E2111C6B50962028FBA34E43DE","LayerCountSummaries":["A750I_ALE_AUTH_CONNECT_V4_READABLE=50;BLOCK=8;PERMIT=40;OTHER=2","A750I_ALE_AUTH_CONNECT_V6_READABLE=74;BLOCK=8;PERMIT=64;OTHER=2"],"GuestPhysicalNICs":0,"WfpWriteApiImportsAbsent":true,"NoWfpWriterOrNetworkProbeExecuted":true}
+]
+A750I_GUEST_READONLY_RESULT_END
+在此对象上找不到属性“CompilerExitCode”。 PropertyNotFoundStrict at host launcher line 208.
+A750I_ABORT_READONLY_STAGE_FAILED_NO_AUTO_RETRY
+```
+
+**Meaning:** Both Guest native compilation and the read-only `FwpmFilterEnum0` enumeration returned 0. The import allowlist checked the six enumerator/engine lifetime WFP APIs and found no WFP writer imports. The per-layer readable filter counts are V4=50 (BLOCK 8, PERMIT 40, OTHER 2), V6=74 (BLOCK 8, PERMIT 64, OTHER 2), total=124 (BLOCK 16, PERMIT 104, OTHER 4) **at the time of enumeration and with the then-current caller's read permissions**. The Guest zero physical NIC was checked and reported during enumeration. This is a policy inventory and does not prove filter attribution, rule matching, denied connections, direct-leak prevention, or unchanged global WFP state.
+
+**Actual host PowerShell failure:** Guest script returned two success-stream objects: a compiler stdout string (`A750I-WFP-ALE-READONLY-INVENTORY.cpp`) and the expected PSCustomObject with actual count summaries. HOST `$result` therefore became an array. In `Set-StrictMode -Version Latest`, `$result.CompilerExitCode` on the mixed array raised `PropertyNotFoundStrict`. This prevented `Assert-A750IHostGuard` and the final `A750I_READONLY_GUEST_WFP_ALE_INVENTORY_VERIFIED` marker; **do not count full end-to-end gate as passed**.
+
+**Remediation committed to repository (not rerun):** `wfp_lab/A750I-HOST-PINNED-WFP-READONLY-INVENTORY.ps1` now captures native compiler stdout *locally* and defensively selects exactly one structured Guest result object before property access. It does not change the scope or add any WFP writes. The original HOST/Guest A750I staging folders already exist, so **do not rerun either the original or patched full install/compile/enumerate script**. Instead perform a separate **read-only A750I2 postcheck** on existing source hash, executable hash, six WFP imports, exact VM NICs, disk and both checkpoint/VM guards. This must not reexecute the native enumerator.
+
+**State:** `A750I_GUEST_ENUM_SUCCESS=True`; `A750I_READABLE_COUNTS_CAPTURED=True`; `A750I_HOST_FINAL_POSTCHECK_PENDING=True`; `A7_01_WFP_WRITER_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
