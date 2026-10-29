@@ -6,7 +6,7 @@ Only leaf tags `processid`, `sessionkey`, and `timestamp` differed in the prior 
 
 Matching structure/counts and these three tag-level differences are consistent with volatile runtime metadata, but the O3 tag-only grouping does not identify the owning object paths and is **not proof that policy values are unchanged**. The next read-only step is [A.7.50O31 path-aware diff](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md), which uses the same pinned snapshots and returns only XML tag-name paths and counts.
 
-**Actual status:** `A750O3_EXISTING_SNAPSHOT_DIFF_ANALYSIS_COMPLETED=True`; `A750O3_STRUCTURE_HASHES_EQUAL=True`; `A750O3_ELEMENT_COUNTS_EQUAL=True`; `A750O3_RAW_STATE_HASHES_EQUAL=False`; `A750O3_FINAL_HOST_GUARD_PASSED=True`; `A750O31_SCRIPT_PINNED=True`; `A750O31_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+**Actual status:** `A750O3_EXISTING_SNAPSHOT_DIFF_ANALYSIS_COMPLETED=True`; `A750O3_STRUCTURE_HASHES_EQUAL=True`; `A750O3_ELEMENT_COUNTS_EQUAL=True`; `A750O3_RAW_STATE_HASHES_EQUAL=False`; `A750O3_FINAL_HOST_GUARD_PASSED=True`; `A750O31_SCRIPT_PINNED=True`; `A750O31_PATH_AWARE_DIFF_COMPLETED=True`; `A750O31_FINAL_HOST_GUARD_PASSED=True`; `A750O32_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
 
 ---
 
