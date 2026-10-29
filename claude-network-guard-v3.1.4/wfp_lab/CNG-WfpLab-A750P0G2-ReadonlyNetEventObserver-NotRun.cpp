@@ -141,11 +141,11 @@ bool TimestampInWindow(const FILETIME& timestamp, const FILETIME& start, const F
 }
 
 void PrintSummary(const char* classification, const char* reason,
-                  bool collectionEnabled, UINT32 keywordMask, const Counters& c,
-                  bool truncated, bool apiCleanupPassed) {
+                  const char* collectionState, const char* keywordMask,
+                  const Counters& c, bool truncated, bool apiCleanupPassed) {
     std::cout << "P0G2_CLASSIFICATION=" << classification << "\n";
     std::cout << "P0G2_REASON=" << reason << "\n";
-    std::cout << "P0G2_COLLECTION_ENABLED=" << (collectionEnabled ? "true" : "false") << "\n";
+    std::cout << "P0G2_COLLECTION_ENABLED=" << collectionState << "\n";
     std::cout << "P0G2_KEYWORD_MASK=" << keywordMask << "\n";
     std::cout << "P0G2_WINDOW_SECONDS=" << kWindowSeconds << "\n";
     std::cout << "P0G2_EVENTS_ENUMERATED=" << c.enumerated << "\n";
@@ -171,10 +171,10 @@ int wmain() {
     EngineHandle engine;
     DWORD code = FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, nullptr, &engine.value);
     if (code != ERROR_SUCCESS) {
-        std::cout << "P0G2_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE\n";
-        std::cout << "P0G2_REASON=ENGINE_OPEN_FAILED\n";
+        Counters empty{};
+        PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE", "ENGINE_OPEN_FAILED",
+                     "unknown", "unknown", empty, false, true);
         std::cout << "P0G2_ERROR_CODE=0x" << std::hex << code << std::dec << "\n";
-        std::cout << "P0G2_WFP_POLICY_WRITES=0\nP0G2_WFP_OPTION_WRITES=0\nP0G2_NETWORK_PROBES=0\n";
         return 3;
     }
 
@@ -185,10 +185,11 @@ int wmain() {
         collectValue.as<FWP_VALUE0>()->type != FWP_UINT32 ||
         collectValue.as<FWP_VALUE0>()->uint32 > 1) {
         const DWORD closeCode = engine.CloseOnce();
-        std::cout << "P0G2_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE\n";
-        std::cout << "P0G2_REASON=" << (closeCode == ERROR_SUCCESS ? "COLLECTION_OPTION_QUERY_FAILED_OR_UNKNOWN" : "API_CLEANUP_FAILED") << "\n";
+        Counters empty{};
+        PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
+                     closeCode == ERROR_SUCCESS ? "COLLECTION_OPTION_QUERY_FAILED_OR_UNKNOWN" : "API_CLEANUP_FAILED",
+                     "unknown", "unknown", empty, false, closeCode == ERROR_SUCCESS);
         std::cout << "P0G2_ERROR_CODE=0x" << std::hex << (code != ERROR_SUCCESS ? code : closeCode) << std::dec << "\n";
-        std::cout << "P0G2_WFP_POLICY_WRITES=0\nP0G2_WFP_OPTION_WRITES=0\nP0G2_NETWORK_PROBES=0\n";
         return 3;
     }
     const bool collectionEnabled = collectValue.as<FWP_VALUE0>()->uint32 == 1;
@@ -197,7 +198,7 @@ int wmain() {
         const DWORD closeCode = engine.CloseOnce();
         PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
                      closeCode == ERROR_SUCCESS ? "NET_EVENTS_COLLECTION_DISABLED" : "API_CLEANUP_FAILED",
-                     false, 0, empty, false, closeCode == ERROR_SUCCESS);
+                     "false", "unknown", empty, false, closeCode == ERROR_SUCCESS);
         return 3;
     }
 
@@ -207,10 +208,11 @@ int wmain() {
     if (code != ERROR_SUCCESS || !keywordValue.value ||
         keywordValue.as<FWP_VALUE0>()->type != FWP_UINT32) {
         const DWORD closeCode = engine.CloseOnce();
-        std::cout << "P0G2_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE\n";
-        std::cout << "P0G2_REASON=" << (closeCode == ERROR_SUCCESS ? "KEYWORD_OPTION_QUERY_FAILED_OR_UNKNOWN" : "API_CLEANUP_FAILED") << "\n";
+        Counters empty{};
+        PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
+                     closeCode == ERROR_SUCCESS ? "KEYWORD_OPTION_QUERY_FAILED_OR_UNKNOWN" : "API_CLEANUP_FAILED",
+                     "true", "unknown", empty, false, closeCode == ERROR_SUCCESS);
         std::cout << "P0G2_ERROR_CODE=0x" << std::hex << (code != ERROR_SUCCESS ? code : closeCode) << std::dec << "\n";
-        std::cout << "P0G2_WFP_POLICY_WRITES=0\nP0G2_WFP_OPTION_WRITES=0\nP0G2_NETWORK_PROBES=0\n";
         return 3;
     }
     const UINT32 keywordMask = keywordValue.as<FWP_VALUE0>()->uint32;
@@ -221,7 +223,7 @@ int wmain() {
         const DWORD closeCode = engine.CloseOnce();
         PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
                      closeCode == ERROR_SUCCESS ? "UNKNOWN_KEYWORD_BITS" : "API_CLEANUP_FAILED",
-                     true, keywordMask, empty, false, closeCode == ERROR_SUCCESS);
+                     "true", std::to_string(keywordMask).c_str(), empty, false, closeCode == ERROR_SUCCESS);
         return 3;
     }
 
@@ -255,10 +257,11 @@ int wmain() {
     code = FwpmNetEventCreateEnumHandle0(engine.value, &templ, &enumeration.value);
     if (code != ERROR_SUCCESS || !enumeration.value) {
         const DWORD closeCode = engine.CloseOnce();
-        std::cout << "P0G2_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE\n";
-        std::cout << "P0G2_REASON=" << (closeCode == ERROR_SUCCESS ? "ENUM_HANDLE_CREATE_FAILED" : "API_CLEANUP_FAILED") << "\n";
+        Counters empty{};
+        PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
+                     closeCode == ERROR_SUCCESS ? "ENUM_HANDLE_CREATE_FAILED" : "API_CLEANUP_FAILED",
+                     "true", std::to_string(keywordMask).c_str(), empty, false, closeCode == ERROR_SUCCESS);
         std::cout << "P0G2_ERROR_CODE=0x" << std::hex << (code != ERROR_SUCCESS ? code : closeCode) << std::dec << "\n";
-        std::cout << "P0G2_WFP_POLICY_WRITES=0\nP0G2_WFP_OPTION_WRITES=0\nP0G2_NETWORK_PROBES=0\n";
         return 3;
     }
 
@@ -337,7 +340,7 @@ int wmain() {
     if (enumerationError || !cleanupPassed) {
         PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
                      enumerationError ? "EVENT_ENUMERATION_FAILED" : "API_CLEANUP_FAILED",
-                     true, keywordMask, counters, truncated, false);
+                     "true", std::to_string(keywordMask).c_str(), counters, truncated, false);
         std::cout << "P0G2_ERROR_CODE=0x" << std::hex
                   << (enumerationError ? enumerationErrorCode : (enumCloseCode != ERROR_SUCCESS ? enumCloseCode : engineCloseCode))
                   << std::dec << "\n";
@@ -350,7 +353,7 @@ int wmain() {
     const char* reason = truncated ? "EVENT_CAP_REACHED" :
         (counters.completeCorrelatable > 0 ? "REQUIRED_FIELDS_PRESENT_IN_EXISTING_EVENTS" :
          "NO_EXISTING_EVENT_MATCHED_REQUIRED_TYPED_FIELDS");
-    PrintSummary(classification, reason, true, keywordMask, counters, truncated, true);
+    PrintSummary(classification, reason, "true", std::to_string(keywordMask).c_str(), counters, truncated, true);
     return (std::string(classification) == "AVAILABLE_FOR_FUTURE_CASE_REVIEW" ||
             std::string(classification) == "NO_USABLE_EXISTING_EVENTS") ? 0 : 3;
 }
