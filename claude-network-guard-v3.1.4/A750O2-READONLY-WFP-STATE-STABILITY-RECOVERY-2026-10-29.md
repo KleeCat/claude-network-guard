@@ -1,3 +1,9 @@
+## Latest status: O32 failed closed; O321 parser correction prepared
+
+Actual O32 returned filters=0 and callouts=0 despite O3's verified counts of 498 and 90. The expected-count gate aborted; final HOST guard passed. The other four collections matched expected counts and had zero item-hash differences. No WFP writes or network probes occurred. O321 now matches collection items by immediate parent element name and is pinned at `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`. It is prepared, not run; authorization remains `NOT_GRANTED` and production NO-GO.
+
+---
+
 ## A.7.50O31 actual PASS; A.7.50O32 per-policy-object comparison prepared
 
 A.7.50O3 and O31 completed against the same two Guest-local snapshots and passed the final HOST guard. O31 located the only path-level value differences at `wfpstate/sessions/item/processid`, `wfpstate/sessions/item/sessionkey`, and `wfpstate/timestamp`, two changed occurrences each; attribute-value path changes=0. Both snapshots have the same structure hash (`BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`), 37,201 elements, and collection counts (filters 498; providers 13; providercontexts 335; layers 99; callouts 90; sublayers 22). Raw hashes differ, while `netevents` option fingerprint is stable. No WFP writes/options writes/network probes; Guest physical NIC=0; original failure evidence preserved.
