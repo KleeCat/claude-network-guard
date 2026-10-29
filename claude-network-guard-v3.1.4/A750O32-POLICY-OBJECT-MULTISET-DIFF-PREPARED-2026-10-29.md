@@ -1,8 +1,8 @@
-# A.7.50O32 actual failure; A.7.50O321 corrected script prepared
+# A.7.50O321 actual PASS — six policy-object collection multisets match
 
-**Actual O32 execution failed closed; do not interpret its result as equality of all six collections.** The exact snapshot hashes and lengths matched. Providers=13, providercontexts=335, layers=99, and sublayers=22 each had zero changed item-hash occurrences. Filters and callouts were both counted as zero, contradicting O3's verified counts of 498 and 90. `ExpectedCollectionCountsMatchA750O3=False`, so final Guest acceptance aborted; the final HOST/Guest isolation guard passed. The netevents option fingerprint matched O2; Guest physical NICs=0; no WFP writes/options writes/network probes; original failure evidence remains.
+O32 did fail closed because its root-only parent-path matching counted filters/callouts as zero. The corrected O321 script was then executed successfully against the same two pinned snapshots. It matched expected counts and found zero changed item-hash occurrences for all six collections: filters 498/498, providers 13/13, providercontexts 335/335, layers 99/99, callouts 90/90, sublayers 22/22. The final HOST/Guest isolation guard passed; the netevents option fingerprint matched O2; Guest physical NICs=0; no WFP writes/options writes/network probes; original failure evidence remains.
 
-O32's bug was requiring a root-only parent path ending in `wfpstate/filters` or `wfpstate/callouts`. O3's successful counter uses the immediate parent element name, because those collections are nested in the actual XML. A new immutable correction uses the same immediate-parent-name rule and retains exact count guards.
+The actual result and script identity are archived in [A.7.50O321 actual recovery record](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md). The old O32 script remains an immutable failed artifact and must not be rerun.
 
 ## O321 corrected script
 
