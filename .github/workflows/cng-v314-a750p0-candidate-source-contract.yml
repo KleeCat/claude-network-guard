@@ -94,6 +94,8 @@ jobs:
           $p = 'claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp'
           $h = Get-FileHash -LiteralPath $p -Algorithm SHA256
           $n = (Get-Item -LiteralPath $p).Length
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ("P0G2_OBSERVER_SOURCE_SHA256=" + $h.Hash) -Encoding utf8
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ("P0G2_OBSERVER_SOURCE_BYTES=" + $n) -Encoding utf8
           Write-Host ('P0G2_OBSERVER_SOURCE_SHA256=' + $h.Hash)
           Write-Host ('P0G2_OBSERVER_SOURCE_BYTES=' + $n)
       - name: Record P0G2 HOST launcher source identity
@@ -159,7 +161,7 @@ jobs:
           mkdir "%RUNNER_TEMP%\P0G2-ReadonlyArtifact"
           copy /y "%RUNNER_TEMP%\P0G2-ReadonlyObserver.exe" "%RUNNER_TEMP%\P0G2-ReadonlyArtifact\P0G2-ReadonlyObserver.exe" >nul
           if errorlevel 1 exit /b 1
-          powershell -NoProfile -Command "$p='%RUNNER_TEMP%\P0G2-ReadonlyArtifact\P0G2-ReadonlyObserver.exe'; $h=Get-FileHash -LiteralPath $p -Algorithm SHA256; $n=(Get-Item -LiteralPath $p).Length; @('SHA256='+$h.Hash,'BYTES='+$n,'SOURCE_SHA256=4F971A3A05BBE077F59D739AF16F1A69AFD364756430A2DCCF8C90AC6B27BC12','SOURCE_BYTES=16321','LINKED_NOT_RUN=True','WFP_WRITES=0','OPTION_WRITES=0','NETWORK_PROBES=0') | Set-Content -LiteralPath '%RUNNER_TEMP%\P0G2-ReadonlyArtifact\manifest.txt' -Encoding ascii; Write-Host ('P0G2_OBSERVER_EXE_SHA256='+$h.Hash); Write-Host ('P0G2_OBSERVER_EXE_BYTES='+$n)"
+          powershell -NoProfile -Command "$p='%RUNNER_TEMP%\P0G2-ReadonlyArtifact\P0G2-ReadonlyObserver.exe'; $h=Get-FileHash -LiteralPath $p -Algorithm SHA256; $n=(Get-Item -LiteralPath $p).Length; @('SHA256='+$h.Hash,'BYTES='+$n,'SOURCE_SHA256=%P0G2_OBSERVER_SOURCE_SHA256%','SOURCE_BYTES=%P0G2_OBSERVER_SOURCE_BYTES%','RUN_ID=%GITHUB_RUN_ID%','LINKED_NOT_RUN=True','WFP_WRITES=0','OPTION_WRITES=0','NETWORK_PROBES=0') | Set-Content -LiteralPath '%RUNNER_TEMP%\P0G2-ReadonlyArtifact\manifest.txt' -Encoding ascii; Write-Host ('P0G2_OBSERVER_EXE_SHA256='+$h.Hash); Write-Host ('P0G2_OBSERVER_EXE_BYTES='+$n)"
           if errorlevel 1 exit /b 1
           echo P0G2_OBSERVER_LINKED_NOT_RUN=True
           echo P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True
