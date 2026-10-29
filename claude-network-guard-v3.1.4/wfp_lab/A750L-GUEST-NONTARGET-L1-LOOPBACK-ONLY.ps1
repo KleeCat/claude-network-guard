@@ -1,6 +1,8 @@
-# A.7.50L - guest-only L1 localhost baseline. Prepared; NOT EXECUTED.
-# No WFP filter creation, no --lab-apply, no real Claude/Clash, no external NIC.
-# This is an additional scope beyond the completed A750F compile/dry-run.
+# A.7.50L - separately compiled non-target synthetic probe; Guest-only loopback L1.
+# PREPARED ONLY: not tested in the new Guest yet. User approved this L1 scope.
+# No WFP filter creation, --lab-apply, real Claude/Clash or external NIC.
+# Non-target AppID separation is by new distinct on-disk exe path; this script
+# never installs filters or claims active WFP non-target protection.
 # Host must pin VM UUID, zero NICs, sole clean checkpoint, and original VM Off
 # immediately BEFORE and AFTER running this script in the disposable Guest.
 Set-StrictMode -Version Latest
@@ -267,26 +269,28 @@ try {
     }
 }
 finally {
+    # Even a failed case emits cleanup evidence, not only the success path.
     $stopped = $server.Stop()
     Write-Host ('A750L_TEST_SERVER_STOPPED=' + $stopped)
+    $tcpLeft = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object {
+        $_.LocalPort -eq 7898 -or $_.LocalPort -eq 7899
+    })
+    $udpLeft = @(Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object {
+        $_.LocalPort -eq 7898
+    })
+    $boundCount = $tcpLeft.Count + $udpLeft.Count
+    Write-Host ('A750L_TEST_PORTS_STILL_BOUND=' + $boundCount)
 }
-$tcpLeft = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object {
-    ($_.LocalAddress -eq '127.0.0.1' -or $_.LocalAddress -eq '::1') -and
-    ($_.LocalPort -eq 7898 -or $_.LocalPort -eq 7899)
-})
-$udpLeft = @(Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object {
-    ($_.LocalAddress -eq '127.0.0.1' -or $_.LocalAddress -eq '::1') -and $_.LocalPort -eq 7898
-})
-Write-Host ('A750L_TEST_PORTS_STILL_BOUND=' + ($tcpLeft.Count + $udpLeft.Count))
 if (-not $stopped -or $server.Errors.Count -ne 0 -or $all.Count -ne 5 -or
-    ($tcpLeft.Count + $udpLeft.Count) -ne 0 -or
+    $boundCount -ne 0 -or
     @(Get-NetAdapter -Physical -ErrorAction Stop).Count -ne 0) {
     throw 'A750L_ABORT_POSTCHECK'
 }
 Write-Host 'A750L_RESULTS_BEGIN'
 $all | ConvertTo-Json -Depth 3
 Write-Host 'A750L_RESULTS_END'
-Write-Host 'A750L_L1_FIVE_LOOPBACK_BASELINE_CASES_PASSED=True'
+Write-Host 'A750L_NON_TARGET_L1_FIVE_LOOPBACK_CASES_PASSED=True'
 Write-Host 'A750L_NO_WFP_WRITER_OR_FILTER_ACTIONS=True'
+Write-Host 'A750L_INDEPENDENT_NON_TARGET_BASELINE_ONLY=True'
 Write-Host 'A750L_GUEST_ZERO_PHYSICAL_NETWORK_ADAPTERS=True'
 Write-Host 'A750L_PRODUCTION_NO_GO=True'
