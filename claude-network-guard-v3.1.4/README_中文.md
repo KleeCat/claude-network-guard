@@ -1,3 +1,10 @@
+## A.7.50I 下一步：仅 WFP 读取盘点（已准备，未执行）
+
+在 **A.7.50H 五项仅回环 L1 真实测试 5/5 PASS** 之后，新增 [A.7.50I 只读 WFP ALE 层盘点前置包](A750I-GUEST-WFP-ALE-READONLY-BASELINE-PREPARED-2026-10-29.md)。当前只在 GitHub 编写了固定哈希的 C++ read-only 过滤器枚举程序及 HOST PowerShell Direct 守卫，不曾在新 Guest 编译或运行。其预期只读取 `ALE_AUTH_CONNECT_V4/V6` 的可枚举 filter 数量及 BLOCK/PERMIT/OTHER 分类计数，**不打印 AppID、Filter ID、路径或网络数据，不调用任何 WFP 写入 API**。编译产物需先经 `dumpbin` 检查 6 个精确允许的只读 `Fwpm*` 导入，使用严格 VM UUID/零网卡/原实验机不变门禁。
+
+**A.7.50I 仍是 NOT_RUN，必须由宿主机本地管理员执行特定审核命令才能取得结果；不等于 WFP filter 写入授权。** A.7.32 的 `authorization.state=NOT_GRANTED`、生产 `NO-GO` 均未改变。出现任何失败一律先诊断、不盲重试。
+
+---
 ## 2026-10-29 最新进展：A.7.50H Guest 零网卡回环 L1 5/5 实测 PASS
 
 **用户实际执行**固定 GitHub blob+SHA-256 的 A.7.50H HOST/Guest 脚本，准确新 Guest `CNG-A7-Disposable-Offline-20261028` 的只读身份、VM 网络与检查点预检通过。测试期间启动的合成服务仅绑定 `127.0.0.1` 与 `::1`，编译于 A.7.50F 的哈希固定 Probe 在五个预设案例均返回 `EXIT=0;SUCCESS=True`：IPv4 TCP 7898、IPv4 TCP 7899、IPv4 UDP 7898、IPv6 TCP 7898、IPv6 UDP 7898。Guest 脚本退出码 `0`，`A750H_TEST_SERVER_STOPPED=True`、`A750H_TEST_PORTS_STILL_BOUND=0`；Guest 物理网卡数 `0`，HOST 再次验证零网卡 VM、基线检查点和原实验机不变。运行与回滚证据见 [A.7.50H 真实验收结果](A750H-LOOPBACK-ONLY-L1-BASELINE-SCOPE-PREPARED-2026-10-29.md)。
