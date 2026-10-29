@@ -10,9 +10,9 @@ Matching structure/counts and these three tag-level differences are consistent w
 
 ---
 
-# A.7.50O3 — Analyze existing WFP state snapshots without exporting raw XML
+# A.7.50O3 — Historical implementation notes (actual run is recorded above)
 
-**2026-10-29 JST. PREPARED / NOT RUN.** A.7.50O2 did create two snapshots and completed its final HOST/Guest isolation guard, but it aborted the overall check because the original counters found zero elements named `filter`, `provider`, `sublayer`, or `callout`. The two raw snapshot hashes differ, while sizes match and `netevents` option fingerprints remained stable. This O3 stage does not capture new state; it reads only the two already-existing Guest-local snapshots and returns a sanitized diff.
+**Historical preparation description; superseded by the actual O3 result at the top of this file.** O3 was subsequently run successfully against the existing snapshots. Its tag-only summary is now followed by the path-aware O31 stage.
 
 ## Actual A.7.50O2 readback
 
@@ -62,4 +62,4 @@ A750O3_PRODUCTION_NO_GO=True
 
 The hashes differing is not itself a failure of O3; the purpose is to identify which element/attribute names have changed values, without exporting those values. If structure or section counts are not sensible, or if any pinned snapshot hashes differ, O3 stops and no state is rewritten.
 
-**Status:** `A750O2_XML_FRAGMENT_SCAN_PASS=True`; `A750O2_STATE_HASHES_DIFFER=True`; `A750O2_OLD_COUNTER_SCHEMA_INVALID=True`; `A750O3_PINNED_SCRIPT_PREPARED=True`; `A750O3_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+**Historical status corrected by the actual run above:** `A750O2_XML_FRAGMENT_SCAN_PASS=True`; `A750O2_STATE_HASHES_DIFFER=True`; `A750O2_OLD_COUNTER_SCHEMA_INVALID=True`; `A750O3_EXISTING_SNAPSHOT_DIFF_ANALYSIS_COMPLETED=True`; `A750O3_FINAL_HOST_GUARD_PASSED=True`; `A750O31_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
