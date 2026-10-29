@@ -1,3 +1,10 @@
+## A.7.50O actual failure and A.7.50O2 recovery prepared
+
+Actual operator transcript: HOST preflight passed; original A.7.50O stopped at `XmlDocument.Load` with `multiple root elements` (line 48194 position 2), before completing two-snapshot comparison and final HOST guard. Its old Guest evidence directory is preserved. The original script must not be rerun.
+
+Prepared [A.7.50O2 recovery record](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) and [new pinned script](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1), using XML fragment mode and a new Guest evidence directory. This corrected script has not yet been run. No WFP mutation is involved; A.7.32 authorization remains `NOT_GRANTED`, production NO-GO.
+
+---
 ## A.7.50O：只读 WFP 状态快照稳定性检查已准备（尚未运行）
 
 已准备固定哈希的 [A.7.50O 只读 WFP 状态快照脚本](A750O-READONLY-WFP-STATE-STABILITY-PREPARED-2026-10-29.md)。它在新 Guest 内运行两次 `netsh wfp show state file=...`，仅向 HOST 返回状态 XML 的 SHA-256、字节数和 filter/provider/sublayer/callout 元素计数；原始 XML 留在 Guest 内，不上传、不输出。它还读取 `netsh wfp show options optionsfor=netevents` 前后指纹，不调用 `set options` 或 `capture`。此项只为未来可能的前后状态比较检查快照是否稳定，**尚未执行**，不修改 WFP。
