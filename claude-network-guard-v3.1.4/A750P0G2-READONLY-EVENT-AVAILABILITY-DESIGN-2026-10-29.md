@@ -37,7 +37,19 @@ The separate source draft is [`wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObser
 | Bytes | 15,950 |
 | CI run | [40864053332](https://github.com/KleeCat/claude-network-guard/actions/runs/40864053332) |
 
-The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c` and emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`. It did not link a binary, run the observer, access a Guest, query live WFP, or modify any diagnostic setting. The Ubuntu job passed 164 static/approval/repository tests; the source SHA/length pin was added afterward and is queued for the next static-only validation. A compile pass does not establish API runtime access or event availability.
+The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c` and emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`. It did not link a binary, run the observer, access a Guest, query live WFP, or modify any diagnostic setting. The latest static job passed 166 tests after adding cleanup-order coverage; the observer's immutable SHA/length pin is being finalized after the cleanup fix. A compile pass does not establish API runtime access or event availability.
+
+### Execution limitation: do not launch the observer directly
+
+The observer bounds its time window and record count, but its WFP/RPC calls are synchronous. It does **not** enforce an unconditional wall-clock deadline by itself. A compile pass cannot prove those calls will return promptly. Therefore do not launch this executable directly inside a Guest session. Before any Guest run, a separate HOST wrapper must:
+
+1. pass the full pre-run VM/disk/checkpoint/adapter/DVD and original-lab guard;
+2. verify the observer EXE's exact SHA-256 and expected Guest-local path;
+3. launch it as a separate Guest process and collect only redacted standard output/error;
+4. enforce a host-side wall-clock timeout independent of the observer process; on timeout, stop that exact process, record timeout/termination/cleanup status and never classify the run as successful;
+5. close the PowerShell Direct session, re-run every HOST guard, and require all final invariants to pass before emitting a completion marker.
+
+If the host cannot reliably terminate and confirm the Guest process or cannot re-establish the final isolation guard, abort before execution. This is a remaining wrapper requirement, not a reason to change WFP options or generate traffic.
 
 The source's default classification is a capability result only. `AVAILABLE_FOR_FUTURE_CASE_REVIEW` means at least one pre-existing event had the minimum fields and matched one of the fixed AppID identities; it does not mean that the event came from a future experiment or that a filter caused a particular outcome. A future observer run must still be wrapped by the full HOST/Guest guard and must report current clock/timezone.
 
