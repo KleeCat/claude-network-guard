@@ -25,10 +25,10 @@ class A750P0G2HostLauncherContractTests(unittest.TestCase):
 
     def test_exact_artifact_and_guest_identity_are_pinned(self):
         for token in (
-            "$runId = 40865893508",
+            "$runId = 40873436580",
             "$artifactName = 'p0g2-readonly-observer'",
-            "392ED03872EF5B8A210AD482B0A95B98D5AC9B6DBEF9B8638E05B5B7C00CB516",
-            "4F971A3A05BBE077F59D739AF16F1A69AFD364756430A2DCCF8C90AC6B27BC12",
+            "F4DF5D4FB637F05EBD4512820473DD66CD58CD5164A8FDECF9852479F82F0A3F",
+            "201E3FDD0BED505D8D40BBD107C57FC265B51AA38487F2F6510D0D4080530711",
             "4fd64c9b-5e10-401a-a834-d3996200e315",
             "DESKTOP-PKUS0NG",
             "China Standard Time",
@@ -63,6 +63,7 @@ class A750P0G2HostLauncherContractTests(unittest.TestCase):
         self.assertIn("gh run download", BODY)
         self.assertIn("P0G2-ReadonlyObserver.exe", BODY)
         self.assertIn("manifest.txt", BODY)
+        self.assertIn("'RUN_ID=' + $runId", BODY)
         self.assertIn("Copy-Item -LiteralPath $hostExe -Destination $guestExe -ToSession $session", BODY)
         self.assertIn("A750P0G2_ABORT_GUEST_EXE_HASH", BODY)
         self.assertIn("A750P0G2_ABORT_ARTIFACT_EXE_HASH", BODY)
