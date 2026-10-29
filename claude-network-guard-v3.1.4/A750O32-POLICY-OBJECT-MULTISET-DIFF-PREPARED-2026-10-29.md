@@ -15,9 +15,9 @@ These changes are confined to the sessions collection and top-level timestamp in
 ## 2. Pinned O32 script
 
 - [`wfp_lab/A750O32-HOST-READONLY-POLICY-OBJECT-DIFF.ps1`](wfp_lab/A750O32-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)
-- Git blob SHA-1: `c5b7908f4a214c17a3bdfd071e5967a71e6491a3`
-- UTF-8 file SHA-256: `929BB3DCC02FA72A6D033236C6F52AA4A1B62DCB15D963AA3F13B548D9BCCCC5`
-- File size: 13,632 bytes.
+- Git blob SHA-1: `d511b9efc1a4ef10ab3ec47793df98f3ab9c5072`
+- UTF-8 file SHA-256: `B58E43B8E5CEFBCA9BC5761C2946F90AB465CEC29C595564EBA23992DD56D244`
+- File size: 13,636 bytes.
 
 ## 3. O32 algorithm and safety boundary
 
