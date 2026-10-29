@@ -1,3 +1,10 @@
+## A.7.50I 下一步：仅 WFP 读取盘点（已准备，未执行）
+
+在 **A.7.50H 五项仅回环 L1 真实测试 5/5 PASS** 之后，新增 [A.7.50I 只读 WFP ALE 层盘点前置包](A750I-GUEST-WFP-ALE-READONLY-BASELINE-PREPARED-2026-10-29.md)。当前只在 GitHub 编写了固定哈希的 C++ read-only 过滤器枚举程序及 HOST PowerShell Direct 守卫，不曾在新 Guest 编译或运行。其预期只读取 `ALE_AUTH_CONNECT_V4/V6` 的可枚举 filter 数量及 BLOCK/PERMIT/OTHER 分类计数，**不打印 AppID、Filter ID、路径或网络数据，不调用任何 WFP 写入 API**。编译产物需先经 `dumpbin` 检查 6 个精确允许的只读 `Fwpm*` 导入，使用严格 VM UUID/零网卡/原实验机不变门禁。
+
+**A.7.50I 仍是 NOT_RUN，必须由宿主机本地管理员执行特定审核命令才能取得结果；不等于 WFP filter 写入授权。** A.7.32 的 `authorization.state=NOT_GRANTED`、生产 `NO-GO` 均未改变。出现任何失败一律先诊断、不盲重试。
+
+---
 # A.7.50H — Disposable Guest loopback-only L1 baseline: ACTUAL PASS 5/5
 
 **Latest result 2026-10-29 JST: user executed pinned Host/Guest scripts; all five loopback scenarios PASS, service cleanup PASS, zero-NIC isolation PASS. WFP writer still NOT APPROVED / NOT EXECUTED; production NO-GO. The historical proposal below is retained for audit; see final `ACTUAL EXECUTION RESULT` section.**
