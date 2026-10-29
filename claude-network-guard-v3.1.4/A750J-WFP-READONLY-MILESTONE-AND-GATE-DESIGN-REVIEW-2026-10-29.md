@@ -1,3 +1,9 @@
+## A.7.50M actual PASS — target and non-target WFP AppIDs are distinct
+
+Actual operator output confirms `FwpmGetAppIdFromFileName0` returned two different WFP AppID fingerprints: target `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802` (184 bytes), non-target `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2` (196 bytes). This is metadata-only identity proof with no WFP filter enumeration or writes, no network probe, and final Host/Guest isolation PASS. It does **not** resolve the approval gate's post-execution evidence gaps or prove non-target pass-through under active filters. `authorization.state=NOT_GRANTED`, production NO-GO. See [A.7.50M actual record](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md).
+
+---
+
 ## 2026-10-29 A.7.50L 已实际执行：独立非目标合成程序 L1 基线 5/5 PASS
 
 **用户实际 HOST 管理员 PowerShell 回传**表明 A.7.50L 在新建零网卡可丢弃 Guest 成功：独立非目标 C++ 程序 MSVC 编译退出码 `0`，`A750L_NO_WFP_IMPORTS_IN_NON_TARGET_BINARY=True`，程序 SHA-256 `E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE`（289792 字节），与原目标 Probe `9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF` 分开。TCP4 7898/7899、UDP4 7898、TCP6 7898、UDP6 7898 五个 `127.0.0.1` / `::1` 固定案例均 `EXIT=0;SUCCESS=True`，脚本退出码 `0`，测试监听器结束且端口释放 `A750L_TEST_PORTS_STILL_BOUND=0`；Guest 物理网卡=0，HOST 后置 VM/原实验机/检查点隔离复核通过。
