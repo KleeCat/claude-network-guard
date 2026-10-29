@@ -1,4 +1,4 @@
-# One-shot bootstrap trigger is removed immediately after the static/read-only compile run; this run pins the writer-blocked draft.
+# One-shot bootstrap trigger is removed immediately after the static/read-only compile run; candidate SHA is pinned.
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
