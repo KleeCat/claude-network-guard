@@ -1,0 +1,91 @@
+"""Static contracts for the P0G2 HOST launcher.
+
+Tests parse source text only; they do not access Hyper-V, a Guest, WFP, or artifacts.
+"""
+from pathlib import Path
+import unittest
+
+HERE = Path(__file__).parent
+SOURCE = HERE / "wfp_lab" / "A750P0G2-HOST-READONLY-EVENT-AVAILABILITY-PREFLIGHT.ps1"
+BODY = SOURCE.read_text(encoding="utf-8")
+
+
+class A750P0G2HostLauncherContractTests(unittest.TestCase):
+    def test_exact_artifact_and_guest_identity_are_pinned(self):
+        for token in (
+            "$runId = 40865893508",
+            "$artifactName = 'p0g2-readonly-observer'",
+            "392ED03872EF5B8A210AD482B0A95B98D5AC9B6DBEF9B8638E05B5B7C00CB516",
+            "4F971A3A05BBE077F59D739AF16F1A69AFD364756430A2DCCF8C90AC6B27BC12",
+            "4fd64c9b-5e10-401a-a834-d3996200e315",
+            "DESKTOP-PKUS0NG",
+            "China Standard Time",
+            "[int]$guestInfo.Build -ne 26300",
+            "[int]$guestInfo.PhysicalNICs -ne 0",
+            "IsAdministrator",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, BODY)
+
+    def test_full_host_isolation_guard_before_and_after_guest_session(self):
+        self.assertIn("function Assert-A750P0G2HostGuard", BODY)
+        for token in (
+            "Get-VMHardDiskDrive",
+            "Get-VMDvdDrive",
+            "Get-VMSnapshot",
+            "CNG-WFP-Lab",
+            "CNG-A7-Disposable-Offline-20261028",
+            "A7-Clean-Win11-Offline-Baseline",
+            "$guestAdapters.Count -ne 0",
+            "$sw.Count -ne 0",
+            "Assert-A750P0G2HostGuard",
+            "$finalGuardPassed = $true",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, BODY)
+        self.assertLess(BODY.rindex("Remove-PSSession"), BODY.rindex("Assert-A750P0G2HostGuard"))
+
+    def test_artifact_manifest_and_guest_copy_are_hash_checked(self):
+        self.assertIn("gh run download", BODY)
+        self.assertIn("P0G2-ReadonlyObserver.exe", BODY)
+        self.assertIn("manifest.txt", BODY)
+        self.assertIn("Copy-Item -LiteralPath $hostExe -Destination $guestExe -ToSession $session", BODY)
+        self.assertIn("A750P0G2_ABORT_GUEST_EXE_HASH", BODY)
+        self.assertIn("A750P0G2_ABORT_ARTIFACT_EXE_HASH", BODY)
+        self.assertIn("$guestFolderName = 'CNG-A750-P0G2-ReadonlyObserver'", BODY)
+
+    def test_independent_guest_and_host_timeouts_and_exact_pid_image_guard(self):
+        self.assertIn("$guestBudgetSeconds = 40", BODY)
+        self.assertIn("$hostBudgetSeconds = 50", BODY)
+        self.assertIn("Wait-Job -Job $job -Timeout $hostBudgetSeconds", BODY)
+        self.assertIn("Stop-Process -Id $process.Id -Force", BODY)
+        self.assertIn("A750P0G2_ABORT_HOST_TIMEOUT", BODY)
+        self.assertIn("A750P0G2_ABORT_GUEST_WATCHDOG_TIMEOUT", BODY)
+        self.assertIn("ExecutablePath", BODY)
+        self.assertIn("A750P0G2_ABORT_TIMEOUT_PID_IDENTITY", BODY)
+
+    def test_only_redacted_summary_is_forwarded_and_no_mutation_api_is_present(self):
+        self.assertIn("P0G2_ATTRIBUTION_PROVED", BODY)
+        self.assertIn("P0G2_WFP_POLICY_WRITES", BODY)
+        self.assertIn("P0G2_WFP_OPTION_WRITES", BODY)
+        self.assertIn("P0G2_NETWORK_PROBES", BODY)
+        self.assertIn("A750P0G2_ABORT_UNEXPECTED_OUTPUT_SHAPE", BODY)
+        for token in (
+            "FwpmEngineSetOption0", "FwpmProviderAdd0", "FwpmSubLayerAdd0",
+            "FwpmFilterAdd0", "FwpmFilterDeleteByKey0", "WSAStartup",
+            "WinHttpOpen", "InternetOpen", "Remove-Item", "Set-VMNetworkAdapter",
+            "Set-VM", "Start-VM", "Stop-VM",
+        ):
+            with self.subTest(token=token):
+                self.assertNotIn(token, BODY)
+
+    def test_no_success_marker_on_timeout_or_failed_final_guard(self):
+        self.assertIn("if (-not $finalGuardPassed)", BODY)
+        self.assertIn("if ($primaryError)", BODY)
+        self.assertIn("P0G2_PREFLIGHT_COMPLETED=True", BODY)
+        self.assertLess(BODY.index("if (-not $finalGuardPassed)"), BODY.index("P0G2_PREFLIGHT_COMPLETED=True"))
+        self.assertIn("P0G2_PRODUCTION_NO_GO=True", BODY)
+
+
+if __name__ == "__main__":
+    unittest.main()
