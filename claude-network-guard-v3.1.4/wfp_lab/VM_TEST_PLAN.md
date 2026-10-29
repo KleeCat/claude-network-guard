@@ -1,3 +1,10 @@
+## A.7.50O3 实测完成；A.7.50O31 路径级差异分析待运行
+
+A.7.50O3 实际分析了两份既有 WFP 状态 XML。结构哈希相同 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，总元素 37,201，集合计数相同（filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22）；原始哈希不同。标签级变化仅为 `processid`、`sessionkey`、`timestamp`，各 2 个变化出现；属性值未变化。`netevents` 选项指纹不变，Guest 零物理网卡，最终 HOST guard 通过，无 WFP 写入或网络探测。
+
+下一步 [A.7.50O31 记录](../A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md) 与 [只读脚本](A750O31-HOST-READONLY-SNAPSHOT-PATH-DIFF.ps1) 将按 XML 元素祖先路径归因变化，只输出标签路径和计数，不输出原始值、不重新采集快照。当前待运行；A.7.32 授权仍 `NOT_GRANTED`。
+
+---
 ## A.7.50O2 快照采集完成；对象计数错误，A.7.50O3 待运行
 
 A.7.50O2 两份快照均为 1,782,883 字节，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。哈希不同，XML Fragment 扫描成功，但原计数器按字面 `filter/provider/sublayer/callout` 元素计数，错误地全部返回 0。`netevents` 选项指纹保持不变，Host/Guest 最终隔离复核通过。原始 XML 仍在 Guest，不能重跑或删除旧证据。
