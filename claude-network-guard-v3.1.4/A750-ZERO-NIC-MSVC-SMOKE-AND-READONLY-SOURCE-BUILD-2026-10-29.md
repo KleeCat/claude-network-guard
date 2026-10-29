@@ -27,3 +27,20 @@ wfp_lab/CNG-LabProbe.cpp SHA-256: 96597FD3DC16DDB04777DD41C620041134A99527FF0FE4
 4. All stages retain and re-check exact Guest UUID `4fd64c9b-5e10-401a-a834-d3996200e315`, active `.avhdx` suffix `_842B8615-6AFA-4820-B9CE-032C39EDB1D1`, baseline checkpoint UUID `b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f`, original `CNG-WFP-Lab` Off, original checkpoint UUID `ab477f2d-9128-49e1-925b-4986a78e5d5b`, and zero network adapters. Do not touch root certificates, HOST networking, real Claude/Clash/WSL, or WFP.
 
 **Current state:** `A749H_INSTALL_PASS`; `A750_SAFE_SCRIPT_PREPARED_ONLY`; `A750_GUEST_SMOKE_NOT_RUN`; `A750_SOURCE_TRANSFER_NOT_RUN`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
+
+## A.7.50 HOST live observation — compilation started, completion unobserved
+
+The user pasted an actual HOST administrator PowerShell transcript executing the A750 smoke command:
+
+```text
+A750_HOST_PREFLIGHT_PASSED=True
+A750_HOST_GIT_AVAILABLE=True
+A750_HOST_GH_AVAILABLE=True
+A750_GUEST_SMOKE_COMPILE_STARTED=True
+```
+
+**No subsequent compiler exit code, program output, PASS or failure is yet provided.** The host PowerShell is still blocked after `Start-Process` with `-Wait` in a PowerShell Direct Guest invocation. The smoke compile itself is simple Win32 `GetCurrentProcessId()` and is intended to be non-WFP and non-network. This is *IN PROGRESS / STALLED*, not PASS. The HOST Git and GitHub CLI executables are present, but authenticated repository access and clone path remain unverified.
+
+**Safe immediate next:** Do not reexecute A750 smoke, restore the checkpoint, forcibly stop the VM, or terminate the first shell. Open a SECOND HOST administrator PowerShell, perform pinned original VM/zero-NIC read-only guard, and use a separate PowerShell Direct connection to read the exact `CNG-A750-Compiler-Smoke\build_stdout.txt`/`build_stderr.txt`, `smoke.exe`, `smoke.obj`, `build.cmd` sizes and timestamps, plus `cmd/cl/link` process names, PIDs and start times. This distinguishes a healthy long-running init from a blocked `Start-Process -Wait` tree or an actual compiler error. Only after real diagnostics can recovery be decided.
+
+**Safety:** WFP writer has not run; no evidence of network modification or source build. `A750_COMPILER_SMOKE_STATUS=STARTED_NO_COMPLETION_EVIDENCE`.
