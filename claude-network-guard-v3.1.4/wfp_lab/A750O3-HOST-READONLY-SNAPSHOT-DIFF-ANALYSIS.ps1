@@ -283,8 +283,6 @@ function Compare-A750O3ElementCounts($leftMap,$rightMap) {
     Write-Host 'A750O3_SANITIZED_SNAPSHOT_DIFF_BEGIN'
     $r | ConvertTo-Json -Depth 8
     Write-Host 'A750O3_SANITIZED_SNAPSHOT_DIFF_END'
-    Assert-A750O3HostGuard
-    Write-Host 'A750O3_HOST_GUEST_ISOLATION_UNCHANGED=True'
     Write-Host 'A750O3_NO_WFP_POLICY_OR_OPTION_WRITES=True'
     Write-Host 'A750O3_NO_NETWORK_PROBES=True'
     Write-Host 'A750O3_RAW_XML_AND_RAW_VALUES_REMAIN_GUEST_ONLY=True'
@@ -303,4 +301,7 @@ function Compare-A750O3ElementCounts($leftMap,$rightMap) {
 }
 finally {
     if($null -ne $session){Remove-PSSession -Session $session -ErrorAction SilentlyContinue}
+    Assert-A750O3HostGuard
+    Write-Host 'A750O3_HOST_GUEST_ISOLATION_UNCHANGED=True'
+    Write-Host 'A750O3_FINAL_HOST_GUARD_PASSED=True'
 }
