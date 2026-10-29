@@ -173,3 +173,18 @@ A744_ABORT_ISO_EJECT_FAILED
 精确控制流证明：新独立 VM 通过原脚本全部预写门禁，调用了正常关闭请求并核实 Off；随后对唯一 SCSI DVD 执行 `Set-VMDvdDrive -VMDvdDrive $dvd[0] -Path $null`，但紧接着读取 `Get-VMDvdDrive -VMName` 并没有满足“唯一 DVD / Path 空白”的合取条件。**既不能断言 ISO 实际已经弹出，也不能断言没有弹出。** 由于该检查的 abort 在 `Checkpoint-VM` 前，**此次未执行创建 checkpoint**。没有执行 WFP，没有操作旧 Lab 或宿主网络。
 
 微软 `Set-VMDvdDrive` 官方文档 Example 2 使用 `-Path $null` 表示弹出媒体；Hyper-V 操作实践说明有时需要片刻才能读回媒体更改。后续接续要求：**不重复执行会导致 Running 前检失败的原整段 A.7.44**；准确 UUID + Off + 零网卡 + 唯一 VHDX + 唯一 DVD SCSI (0,1) + vTPM/Secure Boot + 无 checkpoint + 旧 Lab Off/原 checkpoint ID + 20GiB 余量门禁；然后只读查询当前 DVD 是否已空或仍为已知官方 ISO。若仍为该 ISO，可对准确 VM 只再执行一次 `Set-VMDvdDrive -VMName ... -ControllerNumber 0 -ControllerLocation 1 -Path $null` 并进行有限次延迟读回；若出现任何其他 DVD 媒体/配置偏差则中止且无快照；验证 DVD 确实为空之后才调用一次 `Checkpoint-VM -VM ... -SnapshotName A7-Clean-Win11-Offline-Baseline`。最后验证唯一 ID、Off、零网卡、旧 Lab 一致；此后再启动（不依赖 ISO）及进行无害标记文件恢复演练。**目前尚无后续成功实测，Checkpoint NOT_CREATED / WFP NOT_RUN / PRODUCTION_NO_GO。**
+
+## A.7.44R2 实际执行结果：预检通过、Checkpoint-VM 后最终读回中止（用户回传）
+
+用户于 2026-10-29 JST 实际执行 A.7.44R2。输出顺序为：
+
+```text
+A744R2_PREFLIGHT_PASSED=True
+A744R2_ABORT_FINAL_VERIFICATION
+```
+
+脚本在两条标记之间已调用 `Checkpoint-VM -VM $v -SnapshotName $baseline -ErrorAction Stop`，随后执行最终读回并因一项或多项合取条件不满足而中止。由于没有在报错前打印每个最终字段，**目前不能确认最终失败的具体谓词，也不能把 checkpoint 标记为通过；但不得假设没有创建 checkpoint。**
+
+下一步必须先执行只读盘点，核实准确 VM UUID、状态、虚拟网卡、唯一磁盘路径、DVD Path、全部 checkpoint 的名称/ID/创建时间，以及原 `CNG-WFP-Lab` 和 `Before-WFP-Lab` ID 是否不变。不得重复 A.7.44R2、再次调用 Checkpoint-VM、删除/合并检查点或手工删除 AVHDX。仅在读回确认后决定下一步。
+
+当前状态：`CHECKPOINT_CREATION_ATTEMPTED_FINAL_READBACK_FAILED`；`CHECKPOINT_VERIFIED=False`；`RESTORE_DRILL_NOT_RUN`；`WFP_NOT_RUN`；`PRODUCTION_NO_GO`。
