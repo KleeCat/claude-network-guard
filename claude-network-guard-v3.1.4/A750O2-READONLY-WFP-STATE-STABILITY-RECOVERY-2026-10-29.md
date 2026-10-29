@@ -1,6 +1,15 @@
 # A.7.50O2 — Read-only WFP state snapshot recovery after multi-root XML failure
 
-**2026-10-29 JST. The first A.7.50O execution was attempted and stopped at the XML parser. The original evidence is preserved. The corrected A.7.50O2 script is prepared and hash-pinned, but has NOT been executed yet. No WFP writes, no option changes, no network probes. Authorization remains NOT_GRANTED; production NO-GO.**
+**2026-10-29 JST. Actual A.7.50O2 execution completed both state captures and its final HOST/Guest isolation guard, but the overall diagnostic aborted because the object counters were incorrectly defined and returned zero. The two snapshots and the original A.7.50O failure evidence are preserved. A.7.50O3 is prepared to analyze the existing snapshots without another capture. No WFP writes, no option changes, no network probes. Authorization remains NOT_GRANTED; production NO-GO.**
+
+## Actual A.7.50O2 result
+
+- Snapshot 1: 1,782,883 bytes; SHA-256 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579`.
+- Snapshot 2: 1,782,883 bytes; SHA-256 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`.
+- Raw hashes differ. Fragment scans succeeded, but old counters for literal `filter`, `provider`, `sublayer`, and `callout` element names were all zero. These zeros are not evidence of an empty WFP state; the counter schema was wrong.
+- `netevents` option fingerprint before and after remained `4DB168AFF90D8EA7F980CC6A2F267B458B98009A73E57FC937D63AA5B6B71E25`.
+- Final HOST/Guest isolation guard passed; zero Guest physical NICs; no WFP policy/option writes or network probes.
+- The original failure directory and O2 snapshots remain untouched. Do not rerun the O2 capture script.
 
 ## 1. Actual first-run failure and recovery handling
 
