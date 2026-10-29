@@ -213,6 +213,7 @@ function Compare-A750O3ElementCounts($leftMap,$rightMap) {
         $cs=Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
         $os=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
         $stage=Join-Path $env:LOCALAPPDATA 'CNG-A750O2-WfpStateStability-20261029'
+        $oldStage=Join-Path $env:LOCALAPPDATA 'CNG-A750O-WfpStateStability'
         $fileOne=Join-Path $stage 'wfpstate-01.xml'
         $fileTwo=Join-Path $stage 'wfpstate-02.xml'
         $expectedOne='291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579'
@@ -224,6 +225,7 @@ function Compare-A750O3ElementCounts($leftMap,$rightMap) {
            [string]$os.BuildNumber -ne '26300' -or
            @(Get-NetAdapter -Physical -ErrorAction Stop).Count -ne 0 -or
            -not (Test-Path -LiteralPath $stage -PathType Container) -or
+           -not (Test-Path -LiteralPath $oldStage -PathType Container) -or
            -not (Test-Path -LiteralPath $fileOne -PathType Leaf) -or
            -not (Test-Path -LiteralPath $fileTwo -PathType Leaf)){
             throw 'A750O3_ABORT_GUEST_IDENTITY_OR_SNAPSHOT_MISSING'
@@ -266,6 +268,7 @@ function Compare-A750O3ElementCounts($leftMap,$rightMap) {
             NetEventsOptionFingerprintNow=$optHash
             NetEventsOptionMatchesA750O2=($optHash -ceq '4DB168AFF90D8EA7F980CC6A2F267B458B98009A73E57FC937D63AA5B6B71E25')
             RawXmlKeptInsideGuest=$true
+            OriginalA750OFailureDirectoryExists=(Test-Path -LiteralPath $oldStage -PathType Container)
             RawLeafAndAttributeValuesExported=$false
             WfpPolicyWritesByThisScript=0
             WfpOptionWritesByThisScript=0
@@ -293,6 +296,7 @@ function Compare-A750O3ElementCounts($leftMap,$rightMap) {
        $r.WfpPolicyWritesByThisScript -ne 0 -or
        $r.WfpOptionWritesByThisScript -ne 0 -or
        $r.NetworkProbesByThisScript -ne 0 -or
+       -not $r.OriginalA750OFailureDirectoryExists -or
        $r.RawLeafAndAttributeValuesExported){
         throw 'A750O3_ABORT_FINAL_READONLY_GUEST_CHECK'
     }
