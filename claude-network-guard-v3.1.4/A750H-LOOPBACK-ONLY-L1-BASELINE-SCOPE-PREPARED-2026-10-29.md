@@ -1,6 +1,6 @@
-# A.7.50H — Next scoped L1 baseline: disposable Guest loopback only (PROPOSAL / NOT RUN)
+# A.7.50H — Disposable Guest loopback-only L1 baseline: ACTUAL PASS 5/5
 
-**2026-10-29 JST. NO test execution, NO network listener created, NO WFP writer authorization, production NO-GO.**
+**Latest result 2026-10-29 JST: user executed pinned Host/Guest scripts; all five loopback scenarios PASS, service cleanup PASS, zero-NIC isolation PASS. WFP writer still NOT APPROVED / NOT EXECUTED; production NO-GO. The historical proposal below is retained for audit; see final `ACTUAL EXECUTION RESULT` section.**
 
 ## What is already complete
 
@@ -77,7 +77,7 @@ A750H_GUEST_ZERO_PHYSICAL_NETWORK_ADAPTERS=True
 A750H_PRODUCTION_NO_GO=True
 A750H_GUEST_SCRIPT_EXIT_CODE=0
 A750H_L1_RESULT_BEGIN
-{"ProgramExitCode":0, "Cases":["TCP4-7898 EXIT=0 SUCCESS=True","TCP4-7899 EXIT=0 SUCCESS=True","UDP4-7898 EXIT=0 SUCCESS=True","TCP6-7898 EXIT=0 SUCCESS=True","UDP6-7898 EXIT=0 SUCCESS=True"], "GuestPhysicalNICs":0, "ServerClosed":true, "NoWfpAction":true}
+{"ProgramExitCode":0,"Cases":["A750H_CASE=TCP4-7898;EXIT=0;SUCCESS=True","A750H_CASE=TCP4-7899;EXIT=0;SUCCESS=True","A750H_CASE=UDP4-7898;EXIT=0;SUCCESS=True","A750H_CASE=TCP6-7898;EXIT=0;SUCCESS=True","A750H_CASE=UDP6-7898;EXIT=0;SUCCESS=True"],"GuestPhysicalNICs":0,"ServerClosed":true,"NoWfpAction":true}
 A750H_L1_RESULT_END
 A750H_FIVE_BASELINE_CASES_VERIFIED=True
 A750H_HOST_GUEST_VM_ISOLATION_UNCHANGED=True
