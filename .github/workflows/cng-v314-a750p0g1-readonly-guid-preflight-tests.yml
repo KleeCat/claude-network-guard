@@ -1,11 +1,8 @@
 # Synthetic GUID checks only. Never execute the HOST/Guest preflight script.
-# The exact-own-path push below is a one-shot CI bootstrap; remove after dispatch.
+# Manual-only after the recorded one-shot regression run was queued.
 name: CNG v3.1.4 P0G1 PowerShell 5.1 read-only GUID regression
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a750p0g1-readonly-guid-preflight-tests.yml'
 permissions:
   contents: read
 
