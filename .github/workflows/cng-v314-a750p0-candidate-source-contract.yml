@@ -1,7 +1,10 @@
-# Manual-only source-contract and read-only compile checks. No writer build is allowed.
+# One-shot bootstrap trigger will be removed after static/read-only compile CI. No writer build is allowed.
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'
 permissions:
   contents: read
 
@@ -18,7 +21,7 @@ jobs:
         run: |
           set -eu
           cd claude-network-guard-v3.1.4
-          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
+          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0g2_readonly_observer_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B a732_wfp_guest_approval_gate.py
           cd ..
           python3 - <<'PY'
@@ -33,8 +36,20 @@ jobs:
           if findings:
               raise SystemExit("A750P0_REPOSITORY_GUARD_FAILED")
           me = ".github/workflows/cng-v314-a750p0-candidate-source-contract.yml"
-          if guard.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
+          bootstrap = (b"  push:\\n    paths:\\n"
+                       b"      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'\\n")
+          if bootstrap in files[me]:
+              if files[me].count(bootstrap) != 1:
+                  raise SystemExit("A750P0_BOOTSTRAP_NOT_UNIQUE")
+              before = guard.audit_text_files(files)
+              if guard.Finding("UNEXPECTED_AUTOMATIC_TRIGGER", me) not in before:
+                  raise SystemExit("A750P0_BOOTSTRAP_NOT_DETECTED")
+              files[me] = files[me].replace(bootstrap, b"")
+          elif guard.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
               raise SystemExit("A750P0_WORKFLOW_NOT_MANUAL_ONLY")
+          findings = guard.audit_text_files(files)
+          if findings:
+              raise SystemExit(str(findings))
           print("A750P0_ALL_WORKFLOWS_MANUAL_ONLY=True")
           print("A750P0_MANIFEST_NOT_GRANTED=True")
           print("A750P0_WRITER_NOT_READY=True")
@@ -66,7 +81,16 @@ jobs:
           $n = (Get-Item -LiteralPath $p).Length
           Write-Host ('A750P0_CANDIDATE_SOURCE_SHA256=' + $h.Hash)
           Write-Host ('A750P0_CANDIDATE_SOURCE_BYTES=' + $n)
-      - name: Compile read-only default only; never define writer macros, never link or execute
+      - name: Record observer source identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = 'claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp'
+          $h = Get-FileHash -LiteralPath $p -Algorithm SHA256
+          $n = (Get-Item -LiteralPath $p).Length
+          Write-Host ('P0G2_OBSERVER_SOURCE_SHA256=' + $h.Hash)
+          Write-Host ('P0G2_OBSERVER_SOURCE_BYTES=' + $n)
+      - name: Compile read-only objects only; never define writer macros, link, or execute
         shell: cmd
         run: |
           @echo off
@@ -75,10 +99,16 @@ jobs:
           if errorlevel 1 exit /b 1
           set "CL="
           set "_CL_="
-          cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\A750P0-readonly-default.obj" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp"
+          cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\\A750P0-readonly-default.obj" "claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp"
           if errorlevel 1 exit /b 1
-          if not exist "%RUNNER_TEMP%\A750P0-readonly-default.obj" exit /b 1
+          if not exist "%RUNNER_TEMP%\\A750P0-readonly-default.obj" exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\\A750P0G2-observer.obj" "claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp"
+          if errorlevel 1 exit /b 1
+          if not exist "%RUNNER_TEMP%\\A750P0G2-observer.obj" exit /b 1
           echo A750P0_READONLY_DEFAULT_COMPILE_ONLY_PASSED=True
+          echo P0G2_OBSERVER_COMPILE_ONLY_PASSED=True
           echo A750P0_WRITER_MACROS_DEFINED=False
           echo A750P0_BINARY_LINKED=False
           echo A750P0_EXECUTABLE_RUN=False
+          echo P0G2_OBSERVER_BINARY_LINKED=False
+          echo P0G2_OBSERVER_EXECUTABLE_RUN=False
