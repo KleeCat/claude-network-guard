@@ -242,12 +242,12 @@ std::wstring NonTargetExePath() {
 void RequireNoReparseAncestors(const std::wstring& filePath) {
     if (filePath.size() < 3 || filePath[1] != L':')
         throw std::runtime_error("A750P0_ABORT_PATH_NOT_LOCAL_DRIVE");
-    const std::size_t last = filePath.find_last_of(L'\\\\');
+    const std::size_t last = filePath.find_last_of(L'\\');
     if (last == std::wstring::npos)
         throw std::runtime_error("A750P0_ABORT_PATH_HAS_NO_PARENT");
     const std::wstring parent = filePath.substr(0, last);
     for (std::size_t end = 3; end <= parent.size();) {
-        const std::size_t next = parent.find(L'\\\\', end);
+        const std::size_t next = parent.find(L'\\', end);
         const std::wstring component = parent.substr(0, next == std::wstring::npos ? parent.size() : next);
         const DWORD attrs = GetFileAttributesW(component.c_str());
         if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
@@ -342,8 +342,8 @@ void VerifyLabOnlyPreconditions(const std::wstring& path, const std::wstring& no
     const DWORD n = GetEnvironmentVariableW(kVmEnv, token, 128);
     if (n == 0 || n >= 128 || wcscmp(token, kVmValue) != 0)
         throw std::runtime_error("LAB_ONLY: explicit environment acknowledgement missing");
-    const std::size_t pos = path.find_last_of(L'\\\\');
-    const std::size_t nonPos = nonTargetPath.find_last_of(L'\\\\');
+    const std::size_t pos = path.find_last_of(L'\\');
+    const std::size_t nonPos = nonTargetPath.find_last_of(L'\\');
     if (pos == std::wstring::npos || path.substr(pos + 1) != L"CNG-LabProbe.exe" ||
         nonPos == std::wstring::npos || nonTargetPath.substr(nonPos + 1) != L"CNG-NonTargetProbe.exe" ||
         path == nonTargetPath)
