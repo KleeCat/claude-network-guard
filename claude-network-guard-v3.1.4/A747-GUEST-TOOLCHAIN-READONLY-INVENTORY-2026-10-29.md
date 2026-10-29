@@ -99,3 +99,20 @@ A747C_WFP_NOT_RUN=True
 Interpretation: Microsoft signer verified, download process ExitCode=0, initial file-count and byte-size checks pass. **Do not yet equate those checks with package integrity:** perform the official nonrepairing `--verify` against the existing layout, and ensure exit code 0. Do not use `--fix` unless an explicit repair plan is reviewed, and do not run the installer without `--layout` on the HOST. Host D: free was 340.92GiB and Guest C: free was 39.02GiB on the latest readbacks. No Guest install or file transfer has been performed. Next after verify: transfer only from the verified layout into the zero-NIC disposable VM (PowerShell Direct or bounded transport image); then run the offline installer only in Guest with `--noWeb` and the same requested components.
 
 Official Microsoft references: https://learn.microsoft.com/en-us/visualstudio/install/create-a-network-installation-of-visual-studio#verify-a-layout and https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/powershell-direct .
+
+## A.7.47D — complete VS Build Tools layout integrity verification (actual HOST output)
+
+User's actual HOST PowerShell output after the Microsoft Visual Studio Setup Layout Tool exited:
+
+```text
+A747D_PREFLIGHT_PASSED=True
+A747D_VERIFY_EXIT_CODE=0
+A747D_LAYOUT_VERIFIED=True
+A747D_HOST_COMPILER_NOT_INSTALLED_BY_THIS_COMMAND=True
+A747D_GUEST_NETWORK_UNCHANGED=True
+A747D_WFP_NOT_RUN=True
+```
+
+User also supplied the tool's verbose verification log concluding `Verification completed. No problem was found.`; the PowerShell exit code 0 removes the earlier ambiguity when the verifier was waiting for a keypress. This is verified HOST-source layout `D:\VSBT22\layout`, previously read back as 669 files / 2.3GiB, signed by Microsoft and bootstrapper SHA-256 `4AAD1082E180F558598C346EB105B465B4908148CB9F7F0511AA1105620E0C30`.
+
+Status: `HOST_OFFLINE_LAYOUT_VERIFIED=True`; `GUEST_TRANSFER_NOT_RUN`; `GUEST_TOOLCHAIN_NOT_INSTALLED`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`. Subsequent transfer must target only the UUID-pinned zero-NIC disposable Guest through PowerShell Direct, verify all relative filenames, byte counts and SHA-256 values, and never re-run blindly on a partial target.
