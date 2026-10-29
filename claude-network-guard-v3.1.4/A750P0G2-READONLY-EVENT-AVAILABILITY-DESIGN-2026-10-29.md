@@ -35,11 +35,11 @@ The separate source draft is [`wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObser
 | Git blob SHA-1 | `acfe81118a24859c0f4bde281149c5bdef68ead7` |
 | SHA-256 reported by Windows CI | `866B34B81FA12F9B6F699C2C709BEC75D4C4227F18E551892561D04D064F44C9` |
 | Source bytes | 16,725 |
-| Executable SHA-256 | `FF6846CF2FB8DF3C1232475FB69619BB62C18A2C5F548EF27E2C68EFECA127C9` |
+| Executable SHA-256 | `C2F303C81983AB58722B6D1AADD2502EC4D05DBA321EF507370D90AF8FF72551` |
 | Executable bytes | 289,792 |
-| Artifact | `p0g2-readonly-observer`, ID `12896864425` |
-| CI run | [40875507111](https://github.com/KleeCat/claude-network-guard/actions/runs/40875507111) |
-| Artifact ZIP SHA-256 | `da86f82ba8283b8e810423eaaef18bd6da27e85c23cf28faf6c2b2ae95dcc759` |
+| Artifact | `p0g2-readonly-observer`, ID `12898750053` |
+| CI run | [40875904119](https://github.com/KleeCat/claude-network-guard/actions/runs/40875904119) |
+| Artifact ZIP SHA-256 | `7411eb07a6ce0985528959ee3f8601b8f0b62ac2f1e105c3dac9be8284022dca` |
 | Source/manifest verification | [Windows CI job](https://github.com/KleeCat/claude-network-guard/actions/runs/40874132642) |
 
 The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c`, linked a separate read-only executable, audited its import table against the forbidden WFP-write/network/process-launch API list, and uploaded the executable plus manifest. It emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`, `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `P0G2_CAP_REACHED_IS_INCONCLUSIVE=True`, and `P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True`. The Ubuntu job passed 174 static/approval/repository tests. The executable was **not run**, did not access a Guest or query live WFP, and did not modify any diagnostic setting. Compile/link/import review does not establish runtime access or event availability.
