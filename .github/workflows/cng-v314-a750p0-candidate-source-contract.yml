@@ -118,3 +118,33 @@ jobs:
           echo A750P0_EXECUTABLE_RUN=False
           echo P0G2_OBSERVER_BINARY_LINKED=False
           echo P0G2_OBSERVER_EXECUTABLE_RUN=False
+      - name: Link read-only observer and reject mutation/network imports
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A750P0_VCVARS64 exit /b 1
+          call "%A750P0_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          cl /nologo /W4 /WX /EHsc /std:c++17 /Fe:"%RUNNER_TEMP%\P0G2-ReadonlyObserver.exe" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp"
+          if errorlevel 1 exit /b 1
+          if not exist "%RUNNER_TEMP%\P0G2-ReadonlyObserver.exe" exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\P0G2-ReadonlyObserver.exe" > "%RUNNER_TEMP%\P0G2-imports.txt"
+          if errorlevel 1 exit /b 1
+          powershell -NoProfile -Command "$t=Get-Content -LiteralPath '%RUNNER_TEMP%\P0G2-imports.txt' -Raw; $bad='FwpmEngineSetOption0|FwpmProviderAdd0|FwpmSubLayerAdd0|FwpmFilterAdd0|FwpmFilterDeleteByKey0|FwpmFilterDeleteById0|FwpmProviderDeleteByKey0|FwpmSubLayerDeleteByKey0|FwpmTransactionBegin0|WSAStartup|WinHttpOpen|InternetOpen|CreateProcessW|WinExec'; if($t -match $bad){Write-Error 'P0G2_FORBIDDEN_IMPORT_DETECTED'; exit 1}; Write-Host 'P0G2_FORBIDDEN_IMPORT_AUDIT_PASSED=True'"
+          if errorlevel 1 exit /b 1
+          mkdir "%RUNNER_TEMP%\P0G2-ReadonlyArtifact"
+          copy /y "%RUNNER_TEMP%\P0G2-ReadonlyObserver.exe" "%RUNNER_TEMP%\P0G2-ReadonlyArtifact\P0G2-ReadonlyObserver.exe" >nul
+          if errorlevel 1 exit /b 1
+          powershell -NoProfile -Command "$p='%RUNNER_TEMP%\P0G2-ReadonlyArtifact\P0G2-ReadonlyObserver.exe'; $h=Get-FileHash -LiteralPath $p -Algorithm SHA256; $n=(Get-Item -LiteralPath $p).Length; @('SHA256='+$h.Hash,'BYTES='+$n,'SOURCE_SHA256=4F971A3A05BBE077F59D739AF16F1A69AFD364756430A2DCCF8C90AC6B27BC12','SOURCE_BYTES=16321','LINKED_NOT_RUN=True','WFP_WRITES=0','OPTION_WRITES=0','NETWORK_PROBES=0') | Set-Content -LiteralPath '%RUNNER_TEMP%\P0G2-ReadonlyArtifact\manifest.txt' -Encoding ascii; Write-Host ('P0G2_OBSERVER_EXE_SHA256='+$h.Hash); Write-Host ('P0G2_OBSERVER_EXE_BYTES='+$n)"
+          if errorlevel 1 exit /b 1
+          echo P0G2_OBSERVER_LINKED_NOT_RUN=True
+          echo P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True
+      - name: Upload pinned read-only observer artifact (never executed in CI)
+        uses: actions/upload-artifact@v4
+        with:
+          name: p0g2-readonly-observer
+          path: \${{ runner.temp }}/P0G2-ReadonlyArtifact/
+          if-no-files-found: error
+          retention-days: 3
