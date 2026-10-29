@@ -1,6 +1,6 @@
 # A.7.50I — Guest-only WFP ALE_AUTH_CONNECT V4/V6 read-only baseline inventory
 
-**2026-10-29 JST actual update: Native compilation and Guest-only read-only WFP ALE enumeration succeeded, but final HOST postcheck failed due to a mixed PowerShell result array. A.7.50I2 read-only postcheck pending. WFP WRITER NOT APPROVED; PRODUCTION NO-GO.** Earlier PREPARED sections preserved as historical plans.
+**2026-10-29 JST VERIFIED: A.7.50I Guest-only ALE read-only enumeration PASS, followed by separate A.7.50I2 existing-artifact and HOST/Guest isolation postcheck PASS. The original launcher did fail its final object-shape check; A.7.50I2 closed the missing isolation/artifact readback without rerunning enumeration. WFP WRITER NOT APPROVED; PRODUCTION NO-GO.** Earlier PREPARED and POSTCHECK-PENDING sections preserved as historical events.
 
 ## Grounded prior evidence
 
@@ -88,3 +88,38 @@ This A.7.50I2 script **does not invoke the enumerator again, compile, execute th
 **Crucial:** Do NOT rerun the original A.7.50I script. Its Host stage `D:\VSBT22\A750I-WFP-ReadOnly` and Guest `%LOCALAPPDATA%\CNG-A750I-WFP-ReadOnly` already exist. The original launcher Git blob `65145fecde87700babb6b9ea3d9ffb4972848c82` is the one that actually ran. The fixed A.7.50I launcher is now Git blob `85df06495ab179ec09fbce9149b8b66c06675ada`, but that fix is **repo-only and not run**. Running the full patched launcher would collide with preexisting artifacts. The A.7.50I2 script is a separate idempotent read-only inspection of those existing artifacts.
 
 **Current stage status:** `A750I2_STATIC_PREPARED_ONLY=True`; `A750I2_POSTCHECK_NOT_YET_EXECUTED=True`; `A750I_NATIVE_ENUM_SUCCESS_TRUE`; `A750I_FULL_HOST_GATE_PENDING=True`; `PRODUCTION_NO_GO=True`.
+
+## A.7.50I2 ACTUAL PASS — end-to-end isolation and artifact postcheck
+
+**Actual HOST Windows PowerShell / PowerShell Direct transcript received 2026-10-29 (JST).** This section supersedes earlier `POSTCHECK_PENDING` / `NOT_RUN` notes and documents the recovery of the original launcher result-shape failure.
+
+```text
+A750I2_VERIFIED_LAUNCHER=True
+A750I2_HOST_INITIAL_GUARD_PASSED=True
+A750I2_GUEST_EXISTING_ARTIFACTS_READBACK_BEGIN
+{
+  "GuestBuild": "26300",
+  "GuestComputerName": "DESKTOP-PKUS0NG",
+  "SourceSHA256": "1167E295A2731DDA7FF7419148571B94E6E2F249511829161F26EE8785ABB57B",
+  "ReadOnlyExeSHA256": "2E66ED1522CDEB3D51932E6F9A06CFAD322CC5E2111C6B50962028FBA34E43DE",
+  "ReadOnlyExecutableBytes": 284160,
+  "ExactlySixAllowedWfpImports": true,
+  "WriterBuildFlagsAbsent": true,
+  "EnumeratingProcessCount": 0,
+  "GuestPhysicalNICs": 0,
+  "AlreadyExecutedReadOnlyInventoryWasNotRerun": true
+}
+A750I2_GUEST_EXISTING_ARTIFACTS_READBACK_END
+A750I2_FINAL_HOST_AND_GUEST_ISOLATION_VERIFIED=True
+A750I2_EXISTING_READONLY_BUILD_ARTIFACTS_VERIFIED=True
+A750I2_ENUMERATOR_NOT_REEXECUTED=True
+A750I2_WFP_FILTERS_NOT_MODIFIED_BY_THIS_POSTCHECK=True
+A750I2_WFP_WRITER_NOT_RUN=True
+A750I2_PRODUCTION_NO_GO=True
+```
+
+**Closure interpretation:** The known Guest `A750I-WFP-READONLY.exe` (284,160 bytes; SHA256 `2E66ED1522CDEB3D51932E6F9A06CFAD322CC5E2111C6B50962028FBA34E43DE`) and source were independently SHA-256-verified, its existing `dumpbin` imports contained exactly six read-only WFP enumeration / engine-lifetime symbols, and its build arguments contained no writer activation macros. The enumeration process was absent, and the Guest physical NIC count remained zero. The new HOST guard checked VM UUID/name, active differencing `.avhdx`, zero attached virtual NICs, DVD empty, one pinned clean baseline checkpoint, and original `CNG-WFP-Lab` Off with original checkpoint unchanged. The Guest was not restored and the enumerator was NOT run a second time.
+
+**Final A.7.50I read-only snapshot counts from actual earlier A.7.50I execution:** `ALE_AUTH_CONNECT_V4_READABLE=50;BLOCK=8;PERMIT=40;OTHER=2` and `ALE_AUTH_CONNECT_V6_READABLE=74;BLOCK=8;PERMIT=64;OTHER=2`, total 124 readable entries across these two layers. The values describe *accessible per-layer action counts at a point in time*. They do not provide a before/after global WFP state hash, prove no third-party state changes, attribute WFP drop events, identify an app-specific filter, establish future effectiveness, or authorize WFP writer execution.
+
+**Final state:** `A750I_NATIVE_WFP_READONLY_ENUM_PASS=True`; `A750I2_HOST_GUEST_POSTCHECK_PASS=True`; `A750I_SINGLE_ENUM_NOT_RERUN=True`; `A750H_L1_BASELINE_PASS=True`; `A7_01_WFP_WRITER_AUTHORIZATION=NOT_GRANTED`; `PRODUCTION_NO_GO=True`.
