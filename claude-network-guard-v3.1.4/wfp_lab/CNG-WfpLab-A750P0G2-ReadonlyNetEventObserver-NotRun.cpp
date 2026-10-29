@@ -256,12 +256,19 @@ int wmain() {
     enumeration.engine = engine.value;
     code = FwpmNetEventCreateEnumHandle0(engine.value, &templ, &enumeration.value);
     if (code != ERROR_SUCCESS || !enumeration.value) {
-        const DWORD closeCode = engine.CloseOnce();
+        // Even on a failed create call, close any handle the API may have returned
+        // before closing the engine it belongs to.
+        const DWORD enumCloseCode = enumeration.CloseOnce();
+        const DWORD engineCloseCode = engine.CloseOnce();
+        const bool cleanupPassed = enumCloseCode == ERROR_SUCCESS &&
+                                   engineCloseCode == ERROR_SUCCESS;
         Counters empty{};
         PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
-                     closeCode == ERROR_SUCCESS ? "ENUM_HANDLE_CREATE_FAILED" : "API_CLEANUP_FAILED",
-                     "true", std::to_string(keywordMask).c_str(), empty, false, closeCode == ERROR_SUCCESS);
-        std::cout << "P0G2_ERROR_CODE=0x" << std::hex << (code != ERROR_SUCCESS ? code : closeCode) << std::dec << "\n";
+                     cleanupPassed ? "ENUM_HANDLE_CREATE_FAILED" : "API_CLEANUP_FAILED",
+                     "true", std::to_string(keywordMask).c_str(), empty, false, cleanupPassed);
+        const DWORD reportedCode = code != ERROR_SUCCESS ? code :
+            (enumCloseCode != ERROR_SUCCESS ? enumCloseCode : engineCloseCode);
+        std::cout << "P0G2_ERROR_CODE=0x" << std::hex << reportedCode << std::dec << "\n";
         return 3;
     }
 
