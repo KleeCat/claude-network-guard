@@ -1,10 +1,10 @@
-## 当前状态：A.7.50O32 已按预期中止；A.7.50O321 修正版待运行
+## 当前状态：A.7.50O321 实测通过；六类策略对象快照一致
 
-实际 O32 运行中，providers 13、providercontexts 335、layers 99、sublayers 22 四类集合计数正确且对象哈希多重集相同；filters 与 callouts 被错误计为 0，与 O3 已验证的 498 和 90 不符，因此计数门禁失败并安全中止。最终宿主机隔离复核通过，`netevents` 指纹不变，没有 WFP 写入或网络探测。
+实际 O321 运行已通过：两份既有快照的 filters 498/498、providers 13/13、providercontexts 335/335、layers 99/99、callouts 90/90、sublayers 22/22 均被正确识别；六类集合的规范化对象内容哈希多重集均为零差异。两份原始快照各 1,782,883 字节，`netevents` 指纹与 O2 一致，Guest 物理网卡为 0，原失败证据仍在，最终宿主机隔离复核通过；无 WFP 写入或网络探测。
 
-根因是 O32 错把集合限定为根路径 `wfpstate/filters` / `wfpstate/callouts`，漏掉了嵌套集合。已创建 [A.7.50O321 修正版](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)，改为匹配 `<item>` 的直接父元素名称，仍要求六类计数精确匹配并逐对象比较哈希多重集。脚本 SHA-256：`CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`。它只读现有快照，不重新采集状态，不写入 WFP，不探测网络。
+实际证据：[A.7.50O321 结果记录](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md)。固定脚本 SHA-256：`CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`。这证明两份快照的六类策略对象内容一致，不证明活动过滤器的真实拦截行为或生产防泄漏。
 
-审批清单仍为 `NOT_GRANTED`，生产保持 NO-GO。
+下一安全步骤是生成可复用的规范化策略对象状态摘要，并整理 P0 预写审查包。A.7.32 授权仍 `NOT_GRANTED`，生产保持 NO-GO。
 
 ---
 ## A.7.50O31 实测完成：差异已定位到会话元数据与采集时间
