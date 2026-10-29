@@ -64,7 +64,7 @@ Counts ReadLayer(HANDLE engine, const GUID& layer) {
         }
         for (UINT32 i = 0; i < received; ++i) {
             const FWPM_FILTER0* f = entries[i];
-            if (!f || !(f->layerKey == layer)) {
+            if (!f || !IsEqualGUID(f->layerKey, layer)) {
                 if (entries) FwpmFreeMemory0(reinterpret_cast<void**>(&entries));
                 throw std::runtime_error("ENUM_LAYER_MISMATCH");
             }
