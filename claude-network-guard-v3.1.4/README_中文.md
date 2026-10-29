@@ -1,4 +1,10 @@
-## A.7.50O 实测中止，A.7.50O2 已修正并固定哈希（待运行）
+## A.7.50O2 已完成快照采集；对象计数逻辑错误，A.7.50O3 待运行
+
+实际 A.7.50O2 生成了两份各 1,782,883 字节的 WFP 状态快照，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。两者不同；XML Fragment 扫描成功，但原计数器寻找字面 `<filter>` 等元素导致所有对象计数为 0，不能据此认定 WFP 状态为空。`netevents` 选项指纹前后相同，Host/Guest 隔离复核通过，没有 WFP 写入或网络探测。
+
+已准备 [A.7.50O3 现有快照差异分析记录](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) 与 [固定哈希脚本](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)。O3 不会重新采集快照；原始 XML 与字段值仍留在 Guest。授权仍 `NOT_GRANTED`，生产 NO-GO。
+
+---
 
 用户实际运行原 A.7.50O 后，宿主机预检通过，但 `XmlDocument.Load` 因 WFP 状态输出含多个根元素而失败（第 48194 行、第 2 列）。原脚本未完成第二份快照和最终宿主机复核；旧 Guest 证据目录必须保留，不能重跑旧脚本。
 
