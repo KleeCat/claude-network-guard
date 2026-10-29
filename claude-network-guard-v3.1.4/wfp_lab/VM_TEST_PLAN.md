@@ -8,7 +8,7 @@ O321 was actually run and passed all six expected collection counts and content-
 
 实际 O31 输出已将原始哈希差异定位到 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey`、`wfpstate/timestamp` 三条路径（各 2 个变化出现）。两份快照的结构哈希均为 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，均含 37,201 个元素；filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22 的集合计数完全一致，属性值路径变化为 0。`netevents` 选项指纹不变，Guest 物理网卡为 0，原失败证据保留，最终 HOST guard 通过。
 
-原 A.7.50O32 实际运行后因 filters/callouts 计数为零而中止，旧版不得重复运行。下一步是 [A.7.50O321 修正版](A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)，仍只读取两份现有快照并核对全部六类集合的精确计数；A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
+历史状态：原 A.7.50O32 因 filters/callouts 计数为零而中止；O321 修正版随后已实际通过六类计数与内容多重集检查。当前下一步是 O322 生成可复用聚合状态摘要，并完成 P0 预写审查包；A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 ## 历史记录：A.7.50O2 快照采集完成及旧计数器错误
