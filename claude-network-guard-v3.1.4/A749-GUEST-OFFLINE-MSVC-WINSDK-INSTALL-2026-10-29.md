@@ -1,6 +1,6 @@
 # A.7.49 — Offline MSVC and Windows 11 SDK install in disposable zero-NIC Guest only
 
-**2026-10-29 JST. ACTUAL GUEST INSTALL ATTEMPTED / FAILED WITH 5003; post-install unverified.** WFP writer and `--lab-apply` remain NOT APPROVED/NOT RUN; production NO-GO.
+**2026-10-29 JST. A.7.49H OFFLINE INSTALL VERIFIED PASS; WFP NOT RUN; production NO-GO.** Historical first attempt failed 5003, subsequently resolved with the verified PCA 2024 intermediate certificate.
 
 ## Verified inputs
 
@@ -161,3 +161,38 @@ A749G2_WFP_NOT_RUN=True
 Official cert was downloaded to HOST `D:\VSBT22\A749G-PCA2024\Microsoft Windows Code Signing PCA 2024.crt` and its exact thumbprint and SHA-256 verified; transferred as cert bytes via PowerShell Direct and imported ONLY to the disposable Guest's `Cert:\LocalMachine\CA` (no `Root` modification). No Guest network card added. A.7.49H may now reattempt the previously failed install **once** with `--noWeb --quiet --wait --norestart`, after checking original isolation, exact installed certificate, layout integrity, MSVC/SDK absence and Guest free space. Never run WFP writers or touch the HOST's certificate store.
 
 **Status:** `A749G_PCA2024_GUEST_CA_IMPORT_PASS=True`; `A749H_INSTALL_RETRY_NOT_YET_RUN`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
+
+## A.7.49H actual PASS — Guest-only offline MSVC and SDK install verified
+
+**Grounded in the actual attached HOST PowerShell Direct transcript from the user.** The exact Host and Guest isolation preflight passed (VM ID pinned, zero NICs, original lab Off, baseline checkpoint unchanged). The layout files remained exactly 669 with manifest hash `162FE5EC1FB8C9FEC1B1F7605D4F9CE303DB4703BE168FDE6981A1DF74771642`; Guest LocalMachine\CA contained precisely the Microsoft Windows Code Signing PCA 2024 cert thumbprint `D30F05F637E605239C0070D1EA9860D434AC2A94`; installer ran once with `--noWeb --quiet --wait --norestart` and returned 0.
+
+```text
+A749H_HOST_PREFLIGHT_PASSED=True
+A749H_GUEST_PREFLIGHT_PASSED=True
+GuestBuild=26300
+GuestFreeGiB_before=36.68
+GuestPhysicalAdapterCount_before=0
+CertificateThumbprint=D30F05F637E605239C0070D1EA9860D434AC2A94
+LayoutFileCount=669
+LayoutManifestSHA256=162FE5EC1FB8C9FEC1B1F7605D4F9CE303DB4703BE168FDE6981A1DF74771642
+AdministratorToken=true
+A749H_GUEST_OFFLINE_INSTALL_STARTED=True
+A749H_INSTALL_EXIT_CODE=0
+VisualStudioInstallPath=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools
+CompilerPaths=[C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe]
+SDKIncludeVersions=[10.0.26100.0]
+SDKLibVersions=[10.0.26100.0]
+GuestFreeGiB_after=30.13
+GuestPhysicalAdapterCount_after=0
+ToolchainVerified=true
+A749H_GUEST_MSVC_AND_SDK_INSTALLED=True
+A749H_OFFLINE_INSTALL_VERIFIED=True
+A749H_ISOLATION_AND_ORIGINAL_VM_UNCHANGED=True
+A749H_WFP_NOT_RUN=True
+```
+
+**A.7.49H PASS:** MSVC 14.44.35207 x64 compiler, Windows SDK 10.0.26100.0 Include & Lib installed inside Guest. No compiler/SDK installation on HOST. Original Lab, checkpoint, no-network invariants unchanged. No WFP writer compiled or executed. This supersedes historical A.7.49 initial failure and earlier 'not installed' notes.
+
+**Next A.7.50:** Run a minimal stand-alone MSVC/SDK compiler smoke test entirely in the disposable Guest with no WFP sources or writes, by invoking `VsDevCmd.bat` or `vcvars64.bat` in a Guest `cmd.exe` process. Independently audit the repository build script. The existing `wfp_lab/BUILD-AND-DRYRUN-VM-ONLY.ps1` is **NOT SAFE/READY AS-WRITTEN** for the present stage: it assumes `cl.exe` is already on PATH (false for a normal PowerShell Direct session) and compiles the WFP writer path using `/DCNG_ENABLE_LAB_APPLY /c` but the source currently requires the additional `CNG_ACK_LAB_BUILD` macro and this stage forbids writer-path builds. Do not execute that script unmodified. Require an explicitly constrained read-only build variant with no opt-in WFP macros and no writer object, and preserve the host zero NIC/preflight before any Guest source execution.
+
+State: `A749H_TOOLCHAIN_INSTALL_PASS=True`; `A750_COMPILER_SMOKE_NOT_YET_RUN`; `WFP_WRITER_NOT_APPROVED`; `PRODUCTION_NO_GO`.
