@@ -1,4 +1,4 @@
-# One-shot host/guest guard validation trigger; restore manual-only after CI. No writer build is allowed.
+# One-shot final-guard validation trigger; restore manual-only after CI. No writer build is allowed.
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
