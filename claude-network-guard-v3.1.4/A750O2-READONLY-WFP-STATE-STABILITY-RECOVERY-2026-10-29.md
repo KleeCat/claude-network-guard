@@ -1,3 +1,11 @@
+## A.7.50O3 actual PASS and A.7.50O31 path-aware follow-up prepared
+
+A.7.50O3 completed and passed the final HOST guard. The two pinned snapshots have identical structure hashes (`BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`), identical 37,201 element totals and identical collection counts (filters 498; providers 13; providercontexts 335; layers 99; callouts 90; sublayers 22), but raw hashes differ. The tag-only diff reports changes under `processid`, `sessionkey`, and `timestamp` only (two changed occurrences each); no attribute-value changes. `netevents` option fingerprint remains stable. No WFP writes/options writes/network probes; Guest physical NIC=0.
+
+Because the tag-only report does not attribute each volatile value to its owning object, this is not yet proof that policy values are unchanged. A.7.50O31 is prepared to analyze the exact same Guest-local snapshots with XML ancestor-path keys and return only tag-name paths/counts, without exporting values or recapturing state. See [O31 plan](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md) and [O31 script](wfp_lab/A750O31-HOST-READONLY-SNAPSHOT-PATH-DIFF.ps1).
+
+---
+
 # A.7.50O2 — Read-only WFP state snapshot recovery after multi-root XML failure
 
 **2026-10-29 JST. Actual A.7.50O2 execution completed both state captures and its final HOST/Guest isolation guard, but the overall diagnostic aborted because the object counters were incorrectly defined and returned zero. The two snapshots and the original A.7.50O failure evidence are preserved. A.7.50O3 is prepared to analyze the existing snapshots without another capture. No WFP writes, no option changes, no network probes. Authorization remains NOT_GRANTED; production NO-GO.**
