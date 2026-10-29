@@ -12,6 +12,7 @@ $cleanCheckpoint='b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f'
 $originalCheckpoint='ab477f2d-9128-49e1-925b-4986a78e5d5b'
 $scriptName='A750H-GUEST-L1-LOOPBACK-BASELINE-ONLY-PREPARED.ps1'
 $scriptBlob='d622bf74305c0931fdd0f8da31e2249d9aa6a8e2'
+$scriptSha256='625DF830B297D147196121DED667B2D66A50A75FB52A1EDFA26B07107650CB66'
 $hostDir='D:\VSBT22\A750H-L1-Baseline'
 $guestStageName='CNG-A750H-L1-Only'
 
@@ -61,6 +62,7 @@ $bytes=[Convert]::FromBase64String([string]$json.content)
 $sha=[Security.Cryptography.SHA256]::Create()
 try{$expectedSha=[BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')}
 finally{$sha.Dispose()}
+if($expectedSha -cne $scriptSha256){throw 'A750H_ABORT_SCRIPT_SHA256_PIN_MISMATCH'}
 if(Test-Path -LiteralPath $hostDir){throw 'A750H_ABORT_HOST_STAGE_ALREADY_EXISTS'}
 New-Item -ItemType Directory -Path $hostDir -ErrorAction Stop | Out-Null
 $hostScript=Join-Path $hostDir $scriptName
