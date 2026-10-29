@@ -127,12 +127,16 @@ try{
         )
         [IO.File]::WriteAllLines($bat,[string[]]$lines,[Text.Encoding]::ASCII)
         Write-Host 'A750I_GUEST_READONLY_COMPILATION_STARTED=True'
-        & $env:ComSpec /D /C $bat
+        # Native compiler stdout (e.g., the source filename) is success-stream
+        # data. Capture it locally so Invoke-Command emits ONLY the final
+        # structured readback object; otherwise HOST `$result` becomes an array.
+        $compilerOutput=@(& $env:ComSpec /D /C $bat)
         $compilerExit=$LASTEXITCODE
         Write-Host ('A750I_COMPILE_EXIT_CODE='+$compilerExit)
         if($compilerExit -ne 0 -or
             -not(Test-Path -LiteralPath $exe -PathType Leaf) -or
             -not(Test-Path -LiteralPath $imp -PathType Leaf)){
+            $compilerOutput | Select-Object -Last 12 | ForEach-Object {Write-Host ('A750I_COMPILE_DIAG='+[string]$_)}
             throw 'A750I_ABORT_GUEST_COMPILER_FAILED_NO_RETRY'
         }
         $symbols=@([regex]::Matches(
@@ -202,13 +206,23 @@ try{
             NoWfpWriterOrNetworkProbeExecuted=$true
         }
     }
+    # Defensive type/shape selection: even if future native tools emit to
+    # the success stream, never access properties on a mixed output array.
+    $summaryCandidates=@($result | Where-Object {
+        $null -ne $_ -and
+        $null -ne $_.PSObject.Properties['CompilerExitCode'] -and
+        $null -ne $_.PSObject.Properties['EnumExitCode'] -and
+        $null -ne $_.PSObject.Properties['LayerCountSummaries']
+    })
+    if($summaryCandidates.Count -ne 1){throw 'A750I_ABORT_STRUCTURED_RESULT_COUNT'}
+    $summary=$summaryCandidates[0]
     Write-Host 'A750I_GUEST_READONLY_RESULT_BEGIN'
-    $result | ConvertTo-Json -Depth 4
+    $summary | ConvertTo-Json -Depth 4
     Write-Host 'A750I_GUEST_READONLY_RESULT_END'
-    if($result.CompilerExitCode -ne 0 -or $result.EnumExitCode -ne 0 -or
-        $result.GuestPhysicalNICs -ne 0 -or
-        -not $result.WfpWriteApiImportsAbsent -or
-        @($result.LayerCountSummaries).Count -ne 2){
+    if($summary.CompilerExitCode -ne 0 -or $summary.EnumExitCode -ne 0 -or
+        $summary.GuestPhysicalNICs -ne 0 -or
+        -not $summary.WfpWriteApiImportsAbsent -or
+        @($summary.LayerCountSummaries).Count -ne 2){
         throw 'A750I_ABORT_FINAL_GUEST_READBACK'
     }
     Assert-A750IHostGuard
