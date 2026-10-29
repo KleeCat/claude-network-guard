@@ -1,6 +1,6 @@
 # CNG A.7 — 独立一次性 WFP/BFE 实验批准前的安全三联单（草案，不授予执行许可）
 
-**编制：2026-10-28 JST。状态：DRAFT / AWAITING USER REVIEW / NOT APPROVED / NOT EXECUTABLE。生产 NO-GO。**
+**编制：2026-10-28；状态更新：2026-10-29 JST。DRAFT / AWAITING USER REVIEW / NOT APPROVED / NOT EXECUTABLE。生产 NO-GO。**
 
 本文件只供人工检查与填写。**没有在本阶段创建 VM、网络、vSwitch、管理员角色、WFP 过滤器或诊断采集**。禁止将本文件视为运行授权；在用户对每一项明确确认、独立恢复通道就绪、精确实验对象和具体构建来源固定之前，**不得运行任何 WFP writer、FIX11 的 lab-gated 模式或真实网络流量/防火墙修改命令**。
 
@@ -53,8 +53,14 @@
 
 - [ ] 用户确认**具体独立 VM**（不是原 CNG-WFP-Lab），并明确允许在该新 VM 中建立测试镜像；如需创建 VM/虚拟网络，需单独列出其对宿主的影响并获得同意
 - [ ] 用户确认该独立 VM 的**测试网络隔离设计**和对生产 HOST、共享 WSL、Clash 与 ChatGPT 的零依赖/防旁路控制
-- [ ] 用户或指定操作者独立核验**快照与离线控制台恢复**，并提交实际预演证据
+- [x] 用户已独立核验**新 Guest 的 Standard checkpoint 与离线恢复路径**；[A.7.46](A746-CLEAN-CHECKPOINT-RESTORE-DRILL-2026-10-29.md) 实际证明恢复前标记文件存在且 SHA-256 为 `A072B05708CE86676452499BEEC3E8CA4FEC5D8580D8D840616F370656BD72F8`，恢复后同一路径不存在，Guest/Host VM 零网卡，原 Lab 检查点不变。此项仅解除环境回滚门槛，不授权 WFP writer。
 - [ ] 明确批准每一版 **完整源码 SHA + 构建 SHA + WFP writer 实际运行的安全边界**，列出允许创建的 WFP 对象，禁止使用 GitHub runner 执行 WFP writer
 - [ ] 在安全门禁全部满足之后，另行确认首个受限场景（建议先 loopback 基线、真实 Filter ID 回读与事件归因，之后才讨论非回环私网）。批准前所有案例仍 `NOT_RUN / BLOCKED_NO_ENV`
 
 **本文件不是授权确认，也不要求用户现在关闭真实 Claude。生产 NO-GO。**
+
+## 2026-10-29 实际环境状态更新（不构成 WFP 授权）
+
+独立 disposable VM 已确定为 `CNG-A7-Disposable-Offline-20261028`，VM ID `4fd64c9b-5e10-401a-a834-d3996200e315`；安装来源 ISO SHA-256 `B795B52D598BF8FDEA5975844731F4A50C5713876CEFC513884354272B023AF0`；Guest Windows 11 Pro build 26300.9457。基线 Standard checkpoint `A7-Clean-Win11-Offline-Baseline` ID `b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f` 已通过真实 marker create → Restore-VMSnapshot → marker absent 的端到端恢复演练；VMConnect 本地控制台已用于安装，HOST Hyper-V 管理/PowerShell Direct 不依赖 Guest 网络；Guest physical NIC=0、HOST VM NIC=0，原 `CNG-WFP-Lab` Off 且原 checkpoint ID 不变。已将这些有证据的字段填入 `a732_wfp_guest_approval_manifest.json`，但 `authorization.state` 仍是 `NOT_GRANTED`，`explicit_case_by_case_permission=false`，`automatic_execution_allowed=false`。
+
+仍未具备/未批准：测试 stub 的精确 SHA-256、完整 WFP fixture/writer 源码及构建 SHA、审查过的 filter schema、精确 Provider/Sublayer GUID、预期 Filter ID/Layer ID、Guest baseline/recovered WFP state hash、与测试流相关的真实 WFP classification/network event 归因方案、non-target stub before/after 证据，以及用户对 A7-01 具体 writer 和对象清单的明确逐项批准。`netevents`/capture 选项仍不允许更改。**恢复演练 PASS 仅满足 rollback 前置条件，不等于 WFP 已测试、未授权对象可运行，或生产可部署。**
