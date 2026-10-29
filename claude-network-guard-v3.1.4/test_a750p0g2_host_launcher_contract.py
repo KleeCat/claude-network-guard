@@ -82,6 +82,11 @@ class A750P0G2HostLauncherContractTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertNotIn(token, BODY)
 
+    def test_final_guest_success_marker_is_after_final_session_cleanup(self):
+        self.assertLess(BODY.rindex("Remove-PSSession"), BODY.rindex("P0G2_FINAL_GUEST_GUARD_PASSED=True"))
+        self.assertIn("ObserverProcessStillRunning", BODY)
+        self.assertIn("ObserverPidIdentityMismatch", BODY)
+
     def test_no_success_marker_on_timeout_or_failed_final_guard(self):
         self.assertIn("if (-not $finalGuardPassed)", BODY)
         self.assertIn("if ($primaryError)", BODY)
