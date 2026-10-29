@@ -140,8 +140,10 @@ function Invoke-A750HProbe([string]$arguments, [string]$name) {
     $psi.RedirectStandardError = $true
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $psi
+    $started = $false
     try {
-        if (-not $process.Start()) { throw 'A750H_ABORT_PROBE_START' }
+        $started = $process.Start()
+        if (-not $started) { throw 'A750H_ABORT_PROBE_START' }
         if (-not $process.WaitForExit(7000)) {
             try { $process.Kill() } catch {}
             try { [void]$process.WaitForExit(2000) } catch {}
@@ -157,8 +159,8 @@ function Invoke-A750HProbe([string]$arguments, [string]$name) {
             StdErr = $stderr.Trim()
         }
     } finally {
-        if (-not $process.HasExited) {
-            try { $process.Kill() } catch {}
+        if ($started) {
+            try { if (-not $process.HasExited) { $process.Kill() } } catch {}
         }
         $process.Dispose()
     }
@@ -190,6 +192,8 @@ try {
         $all += $result
         Write-Host ('A750H_CASE=' + $result.Name + ';EXIT=' + $result.ExitCode + ';SUCCESS=' + $result.SuccessMarker)
         if ($result.ExitCode -ne 0 -or -not $result.SuccessMarker) {
+            Write-Host ('A750H_FAILED_CASE_STDOUT=' + $result.Output)
+            Write-Host ('A750H_FAILED_CASE_STDERR=' + $result.StdErr)
             throw ('A750H_ABORT_CASE_FAILED_' + $result.Name)
         }
     }
