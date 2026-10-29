@@ -64,6 +64,6 @@ A750O2_READONLY_SNAPSHOT_AND_OPTION_CHECKS_COMPLETED=True
 A750O2_PRODUCTION_NO_GO=True
 ```
 
-Expected output is not proof of execution. A real operator transcript is required to close this stage.
+The marker list above is the original planned success pattern, not the actual O2 result. Actual operator output is recorded at the top of this document; O2 captured both snapshots and passed its final isolation guard but aborted the overall diagnostic due to invalid zero-count assumptions. The remaining safe step is A.7.50O3 analysis of those already-existing files.
 
 **Actual status:** `A750O_FAILURE_CAUSE_IDENTIFIED=True`; `A750O_OLD_EVIDENCE_PRESERVED=True`; `A750O2_TWO_SNAPSHOTS_CAPTURED=True`; `A750O2_FRAGMENT_SCANS_SUCCEEDED=True`; `A750O2_LITERAL_OBJECT_COUNTERS_INVALID=True`; `A750O2_NETEVENTS_OPTION_FINGERPRINT_UNCHANGED=True`; `A750O2_FINAL_HOST_GUARD_PASSED=True`; `A750O3_EXISTING_SNAPSHOT_DIFF_PREPARED=True`; `A750O3_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
