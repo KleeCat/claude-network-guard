@@ -17,22 +17,6 @@ jobs:
         shell: bash
         run: |
           set -eu
-          wf="$GITHUB_WORKSPACE/.github/workflows/cng-v314-a750p0-candidate-source-contract.yml"
-          backup="$RUNNER_TEMP/a750p0-workflow-original.yml"
-          cp "$wf" "$backup"
-          restore() { cp "$backup" "$wf"; }
-          trap restore EXIT
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path(".github/workflows/cng-v314-a750p0-candidate-source-contract.yml")
-          body = p.read_bytes()
-          bootstrap = (b"  push:\n    paths:\n"
-                       b"      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'\n")
-          if body.count(bootstrap) == 1:
-              p.write_bytes(body.replace(bootstrap, b""))
-          elif b"on:\\n  workflow_dispatch:\\npermissions:" not in body:
-              raise SystemExit("A750P0_WORKFLOW_NEITHER_BOOTSTRAP_NOR_MANUAL_ONLY")
-          PY
           cd claude-network-guard-v3.1.4
           python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B a732_wfp_guest_approval_gate.py
@@ -48,25 +32,20 @@ jobs:
               print("A750P0_REPOSITORY_FINDING", f.code, f.path)
           if findings:
               raise SystemExit("A750P0_REPOSITORY_GUARD_FAILED")
+          me = ".github/workflows/cng-v314-a750p0-candidate-source-contract.yml"
+          if guard.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
+              raise SystemExit("A750P0_WORKFLOW_NOT_MANUAL_ONLY")
           print("A750P0_ALL_WORKFLOWS_MANUAL_ONLY=True")
           print("A750P0_MANIFEST_NOT_GRANTED=True")
           print("A750P0_WRITER_NOT_READY=True")
           PY
-      - name: Ensure bootstrap workflow was restored without tracked changes
+      - name: Confirm tracked source remains unchanged
         if: always()
         shell: bash
         run: |
           git diff --exit-code
-          echo "A750P0_BOOTSTRAP_WORKFLOW_RESTORED=True"
+          echo "A750P0_SOURCE_TREE_UNCHANGED=True"
 
-  windows-readonly-default-compile-only:
-    needs: static-contracts-and-approval-guard
-    runs-on: windows-2022
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - name: Locate MSVC
         shell: pwsh
         run: |
