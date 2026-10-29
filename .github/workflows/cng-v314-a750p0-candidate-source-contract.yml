@@ -30,14 +30,9 @@ jobs:
           sys.path.insert(0, "claude-network-guard-v3.1.4")
           import a73_repository_guardrails as guard
           files = guard.load_repo_text(Path("."))
-          findings = guard.audit_text_files(files)
-          for f in findings:
-              print("A750P0_REPOSITORY_FINDING", f.code, f.path)
-          if findings:
-              raise SystemExit("A750P0_REPOSITORY_GUARD_FAILED")
           me = ".github/workflows/cng-v314-a750p0-candidate-source-contract.yml"
-          bootstrap = (b"  push:\\n    paths:\\n"
-                       b"      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'\\n")
+          bootstrap = (b"  push:\n    paths:\n"
+                       b"      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'\n")
           if bootstrap in files[me]:
               if files[me].count(bootstrap) != 1:
                   raise SystemExit("A750P0_BOOTSTRAP_NOT_UNIQUE")
@@ -48,8 +43,10 @@ jobs:
           elif guard.workflow_event_keys(files[me].decode("utf-8")) != ("workflow_dispatch",):
               raise SystemExit("A750P0_WORKFLOW_NOT_MANUAL_ONLY")
           findings = guard.audit_text_files(files)
+          for f in findings:
+              print("A750P0_REPOSITORY_FINDING", f.code, f.path)
           if findings:
-              raise SystemExit(str(findings))
+              raise SystemExit("A750P0_REPOSITORY_GUARD_FAILED")
           print("A750P0_ALL_WORKFLOWS_MANUAL_ONLY=True")
           print("A750P0_MANIFEST_NOT_GRANTED=True")
           print("A750P0_WRITER_NOT_READY=True")
