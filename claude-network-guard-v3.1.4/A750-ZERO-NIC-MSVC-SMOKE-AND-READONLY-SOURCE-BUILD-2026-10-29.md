@@ -94,3 +94,55 @@ A750E_NETWORK_UNCHANGED=True
 ```
 
 The C++ smoke compiler/linker/SDK runtime **passed**. Host `gh` has read access to the private source repository. Next step is preparing a narrowly scoped source transfer and no-writer build in Guest. A750 CNG source build is NOT RUN yet.
+
+## A.7.50F actual PASS — hash-pinned source transfer + writer-free build and default dry-run
+
+**Actual 2026-10-29 user HOST administrator PowerShell transcript.** This supersedes all earlier stage-planning and unverified-status statements above.
+
+```text
+A750F_HOST_GUARD_PASSED=True
+A750F_HOST_VERIFIED=CNG-WfpLab.cpp
+A750F_HOST_VERIFIED=CNG-LabProbe.cpp
+A750F_HOST_VERIFIED=A750-READONLY-COMPILE-DRYRUN-VM-ONLY.ps1
+A750F_HOST_ALL_SOURCES_VERIFIED=True
+A750F_GUEST_PREFLIGHT_PASSED=True
+A750F_GUEST_SOURCE_HASHES_VERIFIED=True
+A750F_READONLY_BUILD_STARTED=True
+A750_GUEST_VM_IDENTITY_AND_ZERO_PHYSICAL_NIC_PASSED=True
+A750_HOST_ZERO_HYPERV_NIC_VERIFICATION_REQUIRED_EXTERNALLY=True
+A750_PINNED_READONLY_SOURCES_VERIFIED=True
+A750_READONLY_COMPILE_STARTED=True
+A750_COMPILER_EXIT_CODE=0
+A750_NO_WFP_ENGINE_IMPORTS_IN_DEFAULT_BINARY=True
+A750_DEFAULT_DRYRUN_PASSED=True
+A750_PROBE_HELP_ONLY_PASSED=True
+A750_READONLY_EXE_SHA256=0521E54C01251C91BB7A77C1DE7582FFB448A5E004702DF4B6FCF3243B0A686A
+A750_PROBE_EXE_SHA256=9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF
+A750_GUEST_ZERO_PHYSICAL_NIC_AFTER=True
+A750_NO_WFP_WRITER_COMPILED_OR_EXECUTED=True
+A750_NO_WFP_FILTER_OPERATION=True
+A750_READONLY_BUILD_AND_DRYRUN_COMPLETE=True
+A750F_BUILD_EXIT_CODE=0
+A750F_BUILD_READBACK_BEGIN
+{
+  "ReadOnlyExeSHA256": "0521E54C01251C91BB7A77C1DE7582FFB448A5E004702DF4B6FCF3243B0A686A",
+  "ProbeExeSHA256": "9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF",
+  "WriterObjectAbsent": true,
+  "GuestPhysicalAdapterCount": 0,
+  "DefaultDryRunAndProbeHelpPassed": true
+}
+A750F_BUILD_READBACK_END
+A750F_PINNED_READONLY_BUILD_VERIFIED=True
+A750F_VM_ISOLATION_UNCHANGED=True
+A750F_WFP_WRITER_NOT_BUILT_OR_RUN=True
+A750F_WFP_NOT_RUN=True
+A750F_PRODUCTION_NO_GO=True
+```
+
+**Actual conclusion:** GitHub API returned the three exact pinned git blobs, whose bytes matched pinned SHA-256; copied into Guest over PowerShell Direct and reverified. The Guest-only compiler exited `0`, compiled the **default / no WFP writer macro** version of `CNG-WfpLab.cpp` and loopback-only `CNG-LabProbe.cpp`, imported-symbol scan reported no WFP engine APIs, the default no-argument dry-run and Probe `--help` both passed, and a readback showed neither writer object nor physical NICs. HOST check reconfirmed the exact zero-NIC VM, baseline and original Off Lab. These are the only tests actually executed. Actual WFP filter behavior, networking enforcement, performance, reliability, rollback-on-application, and real Claude protection have NOT been tested, and production is still NO-GO.
+
+Sources of compiled files: `claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab.cpp` Git blob `ce5b860d5c8a09ec6a0520bde1470d58c9bdf1ea`, raw SHA256 `144C57D9333EA2C119EAA193F8149FDD216132C4BC4DA0BFB66D052B54ABC8D6`; `CNG-LabProbe.cpp` Git blob `b485c889fa2495f855de82e615fd15d5b497304a`, SHA256 `96597FD3DC16DDB04777DD41C620041134A99527FF0FE4C6E4E5CA1A6B80E135`; builder git blob `bcf12cee4710dca9c1418cdbed07fa330c75fbf2`, SHA256 `5AAE5E45D6EEFB02B2FC24A89B0C99170ADA9C40891ABEBA85F795C9912760F8`.
+
+**A.7.50 final state:** `COMPILER_SMOKE_PASS=True`; `PINNED_SOURCE_TRANSFER_PASS=True`; `READONLY_DEFAULT_BUILD_PASS=True`; `DEFAULT_DRYRUN_PASS=True`; `LOOPBACK_PROBE_HELP_ONLY_PASS=True`; `WFP_API_WRITER_NOT_BUILT_OR_RUN=True`; `PRODUCTION_NO_GO=True`.
+
+**Next:** project can proceed with further strictly offline, read-only evidence audit/document consolidation without any host action. Any WFP filter-writing behavior or `--lab-apply` requires a separately explicit scope grant, not implied by this PASS. If a future Guest-only static inspection requires a new HOST PowerShell Direct command, prepare it only after completing all available repo-side work.
