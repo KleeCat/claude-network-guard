@@ -1,6 +1,6 @@
-## Latest status: O32 failed closed; O321 parser correction prepared
+## Latest status: O321 actual PASS — six collection multisets equal
 
-Actual O32 returned filters=0 and callouts=0 despite O3's verified counts of 498 and 90. The expected-count gate aborted; final HOST guard passed. The other four collections matched expected counts and had zero item-hash differences. No WFP writes or network probes occurred. O321 now matches collection items by immediate parent element name and is pinned at `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`. It is prepared, not run; authorization remains `NOT_GRANTED` and production NO-GO.
+O32 returned filters=0 and callouts=0 and correctly failed its expected-count guard. O321 corrected the parser and was actually run. It verified filters 498, providers 13, providercontexts 335, layers 99, callouts 90, sublayers 22, with zero changed item-hash occurrences in all six collections. Final HOST guard passed, the netevents option fingerprint matched O2, no WFP writes/options writes or network probes occurred, and original failure evidence remains. See [O321 actual result](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md). Authorization remains `NOT_GRANTED`; production NO-GO.
 
 ---
 
