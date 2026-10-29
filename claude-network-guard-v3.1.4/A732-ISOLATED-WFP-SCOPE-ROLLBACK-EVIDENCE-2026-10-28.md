@@ -1,6 +1,6 @@
 # A.7.32 — 独立 GUEST WFP 归因验收的 Scope / Rollback / Evidence 审批前置包
 
-**2026-10-28 JST；状态 DESIGN ONLY / NOT APPROVED / NOT EXECUTED / PRODUCTION NO-GO。**
+**2026-10-29 JST；A.7 隔离环境准备完成；Windows 11 Pro Guest 的干净 Standard checkpoint 与标记文件恢复演练已实测 PASS；WFP writer 仍 NOT APPROVED / NOT EXECUTED；PRODUCTION NO-GO。**
 
 本材料将 [A.7 隔离验证总计划](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md) 的 Scope/Rollback/Evidence 三联单具体化为 **A7-01 仅回环、虚构 AppID 与 WFP filter-id 事件归因**的审批前置文件，补充此前 [A.7.7 A7-09/A7-11 失效审查卡](A77-ISOLATED-FAILURE-EXPERIMENT-CARDS-2026-10-28.md)。
 
@@ -57,3 +57,9 @@
 在此之前 A7-01 至 A7-13 的真实 WFP/联网验收保持 NOT_RUN / BLOCKED_NO_ENV，生产 NO-GO。
 
 **本包没有 WFP 程序、没有 VM/网络命令、没有启动任何诊断采集，全部为离线审核材料。**
+
+## 2026-10-29 最新实测状态纠偏
+
+用户本机已完成 [A.7.44 干净离线检查点](A744-CLEAN-OFFLINE-CHECKPOINT-PREPARATION-2026-10-28.md) 与 [A.7.46 完整恢复演练](A746-CLEAN-CHECKPOINT-RESTORE-DRILL-2026-10-29.md)。基线 checkpoint `A7-Clean-Win11-Offline-Baseline` ID `b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f`。恢复前建立的无害标记文件曾真实存在并记录 SHA-256；恢复 checkpoint 后同一路径读回 `MarkerExists=false`，Guest Windows 11 Pro build 26300、Guest physical adapters=0、Hyper-V VM adapters=0，checkpoint ID 未变，原 `CNG-WFP-Lab` 仍 Off、原 `Before-WFP-Lab` ID 未变。恢复演练 PASS。Guest BitLocker 读回仍为 FullyEncrypted/XtsAes128、Protection Off、Unlocked、100%、无已报告的 key protectors；本工作流没有修改 BitLocker。当前新 VM 在最终核验后处于 Running，零网卡。
+
+这只证明新 Guest 的 Standard checkpoint 恢复路径和基本隔离状态，不代表 WFP 过滤效果已验收。A7-01/A7-13 的真实 WFP writer、filter ID/event attribution、故障清理与回滚仍需单独 scope/approval，尚未执行；不得变更宿主机网络/防火墙、Claude/Clash/WSL 或原实验机。生产状态保持 NO-GO。
