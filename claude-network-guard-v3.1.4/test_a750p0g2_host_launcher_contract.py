@@ -8,20 +8,16 @@ import unittest
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G2-HOST-READONLY-EVENT-AVAILABILITY-PREFLIGHT.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-LAUNCHER_SHA256 = "PENDING_AFTER_OBSERVER_PIN"
-LAUNCHER_BYTES = 0
+LAUNCHER_SHA256 = "7F378DE436EB6E2800F8F78CA344B57528216A05ECA4EA3ADBD1E5C41879EFE3"
+LAUNCHER_BYTES = 25431
 
 
 class A750P0G2HostLauncherContractTests(unittest.TestCase):
     def test_immutable_host_launcher_source_pin(self):
         import hashlib
         raw = SOURCE.read_bytes()
-        if LAUNCHER_BYTES:
-            self.assertEqual(len(raw), LAUNCHER_BYTES)
-        else:
-            self.assertGreater(len(raw), 0)
-        if LAUNCHER_SHA256 != "PENDING_AFTER_OBSERVER_PIN":
-            self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), LAUNCHER_SHA256)
+        self.assertEqual(len(raw), LAUNCHER_BYTES)
+        self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), LAUNCHER_SHA256)
 
     def test_exact_artifact_and_guest_identity_are_pinned(self):
         for token in (
