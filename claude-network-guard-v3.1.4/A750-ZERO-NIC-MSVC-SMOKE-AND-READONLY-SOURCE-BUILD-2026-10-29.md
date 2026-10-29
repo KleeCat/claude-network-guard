@@ -44,3 +44,26 @@ A750_GUEST_SMOKE_COMPILE_STARTED=True
 **Safe immediate next:** Do not reexecute A750 smoke, restore the checkpoint, forcibly stop the VM, or terminate the first shell. Open a SECOND HOST administrator PowerShell, perform pinned original VM/zero-NIC read-only guard, and use a separate PowerShell Direct connection to read the exact `CNG-A750-Compiler-Smoke\build_stdout.txt`/`build_stderr.txt`, `smoke.exe`, `smoke.obj`, `build.cmd` sizes and timestamps, plus `cmd/cl/link` process names, PIDs and start times. This distinguishes a healthy long-running init from a blocked `Start-Process -Wait` tree or an actual compiler error. Only after real diagnostics can recovery be decided.
 
 **Safety:** WFP writer has not run; no evidence of network modification or source build. `A750_COMPILER_SMOKE_STATUS=STARTED_NO_COMPLETION_EVIDENCE`.
+
+## A.7.50D actual second-session diagnostics — smoke.exe built; original wait did not return
+
+User ran SECOND HOST administrator PowerShell while the first HOST PowerShell remained blocked at `A750_GUEST_SMOKE_COMPILE_STARTED=True`. Second-session read-only HOST preflight passed with exact zero-NIC Guest ID and unchanged original VM/baseline. Actual output:
+
+```text
+A750D_HOST_GUARD_PASSED=True
+GuestTime=2026-10-29T10:49:25
+GuestPhysicalAdapterCount=0
+StageDirectoryExists=true
+build.cmd exists, 489 bytes, modified 2026-10-29 10:41:23
+smoke.cpp exists, 135 bytes, modified 2026-10-29 10:41:23
+smoke.obj exists, 1278 bytes, modified 2026-10-29 10:41:27
+smoke.exe exists, 111104 bytes, modified 2026-10-29 10:41:27
+build_stdout.txt exists, 11 bytes, content: smoke.cpp
+build_stderr.txt exists, 0 bytes
+CompilerProcesses=[] (cmd.exe, cl.exe, link.exe, mspdbsrv.exe none running)
+A750D_NO_CHANGES_PERFORMED=True
+```
+
+**Interpretation:** the source was compiled and linked to a non-empty 111104-byte executable by 10:41:27, and none of the listed compiler processes were running eight minutes later. There are no stderr diagnostics. However the ORIGINAL PowerShell Direct `Start-Process -Wait` still has not emitted its exit code or program success marker as of the user's last update. This is NOT a PASS: exit code and smoke.exe runtime output are not yet verified. The remaining hang may be Start-Process process-tree or PowerShell Direct wait behavior; not proven.
+
+**Next read-only A.7.50E:** In second HOST admin PowerShell perform exact host/Guest isolation preflight; use another PowerShell Direct invocation to check stored `smoke.cpp` content and its compiled `smoke.exe` SHA256, run ONLY the known trivial smoke.exe (no WFP or network APIs), verify stdout `A750_MSVC_SDK_SMOKE_OK` / exit code 0 and return host invariants. If second session passes, the first shell's stuck wait can be interrupted via Ctrl+C only after checking no live compiler processes. Avoid rerun/recreate the smoke stage. Do not run WFP/writer or modify network/VM. On failure, diagnose without deleting artifacts.
