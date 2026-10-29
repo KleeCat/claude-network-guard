@@ -49,3 +49,45 @@ The Host script requires the precise VM disk/checkpoint/original-VM isolation, a
 **Static code review only.** These two prepared scripts have **not** been run inside Windows Guest, so the status is not PASS and runtime/API compatibility is not yet established. In case of failure or a non-returning Guest session, do not blindly retry; inspect exact processes and local loopback ports first, leaving original VM, root store, network and checkpoint unchanged.
 
 **Human review boundary:** the currently completed authorized work was compile/dry-run only; this prepared L1 stage would introduce intentional *local loopback* socket operations. No external interface is permitted. Operator must choose to execute this specific additional scope. No L1 result has been obtained yet and no WFP permission follows from any L1 PASS.
+
+## A.7.50H ACTUAL EXECUTION RESULT — PASS 5/5 (2026-10-29 JST)
+
+**This section supersedes the historical PREPARED / NOT RUN statements above.** The user executed the previously pinned HOST launcher in administrator Windows PowerShell. The actual output independently establishes successful host/Guest preflight, hashed script transport, five fixed loopback results, cleanup and final isolation checks. Script SHA-256 and GitHub blob pinned match the prepared versions. No WFP-writer execution was authorized or performed by this workflow.
+
+```text
+A750H_VERIFIED_HOST_LAUNCHER=True
+A750H_HOST_PREFLIGHT_PASSED=True
+A750H_GITHUB_BLOB_PINNED_SCRIPT_VERIFIED=True
+A750H_SCRIPT_SHA256=625DF830B297D147196121DED667B2D66A50A75FB52A1EDFA26B07107650CB66
+A750H_GUEST_PREFLIGHT_PASSED=True
+A750H_GUEST_SCRIPT_TRANSFER_VERIFIED=True
+A750H_GUEST_LOOPBACK_BASELINE_STARTED=True
+A750H_GUEST_AND_PROBE_PREFLIGHT_PASSED=True
+A750H_LOOPBACK_ONLY_SERVER_READY=True
+A750H_CASE=TCP4-7898;EXIT=0;SUCCESS=True
+A750H_CASE=TCP4-7899;EXIT=0;SUCCESS=True
+A750H_CASE=UDP4-7898;EXIT=0;SUCCESS=True
+A750H_CASE=TCP6-7898;EXIT=0;SUCCESS=True
+A750H_CASE=UDP6-7898;EXIT=0;SUCCESS=True
+A750H_TEST_SERVER_STOPPED=True
+A750H_TEST_PORTS_STILL_BOUND=0
+A750H_L1_FIVE_LOOPBACK_BASELINE_CASES_PASSED=True
+A750H_NO_WFP_WRITER_OR_FILTER_ACTIONS=True
+A750H_GUEST_ZERO_PHYSICAL_NETWORK_ADAPTERS=True
+A750H_PRODUCTION_NO_GO=True
+A750H_GUEST_SCRIPT_EXIT_CODE=0
+A750H_L1_RESULT_BEGIN
+{"ProgramExitCode":0, "Cases":["TCP4-7898 EXIT=0 SUCCESS=True","TCP4-7899 EXIT=0 SUCCESS=True","UDP4-7898 EXIT=0 SUCCESS=True","TCP6-7898 EXIT=0 SUCCESS=True","UDP6-7898 EXIT=0 SUCCESS=True"], "GuestPhysicalNICs":0, "ServerClosed":true, "NoWfpAction":true}
+A750H_L1_RESULT_END
+A750H_FIVE_BASELINE_CASES_VERIFIED=True
+A750H_HOST_GUEST_VM_ISOLATION_UNCHANGED=True
+A750H_WFP_WRITER_NOT_RUN=True
+A750H_WFP_FILTERS_NOT_MODIFIED=True
+A750H_PRODUCTION_NO_GO=True
+```
+
+**Evidence classification L1 ONLY:** Probe version compiled and SHA256-verified during A.7.50F (`9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF`) successfully contacted temporary synthetic loopback listeners via TCP IPv4 ports 7898 and 7899, UDP IPv4 port 7898, TCP IPv6 port 7898, UDP IPv6 port 7898. Script reported server cleanup successful and no remaining tested bound ports. Guest NICs=0; HOST exact VM, baseline checkpoint and original Off laboratory unchanged. Actual WFP filter-state before/after snapshot and filter ID/classify events were **not gathered**; the `NO_WFP_FILTERS_NOT_MODIFIED` marker is a safe-workflow assertion, not independent WFP-state inventory.
+
+**Explicit non-claims:** L1 loopback connectivity is NOT WFP rule effectiveness, not proof of drop attribution, not IPv4/IPv6 non-loopback egress integrity, not fail-closed persistence, not proxy DIRECT prevention, and not real Claude/Clash/WSL protection. This PASS does **not** authorize writer builds, WFP filter insertion, `--lab-apply`, or changing network adapters. The A.7.32 manual authorization remains `NOT_GRANTED`, production `NO-GO`.
+
+**Current state:** `A750H_L1_BASELINE_PASS=True`, `A750H_5_OF_5=True`, `A750H_SERVER_CLEANUP_PASS=True`, `A750H_ZERO_NIC_PASS=True`, `A7_01_WFP_WRITER_NOT_GRANTED=True`, `PRODUCTION_NO_GO=True`.
