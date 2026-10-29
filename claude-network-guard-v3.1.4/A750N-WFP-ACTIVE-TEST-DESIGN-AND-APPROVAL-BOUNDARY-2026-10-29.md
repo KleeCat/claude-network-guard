@@ -1,8 +1,16 @@
+## A.7.50O322 actual PASS — aggregate canonical baseline digest available
+
+O322 was actually run against the same two pinned snapshots. All six expected collection counts and item-hash multisets matched. Aggregate canonical policy-object digest (both snapshots): `5AFC384A8E43B97DD2CBF4B437E5B46EC35575F782EF76AE5ACC5B1A872B2473`; per-section hashes and full safety readback are in [O322 actual result](A750O322-CANONICAL-POLICY-STATE-DIGEST-RESULT-2026-10-29.md). This digest covers six policy-object collections plus the current read-only netevents option fingerprint, not all WFP runtime state; schema owner review is required before using it for `baseline_guest_wfp_state_hash`.
+
+The remaining work is P0 schema/scope review and explicit case-specific authorization. Manifest remains `NOT_GRANTED`; no writer compile/run or WFP mutation is authorized.
+
+---
+
 ## A.7.50O321 actual PASS — read-only policy-object consistency gate closed
 
 O321 was actually run. Expected counts matched and all six canonical policy-object item-hash multisets were equal: filters 498, providers 13, providercontexts 335, layers 99, callouts 90, sublayers 22; changed-item occurrences were 0 for every section. Both pinned snapshots were 1,782,883 bytes, netevents option fingerprint matched O2, Guest physical NICs=0, original failure evidence preserved, and final HOST guard passed. No WFP policy/option writes or network probes occurred. See [actual O321 evidence](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md).
 
-This closes the two-snapshot read-only policy-object consistency check only. It does not prove active filter attribution, target blocking, non-target pass-through under active filters, rollback behavior, or production leak prevention. Next safe tasks are a reusable canonical policy-object baseline digest and a P0 pre-write review packet. Authorization remains `NOT_GRANTED`; production NO-GO.
+This closes the two-snapshot read-only policy-object consistency check only. It does not prove active filter attribution, target blocking, non-target pass-through under active filters, rollback behavior, or production leak prevention. O322's reusable canonical digest is now recorded; the P0 pre-write review packet is [here](A750P0-PREWRITE-REVIEW-PACKET-2026-10-29.md). Authorization remains `NOT_GRANTED`; production NO-GO.
 
 ---
 
