@@ -16,8 +16,9 @@ $vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
 $disk = 'D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx'
 $baselineCheckpointId = 'b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f'
 $originalCheckpointId = 'ab477f2d-9128-49e1-925b-4986a78e5d5b'
-$hostStage = 'D:\VSBT22\A750P0G2-ReadonlyObserver-392ED038'
-$guestFolderName = 'CNG-A750-P0G2-ReadonlyObserver'
+$runTag = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
+$hostStage = Join-Path 'D:\VSBT22' ('A750P0G2-ReadonlyObserver-392ED038-' + $runTag)
+$guestFolderName = 'CNG-A750-P0G2-ReadonlyObserver-' + $runTag
 $guestBudgetSeconds = 40
 $hostBudgetSeconds = 50
 
@@ -57,6 +58,7 @@ $ghCommand = Get-Command gh.exe -ErrorAction Stop
 $gh = $ghCommand.Source
 Assert-A750P0G2HostGuard
 Write-Host 'A750P0G2_HOST_PREFLIGHT_PASSED=True'
+Write-Host ('P0G2_RUN_TAG=' + $runTag)
 
 if (Test-Path -LiteralPath $hostStage) {
     throw 'A750P0G2_ABORT_HOST_STAGE_ALREADY_EXISTS'
