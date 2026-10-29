@@ -71,3 +71,31 @@ User's actual read-only HOST/PowerShell Direct output:
 ```
 
 Both host and Guest lack MSVC/Windows SDK. Space is adequate for a minimal VS 2022 Build Tools layout on host D: and a later guest-side offline installation, but exact layout size must be measured before transfer. Host bootstrapper must be Authenticode-verified (Status Valid and Microsoft Corporation signer) before execution. Use only the official VS 2022 Build Tools bootstrapper `https://aka.ms/vs/17/release/vs_buildtools.exe`; create a partial layout on D: with `Microsoft.VisualStudio.Workload.VCTools`, `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, `Microsoft.VisualStudio.Component.Windows11SDK.26100`, `--lang en-US`, no optional components. The guest stays zero-NIC. Do not install tools on the HOST, and do not run any WFP writer or `--lab-apply`.
+
+## A.7.47C — real HOST offline-layout creation result (2026-10-29 JST)
+
+The user's actual Windows HOST administrator PowerShell execution downloaded Microsoft's VS 2022 Build Tools bootstrapper from the official `aka.ms/vs/17/release/vs_buildtools.exe` redirect and created a **download-only** C++ toolchain layout using `--layout`, `Microsoft.VisualStudio.Workload.VCTools`, `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, `Microsoft.VisualStudio.Component.Windows11SDK.26100`, `--lang en-US`, `--passive`, `--wait`.
+
+```text
+A747C_BOOTSTRAPPER_SIGNATURE_VALID=True
+A747C_BOOTSTRAPPER_SHA256=4AAD1082E180F558598C346EB105B465B4908148CB9F7F0511AA1105620E0C30
+A747C_LAYOUT_DOWNLOAD_STARTED=True
+A747C_LAYOUT_EXIT_CODE=0
+{
+  "SignatureStatus": "Valid",
+  "Signer": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+  "BootstrapperSHA256": "4AAD1082E180F558598C346EB105B465B4908148CB9F7F0511AA1105620E0C30",
+  "LayoutPath": "D:\\VSBT22\\layout",
+  "LayoutFileCount": 669,
+  "LayoutSizeGiB": 2.3,
+  "LayoutBootstrapperPresent": true
+}
+A747C_LAYOUT_READY=True
+A747C_MSVC_NOT_INSTALLED_ON_HOST=True
+A747C_GUEST_NETWORK_UNCHANGED=True
+A747C_WFP_NOT_RUN=True
+```
+
+Interpretation: Microsoft signer verified, download process ExitCode=0, initial file-count and byte-size checks pass. **Do not yet equate those checks with package integrity:** perform the official nonrepairing `--verify` against the existing layout, and ensure exit code 0. Do not use `--fix` unless an explicit repair plan is reviewed, and do not run the installer without `--layout` on the HOST. Host D: free was 340.92GiB and Guest C: free was 39.02GiB on the latest readbacks. No Guest install or file transfer has been performed. Next after verify: transfer only from the verified layout into the zero-NIC disposable VM (PowerShell Direct or bounded transport image); then run the offline installer only in Guest with `--noWeb` and the same requested components.
+
+Official Microsoft references: https://learn.microsoft.com/en-us/visualstudio/install/create-a-network-installation-of-visual-studio#verify-a-layout and https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/powershell-direct .
