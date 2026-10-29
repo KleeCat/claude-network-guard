@@ -5,13 +5,11 @@
 新版本 [A.7.50O2 恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) 使用独立目录 `%LOCALAPPDATA%\CNG-A750O2-WfpStateStability-20261029` 与 XML Fragment 解析，仍为只读且不改 WFP。当前待执行，A.7.32 授权仍 `NOT_GRANTED`。
 
 ---
-## A.7.50O：只读 WFP 状态快照稳定性检查已准备（尚未运行）
+## A.7.50O2：修正多根 XML 解析并保留首次失败现场（待执行）
 
-已准备固定哈希的 [A.7.50O 只读 WFP 状态快照脚本]( ../A750O-READONLY-WFP-STATE-STABILITY-PREPARED-2026-10-29.md )。它在新 Guest 内运行两次 `netsh wfp show state file=...`，仅向 HOST 返回状态 XML 的 SHA-256、字节数和 filter/provider/sublayer/callout 元素计数；原始 XML 留在 Guest 内，不上传、不输出。它还读取 `netsh wfp show options optionsfor=netevents` 前后指纹，不调用 `set options` 或 `capture`。此项只为未来可能的前后状态比较检查快照是否稳定，**尚未执行**，不修改 WFP。
+原 A.7.50O 在 HOST 预检后因 WFP 状态 XML 多根元素而中止，第二份快照和最终 HOST guard 未完成。保留 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability`，不得重跑原脚本。
 
-此前 A.7.50L 的非目标回环 5/5 PASS 和 A.7.50M 两个 AppID 指纹不同均为真实实测；WFP writer / `--lab-apply` 仍未授权，生产 NO-GO。
-
----
+新版本 [A.7.50O2 恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) 使用独立目录 `%LOCALAPPDATA%\CNG-A750O2-WfpStateStability-20261029` 和 XML Fragment 解析，仍为只读且不改 WFP。当前待执行，A.7.32 授权仍 `NOT_GRANTED`。
 ## A.7.50M 实测通过：独立合成程序的 WFP AppID 身份已区分
 
 实际 A.7.50M PowerShell Direct 只读结果：目标 AppID SHA256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节）；非目标 AppID SHA256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节）；两者不同。零 Guest 物理网卡，WFP filter writes / enum / network probes 均为 0，Host/Guest isolation pass。详见 [A.7.50M 实测记录](../A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。
