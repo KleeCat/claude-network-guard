@@ -1,8 +1,8 @@
-## Actual A.7.50O attempt: XML parser stopped; use separate A.7.50O2 only
+## A.7.50O history: first parser failure, O2 snapshots captured, O3 diff prepared
 
 Actual operator output confirms the original A.7.50O launcher passed HOST preflight and failed in `XmlDocument.Load($file)` with `multiple root elements`, line 48194 position 2. It did **not** complete two snapshots or the final HOST guard. The original Guest evidence directory `%LOCALAPPDATA%\CNG-A750O-WfpStateStability` must be preserved. Do not rerun this original script or delete its files.
 
-The correction is prepared separately as [A.7.50O2 recovery plan](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) and [pinned A.7.50O2 script](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1). It uses a new Guest directory, `XmlReader` `ConformanceLevel.Fragment`, and a final HOST guard even if hashes differ or XML scan fails. A.7.50O2 has **not** yet been run.
+The O2 correction was subsequently run: it created both pinned snapshots, completed the final HOST/Guest guard, and kept the netevents option fingerprint stable. The overall O2 stage aborted because its literal element-name counters all returned zero. [A.7.50O3 diff plan](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) and [pinned O3 script](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1) now analyze the existing snapshots without recapturing WFP state. O3 is prepared, not yet run.
 
 ---
 # A.7.50O — Read-only WFP state snapshot stability check (first attempt failed)
@@ -32,4 +32,4 @@ Official syntax: [Microsoft Learn — netsh wfp](https://learn.microsoft.com/en-
 
 ## Current status
 
-`A750L_NON_TARGET_L1_BASELINE_PASS_5_OF_5=True`; `A750M_TARGET_NON_TARGET_APPID_DISTINCT=True`; `A750O_SCRIPT_PINNED=True`; `A750O_WINDOWS_EXECUTION_NOT_RUN=True`; `A750O_BASELINE_STATE_HASH_NOT_YET_OBSERVED=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+`A750L_NON_TARGET_L1_BASELINE_PASS_5_OF_5=True`; `A750M_TARGET_NON_TARGET_APPID_DISTINCT=True`; `A750O_FIRST_XML_PARSER_FAILURE=True`; `A750O2_SNAPSHOTS_CAPTURED=True`; `A750O2_RAW_HASHES_DIFFER=True`; `A750O2_LITERAL_OBJECT_COUNTERS_INVALID=True`; `A750O3_SCRIPT_PINNED=True`; `A750O3_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
