@@ -353,16 +353,18 @@ int wmain() {
     if (enumerationError || !cleanupPassed) {
         PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
                      enumerationError ? "EVENT_ENUMERATION_FAILED" : "API_CLEANUP_FAILED",
-                     "true", std::to_string(keywordMask).c_str(), counters, truncated, false);
+                     "true", std::to_string(keywordMask).c_str(), counters, truncated, cleanupPassed);
         std::cout << "P0G2_ERROR_CODE=0x" << std::hex
                   << (enumerationError ? enumerationErrorCode : (enumCloseCode != ERROR_SUCCESS ? enumCloseCode : engineCloseCode))
                   << std::dec << "\n";
         return 3;
     }
 
-    const char* classification = counters.completeCorrelatable > 0
-        ? "AVAILABLE_FOR_FUTURE_CASE_REVIEW"
-        : (truncated ? "UNAVAILABLE_OR_INCONCLUSIVE" : "NO_USABLE_EXISTING_EVENTS");
+    const char* classification = truncated
+        ? "UNAVAILABLE_OR_INCONCLUSIVE"
+        : (counters.completeCorrelatable > 0
+            ? "AVAILABLE_FOR_FUTURE_CASE_REVIEW"
+            : "NO_USABLE_EXISTING_EVENTS");
     const char* reason = truncated ? "EVENT_CAP_REACHED" :
         (counters.completeCorrelatable > 0 ? "REQUIRED_FIELDS_PRESENT_IN_EXISTING_EVENTS" :
          "NO_EXISTING_EVENT_MATCHED_REQUIRED_TYPED_FIELDS");
