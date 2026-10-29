@@ -1,3 +1,12 @@
+## 当前状态：A.7.50O32 已按预期中止；A.7.50O321 修正版待运行
+
+实际 O32 运行中，providers 13、providercontexts 335、layers 99、sublayers 22 四类集合计数正确且对象哈希多重集相同；filters 与 callouts 被错误计为 0，与 O3 已验证的 498 和 90 不符，因此计数门禁失败并安全中止。最终宿主机隔离复核通过，`netevents` 指纹不变，没有 WFP 写入或网络探测。
+
+根因是 O32 错把集合限定为根路径 `wfpstate/filters` / `wfpstate/callouts`，漏掉了嵌套集合。已创建 [A.7.50O321 修正版](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)，改为匹配 `<item>` 的直接父元素名称，仍要求六类计数精确匹配并逐对象比较哈希多重集。脚本 SHA-256：`CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`。它只读现有快照，不重新采集状态，不写入 WFP，不探测网络。
+
+审批清单仍为 `NOT_GRANTED`，生产保持 NO-GO。
+
+---
 ## A.7.50O31 实测完成：差异已定位到会话元数据与采集时间
 
 实际执行结果：两份 WFP 状态快照均为 1,782,883 字节，原始 SHA-256 不同，但结构 SHA-256 相同 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，元素总数均为 37,201；集合计数相同（filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22）。路径级差异仅为 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey` 和 `wfpstate/timestamp`，各有 2 个变化出现；属性值路径变化为 0。`netevents` 选项指纹保持一致，Guest 物理网卡=0，原失败证据保留，最终宿主机隔离复核通过，未写入 WFP 或进行网络探测。
