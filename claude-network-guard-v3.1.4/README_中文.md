@@ -7,24 +7,22 @@
 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
-## A.7.50O2 已完成快照采集；对象计数逻辑错误，A.7.50O3 待运行
+## 历史记录：A.7.50O2 快照采集完成；旧计数逻辑中止
 
 实际 A.7.50O2 生成了两份各 1,782,883 字节的 WFP 状态快照，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。两者不同；XML Fragment 扫描成功，但原计数器寻找字面 `<filter>` 等元素导致所有对象计数为 0，不能据此认定 WFP 状态为空。`netevents` 选项指纹前后相同，Host/Guest 隔离复核通过，没有 WFP 写入或网络探测。
 
-已准备 [A.7.50O3 现有快照差异分析记录](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) 与 [固定哈希脚本](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)。O3 不会重新采集快照；原始 XML 与字段值仍留在 Guest。授权仍 `NOT_GRANTED`，生产 NO-GO。
+A.7.50O3 与 O31 已实际完成；O31 将差异定位到会话元数据与采集时间，完整记录见 [O31 实测结果](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md)。下一步为 [A.7.50O32 逐对象内容比较](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md)，只读取现有快照。授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 
-用户实际运行原 A.7.50O 后，宿主机预检通过，但 `XmlDocument.Load` 因 WFP 状态输出含多个根元素而失败（第 48194 行、第 2 列）。原脚本未完成第二份快照和最终宿主机复核；旧 Guest 证据目录必须保留，不能重跑旧脚本。
-
-原 A.7.50O2 已实际生成两份快照并通过最终隔离复核，但对象计数器错误地返回 0，整项检查中止。现已准备 [A.7.50O3 现有快照差异分析记录](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) 与 [固定哈希脚本](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)，只分析现有 Guest XML，不重新采集快照。生产继续 NO-GO。
+历史故障记录：原 A.7.50O 因多根 XML 解析失败，原目录已保留；A.7.50O2 随后成功生成两份快照并通过最终隔离复核，但旧对象计数器错误地返回 0。此后 O3/O31 已成功分析现有快照。当前下一步为 O32 逐对象内容比较，不重跑旧脚本，生产继续 NO-GO。
 
 ---
-## A.7.50O2：修正多根 XML 解析并保留首次失败现场（待执行）
+## 历史记录：A.7.50O2 XML Fragment 修正版（已执行，旧计数逻辑导致整体验收中止）
 
 原 A.7.50O 实际运行已通过宿主机预检，但 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而失败；第二份快照和最终宿主机复核未完成。原 Guest 证据目录必须保留，不能重跑旧脚本。
 
-A.7.50O2 已执行并保留了两份快照；最终隔离复核通过，但对象计数逻辑不匹配 WFP 状态 XML，导致整体验收中止。下一步是 [A.7.50O3 现有快照差异分析](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md)，不重跑 O2。授权仍 `NOT_GRANTED`，生产 NO-GO。
+A.7.50O2 已执行并保留两份快照；对象计数逻辑导致整体验收中止。后续 O3/O31 已完成实际差异分析；当前下一步是 [A.7.50O32](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md)，不重跑 O2。授权仍 `NOT_GRANTED`，生产 NO-GO。
 ## 2026-10-29 A.7.50M 实测通过：两个合成程序的 WFP AppID 指纹不同
 
 用户实际 PowerShell Direct 输出确认：目标 Probe AppID SHA-256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节），独立非目标 Probe AppID SHA-256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节），`A750M_TWO_WFP_APPID_HASHES_DISTINCT_VERIFIED=True`。Guest 物理网卡为 0，未执行 WFP 过滤器枚举、写入或网络探测，Host/Guest 隔离复核通过。
