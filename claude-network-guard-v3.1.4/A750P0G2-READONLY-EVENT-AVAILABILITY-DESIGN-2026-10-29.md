@@ -1,6 +1,6 @@
 # A750 P0G2 — Read-only existing WFP event availability check
 
-**2026-10-29 JST. DESIGN COMPLETE; SOURCE DRAFT AUTHORED; WINDOWS COMPILE-ONLY PASSED; NOT LINKED OR RUN. No diagnostic option changes are permitted.**
+**2026-10-29 JST. DESIGN COMPLETE; SOURCE COMPILED AND LINKED; IMPORT AUDIT PASSED; ARTIFACT PUBLISHED; NOT EXECUTED. No diagnostic option changes are permitted.**
 
 ## Purpose
 
@@ -32,12 +32,17 @@ The separate source draft is [`wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObser
 | Field | Value |
 |---|---|
 | Source | `wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp` |
-| Git blob SHA-1 | `010b94462d265313124acab3f2ad06edd4c31f47` |
+| Git blob SHA-1 | `13a3a459c2b426f140bf72edeee39473f0a10715` |
 | SHA-256 reported by Windows CI | `4CB010A6B7D6345CDDD06E290F5882162E953AF8A6D9AE1493801034096A602A` |
-| Bytes | 15,950 |
+| Source bytes | 16,321 |
+| Executable SHA-256 | `392ED03872EF5B8A210AD482B0A95B98D5AC9B6DBEF9B8638E05B5B7C00CB516` |
+| Executable bytes | 287,232 |
+| Artifact | `p0g2-readonly-observer`, ID `12893552090` |
+| CI run | [40865893508](https://github.com/KleeCat/claude-network-guard/actions/runs/40865893508) |
+| Artifact ZIP SHA-256 | `41055e1c2749347f786cf462639101523cf543e0f37f99bdff1f5557204be7e5` |
 | CI run | [40864053332](https://github.com/KleeCat/claude-network-guard/actions/runs/40864053332) |
 
-The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c` and emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`. It did not link a binary, run the observer, access a Guest, query live WFP, or modify any diagnostic setting. The latest static job passed 166 tests after adding cleanup-order coverage; the observer's immutable SHA/length pin is being finalized after the cleanup fix. A compile pass does not establish API runtime access or event availability.
+The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c`, linked a separate read-only executable, audited its import table against the forbidden WFP-write/network/process-launch API list, and uploaded the executable plus manifest. It emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`, `P0G2_OBSERVER_LINKED_NOT_RUN=True`, and `P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True`. The Ubuntu job passed 166 static/approval/repository tests. The executable was **not run**, did not access a Guest or query live WFP, and did not modify any diagnostic setting. Compile/link/import review does not establish runtime access or event availability.
 
 ### Execution limitation: do not launch the observer directly
 
@@ -82,4 +87,4 @@ The original FIX11 candidate remains rejected as-is because its target path/hash
 
 The authorization manifest remains unchanged: `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`. Do not compile a writer-enabled build, invoke `--lab-apply`, create/delete/modify WFP objects, change diagnostic settings, or run active target/non-target cases until the human explicitly approves the exact reviewed scope through the approved authorization process.
 
-**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_AUTHORED=True`; `P0G2_OBSERVER_COMPILE_ONLY_PASS=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_SHA256=4F971A3A05BBE077F59D739AF16F1A69AFD364756430A2DCCF8C90AC6B27BC12`; `P0G2_OBSERVER_EXE_SHA256=392ED03872EF5B8A210AD482B0A95B98D5AC9B6DBEF9B8638E05B5B7C00CB516`; `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `HOST_TIMEOUT_WRAPPER_NOT_YET_RUN=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
