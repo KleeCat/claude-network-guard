@@ -1,6 +1,6 @@
 # A750 P0 — FIX11 独立候选的具体修正规格
 
-**2026-10-29 JST。REPOSITORY-ONLY SPECIFICATION / NOT_READY / NOT_IMPLEMENTED / NOT_COMPILED / NOT_RUN / PRODUCTION NO-GO。**
+**2026-10-29 JST. REPOSITORY-ONLY SPECIFICATION. A SEPARATE NOT-READY SOURCE DRAFT HAS SINCE BEEN AUTHORED; WRITER MODE REMAINS NOT COMPILED / NOT RUN / PRODUCTION NO-GO.**
 
 本文件把现有 FIX11 与当前一次性 Guest 实验之间的差异落实到具体函数、对象字段和验收条件，供下一次编写独立候选时使用。本次仅新增此规格，没有修改、复制生成或编译 writer 源码，没有修改活动审批清单，也没有执行 WFP、诊断选项、VM 或网络操作。
 
@@ -181,3 +181,16 @@ AppID 指纹必须直接覆盖 `FwpmGetAppIdFromFileName0` 返回的完整 `appI
 只有以下条件各自有真实证据，才可以提交具体 writer 编译/执行的审批请求：固定对象无冲突，准确 Guest 与双程序 pin 可重验，监听器和三阶段矩阵已落实，失败/清理路径可审阅，60 秒要求的实际含义及监督方案已确定，O322 字段语义和事件归因要求已解决，具体不可变候选及其可能副作用清楚列出。用户应审批这一具体结果，而不是被要求先批准尚未形成的泛泛后续工作。
 
 **本文件结束状态：** `SPEC_PREPARED=True`; `ORIGINAL_FIX11_UNCHANGED=True`; `ACTIVE_APPROVAL_MANIFEST_UNCHANGED=True`; `NEW_WRITER_SOURCE_AUTHORED=False`; `WRITER_COMPILED=False`; `WRITER_EXECUTED=False`; `GUID_COLLISION_CLEAN_UNVERIFIED=True`; `HARD_DEADLINE_UNVERIFIED=True`; `AUTHORIZATION_NOT_GRANTED=True`; `NOT_READY=True`; `PRODUCTION_NO_GO=True`。
+
+
+## 10. Continuation update after actual P0G1 and source-draft preparation
+
+The actual HOST/Guest P0G1 run passed; its exact results are in [A750P0G1-ACTUAL-HOST-GUEST-RESULT-2026-10-29.md](A750P0G1-ACTUAL-HOST-GUEST-RESULT-2026-10-29.md). All six proposed GUID strings were absent from both hash-verified historical snapshots, and the final isolation guard passed. This is not a live WFP collision check at future write time.
+
+A separately named draft now exists: [CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp](wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp). Its Git blob is `ce6486fed9bd09ae54a593f97eb52cd10ce33fbf`, SHA-256 is `375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288`, and size is 54,870 bytes. The immutable FIX11 source and approval manifest remain unchanged. See the [candidate source review record](A750P0-CORRECTED-CANDIDATE-SOURCE-REVIEW-2026-10-29.md).
+
+Actual CI run [40861907362](https://github.com/KleeCat/claude-network-guard/actions/runs/40861907362) reported 158 static-contract/approval/guardrail tests passed and compiled only the candidate's default read-only preprocessor configuration with MSVC `/W4 /WX /EHsc /std:c++17 /c`. No binary was linked or run. Neither writer macro was defined. This is not writer-branch compilation and does not validate WFP behavior.
+
+The draft contains fixed target/non-target path and EXE/AppID pins, proposed fixed object keys, typed collision checks, transaction/object creation and readback scaffolding, a first-mismatch stop, a cooperative timer starting before engine open, and an independent success-path post-close absence check. It remains deliberately blocked by `#error CNG_A750P0_WRITER_NOT_READY`: the full 30-call three-phase matrix and listener control plane are incomplete; identity-specific output/WSA error validation is incomplete; failure-path close/absence evidence is not unified; and no independent supervisor proves a hard 60-second bound. The P0G2 event observer remains design-only. Do not remove the compile barrier, compile writer mode, run `--lab-apply`, or modify the authorization manifest to bypass these blockers.
+
+**Continuation status:** `P0G1_ACTUAL_HOST_GUEST_PASS=True`; `CORRECTED_CANDIDATE_DRAFT_AUTHORED=True`; `READONLY_DEFAULT_COMPILE_ONLY=True`; `WRITER_MODE_COMPILED=False`; `WRITER_EXECUTED=False`; `HARD_DEADLINE_UNVERIFIED=True`; `AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
