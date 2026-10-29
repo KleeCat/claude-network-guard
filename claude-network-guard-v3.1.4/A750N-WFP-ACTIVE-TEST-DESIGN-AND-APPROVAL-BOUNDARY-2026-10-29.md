@@ -1,4 +1,10 @@
-## A.7.50O actual failure and A.7.50O2 recovery prepared
+## A.7.50O2 actual result and A.7.50O3 read-only diff prepared
+
+Actual A.7.50O2 completed two state captures and the final HOST/Guest isolation guard. The raw hashes differ (`291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` and `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`), while the XML fragment scan succeeds. The old counters incorrectly searched for literal `filter/provider/sublayer/callout` element names and returned 0; this does not mean the WFP state has no filters. The `netevents` option fingerprint stayed stable, Guest physical NICs=0, and no WFP writes or network probes occurred.
+
+Prepared [A.7.50O3 analysis record](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) and [pinned O3 script](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1). O3 reads only the two existing snapshots, computes structural and redacted leaf/attribute-value change summaries, and does not create new snapshots. The original A.7.50O failure and O2 evidence are preserved. WFP mutation authorization remains `NOT_GRANTED`; production NO-GO.
+
+---
 
 Actual operator transcript: HOST preflight passed; original A.7.50O stopped at `XmlDocument.Load` with `multiple root elements` (line 48194 position 2), before completing two-snapshot comparison and final HOST guard. Its old Guest evidence directory is preserved. The original script must not be rerun.
 
