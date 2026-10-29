@@ -21,3 +21,28 @@ Only after the marker's existence/hash is proven, request graceful guest shutdow
 ## Acceptance
 
 Only real HOST output proving marker created after checkpoint and absent after restore counts as restore PASS. Checkpoint existence alone is not proof. No network, WFP or production protection is authorized by this drill.
+
+
+## Phase 1 actual HOST result — post-checkpoint marker created (2026-10-29 JST)
+
+User executed the phase-1 script on the real Hyper-V HOST. The exact preflight passed; VM started and PowerShell Direct successfully created/read back a harmless marker. Original checkpoint was unchanged and the original Lab remained isolated.
+
+Observed output:
+
+\`\`\`text
+A746_PREFLIGHT_PASSED=True
+A746_MARKER_CREATED=True
+A746_MARKER_PATH=C:\Users\Kleecat\AppData\Local\A7-Restore-Drill-PostCheckpoint-00b3167604db43fca00f9959451b5d4f.txt
+A746_MARKER_SHA256=A072B05708CE86676452499BEEC3E8CA4FEC5D8580D8D840616F370656BD72F8
+A746_WINDOWS_EDITION=Microsoft Windows 11 专业版
+A746_WINDOWS_BUILD=26300
+A746_GUEST_PHYSICAL_ADAPTERS=0
+A746_HOST_VM_ADAPTERS=0
+A746_CHECKPOINT_UNCHANGED=True
+A746_ORIGINAL_LAB_UNCHANGED=True
+\`\`\`
+
+Exact VM ID: \`4fd64c9b-5e10-401a-a834-d3996200e315\`; baseline checkpoint name/ID: \`A7-Clean-Win11-Offline-Baseline\` / \`b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f\`. Marker was created after the checkpoint and is the sole harmless payload for the restore test.
+
+**Phase 1 PASS; restore not yet run.** Next phase must validate marker existence and exact SHA through PowerShell Direct, request graceful shutdown, verify Off and zero NICs, verify baseline checkpoint ID still matches, call \`Restore-VMSnapshot\` exactly once, read back Off/zero NIC/checkpoint identity, then start and verify the exact marker path is absent. Do not delete/rename AVHDX, recreate the checkpoint, or alter BitLocker/vTPM/Secure Boot/network. Any error after restore begins requires read-only inventory, not blind retry.
+
