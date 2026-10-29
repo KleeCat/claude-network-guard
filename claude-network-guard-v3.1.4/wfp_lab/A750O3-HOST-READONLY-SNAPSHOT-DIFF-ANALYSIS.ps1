@@ -193,7 +193,7 @@ function Compare-A750O3HashMaps($leftMap,$rightMap,[string]$kind) {
             })
         }
     }
-    @($changes | Sort-Object -Property ChangedValueOccurrences -Descending,Name | Select-Object -First 20)
+    @($changes | Sort-Object -Property @{Expression='ChangedValueOccurrences';Descending=$true},Name | Select-Object -First 20)
 }
 
 function Compare-A750O3ElementCounts($leftMap,$rightMap) {
