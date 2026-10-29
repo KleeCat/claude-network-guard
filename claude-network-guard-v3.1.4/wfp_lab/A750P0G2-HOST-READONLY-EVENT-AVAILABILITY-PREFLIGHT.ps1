@@ -382,6 +382,12 @@ if ($primaryError) {
         Write-Host 'P0G2_REASON=HOST_TIMEOUT'
         Write-Host 'P0G2_TIMEOUT_PROCESS_STOP_CONFIRMED=True'
         Write-Host 'P0G2_FINAL_HOST_GUARD_PASSED=True'
+    } elseif ($primaryError -eq 'A750P0G2_ABORT_GUEST_WATCHDOG_TIMEOUT' -and
+              $null -ne $observerResult -and $observerResult.ProcessExited) {
+        Write-Host 'P0G2_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE'
+        Write-Host 'P0G2_REASON=GUEST_WATCHDOG_TIMEOUT'
+        Write-Host 'P0G2_TIMEOUT_PROCESS_STOP_CONFIRMED=True'
+        Write-Host 'P0G2_FINAL_HOST_GUARD_PASSED=True'
     }
     throw $primaryError
 }
