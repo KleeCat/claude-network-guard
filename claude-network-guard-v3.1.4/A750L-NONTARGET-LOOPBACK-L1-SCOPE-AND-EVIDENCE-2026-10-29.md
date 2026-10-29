@@ -1,3 +1,11 @@
+## A.7.50M ACTUAL PASS — WFP AppID hashes also differ
+
+Subsequent actual read-only AppID lookup confirms the target and non-target executable paths resolve to distinct WFP AppID byte blobs. Target AppID SHA256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802` (184 bytes); non-target AppID SHA256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2` (196 bytes). No raw AppID blob or path was emitted. See [A.7.50M full actual readback](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md).
+
+This strengthens identity separation only; it does not prove a future WFP filter leaves non-target applications permitted under RuleActive. WFP writer authorization remains `NOT_GRANTED`, production `NO-GO`.
+
+---
+
 ## A.7.50M 下一步：仅两份合成 EXE 的 WFP AppID 只读指纹核验（未执行）
 
 已在 A.7.50L 实际完成的独立非目标 Probe 本机 TCP/UDP 基线 **5/5 PASS** 后，仅针对两个已固定哈希的合成 EXE 准备 [A.7.50M AppID 读取计划](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。该阶段使用 Windows 用户态 `FwpmGetAppIdFromFileName0` 和 `FwpmFreeMemory0`，在精确零网卡 Guest 中查询并 SHA-256 散列两个 WFP AppID blob，确认路径对应的 WFP 标识是否真的不同；不导出原始路径/标识，不执行任一 Probe，不编译原生 WFP writer，不添加/删除过滤器。
