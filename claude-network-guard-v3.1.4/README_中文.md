@@ -1,3 +1,10 @@
+## 2026-10-29 A.7.50L 新增范围：独立非目标程序本地回环 L1（脚本已准备，未运行）
+
+用户已明确允许在新建零网卡 Guest 内执行**另一份独立非目标合成程序**的固定本机回环 TCP/UDP 基线，不允许 WFP writer、动态规则写入、真实 Claude/Clash/WSL 或 HOST 网络变更。已完成 [A.7.50L 实施卡及固定哈希入口](A750L-NONTARGET-LOOPBACK-L1-SCOPE-AND-EVIDENCE-2026-10-29.md)、独立源码和受限 HOST/GUEST 脚本的仓库静态审查；**截至目前只提交 GitHub，尚未编译或在 Windows Guest 运行 A.7.50L，5/5 结果仍未知**。此前 A.7.50H 目标 Probe 5/5 通过、A.7.50I/I2 只读 WFP 计数及隔离补验通过，不代表这次独立非目标程序已经通过。
+
+本阶段不更改 A.7.32 授权清单。生产状态继续 NO-GO。
+
+---
 ## A.7.50J 后续门禁审查（只读文档）
 
 A.7.50I/I2 的 Guest 只读枚举与 Host/Guest 事后隔离验收已经 PASS；后续的 [A.7.50J 审查](A750J-WFP-READONLY-MILESTONE-AND-GATE-DESIGN-REVIEW-2026-10-29.md) 发现现有门禁要求把部分实验后证据放进实验前检查，并记录候选源码与审批对象标识的尚未解决差异。该项仅为仓库静态审查，没有新的 Guest 命令，也没有 WFP filter 写入许可；`authorization.state=NOT_GRANTED`，生产 NO-GO。
