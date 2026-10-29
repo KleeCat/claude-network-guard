@@ -68,6 +68,12 @@ class A750P0CandidateSourceContractTests(unittest.TestCase):
         self.assertIn(TARGET_EXE_SHA256, self.source)
         self.assertIn(NONTARGET_EXE_SHA256, self.source)
 
+    def test_backslash_character_literals_are_well_formed(self):
+        # A C++ wide character literal needs an escaped single backslash, not
+        # a two-character backslash sequence that would be a multichar literal.
+        self.assertIn("L'" + "\\\\" + "'", self.source)
+        self.assertNotIn("L'" + "\\\\\\\\" + "'", self.source)
+
     def test_both_exact_appid_fingerprints_are_pinned(self):
         self.assertIn(TARGET_APPID_SHA256, self.source)
         self.assertIn(NONTARGET_APPID_SHA256, self.source)
