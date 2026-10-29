@@ -11,7 +11,7 @@ The actual result and script identity are archived in [A.7.50O321 actual recover
 - SHA-256: `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`
 - Size: 13,750 bytes.
 - It reads only the two existing snapshots, requires filters=498, providers=13, providercontexts=335, layers=99, callouts=90, sublayers=22, compares per-item canonical hash multisets, keeps raw values Guest-local, and runs the final HOST guard in `finally`.
-- No new WFP capture, policy/option writes, network probes, or VM configuration changes. The script is prepared but not yet run.
+- No new WFP capture, policy/option writes, network probes, or VM configuration changes. The O321 script was subsequently run and passed; its immutable source still contains its pre-run header comment. See [actual O321 result](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md).
 
 ---
 # A.7.50O32 — Canonical per-object comparison of existing WFP policy collections
