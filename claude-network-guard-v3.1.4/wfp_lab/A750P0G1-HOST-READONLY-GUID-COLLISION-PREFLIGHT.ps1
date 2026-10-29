@@ -52,8 +52,10 @@ $credential=Get-Credential -Message 'Disposable offline Guest local administrato
 $session=$null
 try{
     $session=New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
-    $result=Invoke-Command -Session $session -ArgumentList $proposed,$expectedOne,$expectedTwo -ErrorAction Stop -ScriptBlock {
-        param($ProposedGuids,[string]$HashOne,[string]$HashTwo)
+    $proposedJson=ConvertTo-Json -InputObject @($proposed) -Compress -Depth 3
+    $result=Invoke-Command -Session $session -ArgumentList $proposedJson,$expectedOne,$expectedTwo -ErrorAction Stop -ScriptBlock {
+        param([string]$ProposedJson,[string]$HashOne,[string]$HashTwo)
+        $ProposedGuids=@($ProposedJson | ConvertFrom-Json -ErrorAction Stop)
         Set-StrictMode -Version Latest
         $ErrorActionPreference='Stop'
         $cs=Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
