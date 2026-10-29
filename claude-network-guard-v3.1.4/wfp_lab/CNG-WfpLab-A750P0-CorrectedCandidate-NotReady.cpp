@@ -1,5 +1,6 @@
 // A.7.50 P0 corrected-candidate draft derived from immutable FIX11.
-// SOURCE-ONLY REVIEW DRAFT. NOT READY, NOT COMPILED, NOT RUN.
+// SOURCE-ONLY REVIEW DRAFT. WRITER MODE NOT READY, NOT COMPILED, NOT RUN.
+// The default read-only configuration was compile-only checked; no binary was linked or run.
 // Writer builds are deliberately compile-blocked until the three-phase
 // target/non-target/recovered matrix and an independent hard-deadline
 // supervisor are implemented and reviewed. Never production protection.
