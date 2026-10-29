@@ -89,3 +89,27 @@ Bootstrapper failed with known error.
 Next is a read-only PowerShell Direct compare of Guest wall/UTC clock, the `certificates` folder cert metadata, Guest machine Root and CA trust-store membership by exact thumbprint, the original `vs_installer.opc` presence, and zero Guest/HOST VM NIC/unchanged checkpoint and original Lab. Avoid disabling certificate signature checks, broad trust-store edits, Guest networking, repeated installers or snapshot restore. If root trust is missing, present an explicitly scoped and verifiable Guest-only import plan for only official layout roots; then independently recheck trust and only later retry the guest installer with preflight.
 
 Current: `A749_CERT_INVALID_OFFLINE_OPC=True`; `A749_TOOLCHAIN_NOT_INSTALLED`; `A749D_READONLY_PASS`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
+
+## A.7.49E actual Guest clock and root-store readback; missing 2024 PCA hypothesis
+
+Actual HOST/Guest read-only PowerShell Direct output:
+
+```text
+A749E_HOST_PREFLIGHT_PASSED=True
+A749E_HOST_UTC=2026-10-29T02:13:46.6304252Z
+A749E_GUEST_UTC=2026-10-29T02:14:22.8362508Z
+A749E_GUEST_TIMEZONE=China Standard Time
+A749E_GUEST_BUILD=26300
+A749E_GUEST_PHYSICAL_ADAPTERS=0
+A749E_LAYOUT_CERTIFICATES_FOLDER_EXISTS=True
+A749E_OPC_EXISTS=True
+A749E_INSTALLER_SETUP_EXISTS=False
+```
+
+Three layout certificates were found. `manifestRootCertificate.cer`: Microsoft Root Certificate Authority 2011, SHA-1 thumbprint `8F43288AD272F3103B6FB1428485EA3014C0BCFE`, present in Guest LocalMachine Root, valid until 2036-03-22. `manifestCounterSignRootCertificate.cer` and `vs_installer_opc.RootCertificate.cer`: identical Microsoft Root Certificate Authority 2010, SHA-1 thumbprint `3B1EFD3A66EA28B16697394703A72CA340A05BD5`, present in Guest LocalMachine Root, valid until 2035-06-23. All three files are present, the fingerprints and hashes read cleanly. Guest UTC is ~36 seconds later than HOST; timezone offset (+08:00) is not a trust issue.
+
+**Conclusion:** DO NOT reimport the two already-present roots: this is not an absent 2010/2011-root issue. More precise research identified Microsoft Japan Developer Support Core Team's 2025-07-29 report covering the **exact** `vs_installer.opc / InvalidCertificate / 0x80131509` failure under Visual Studio 2017/2019/2022. It attributes the failure to absence of the **Microsoft Windows Code Signing PCA 2024** intermediate and recommends installing that Microsoft-issued certificate in offline clients. Their primary official host is `https://www.microsoft.com/pkiops/certs/Microsoft%20Windows%20Code%20Signing%20PCA%202024.crt`; evidence at `https://jpdscore.github.io/blog/vs/vs-offline-install-certificate-error/` and Microsoft Learn at `https://learn.microsoft.com/en-us/ssms/install/install-certificates` (the latter includes `certutil.exe -addstore CA ...` guidance).
+
+Next A.7.49F must first **READ ONLY** check Guest LocalMachine and CurrentUser Intermediate Certification Authorities (`Cert:\LocalMachine\CA`, `Cert:\CurrentUser\CA`), Disallowed (`Cert:\LocalMachine\Disallowed`), and HOST intermediate CA stores for the exact Microsoft Windows Code Signing PCA 2024, not a similarly named Microsoft Code Signing PCA 2024. If absent, prepare a separately guarded Guest-only certificate import with a Microsoft-authoritative download, integrity/issuer/chain checks and visible warning about machine-wide CA store mutation. Do not automatically import any root, disable verification, connect the Guest network or retry the failed installer.
+
+Current: `ROOT_2010_AND_2011_PRESENT=True`; `CLOCK_DRIFT_SMALL`; `MS_WINDOWS_CODE_SIGNING_PCA_2024_UNCHECKED`; `INSTALLER_EXIT_5003`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
