@@ -1,3 +1,10 @@
+## A.7.50L：独立非目标程序的零网卡 L1 回环测试（已授权范围，脚本未执行）
+
+用户明确同意 **仅针对 `127.0.0.1` / `::1` 的独立非目标合成测试程序 L1 TCP/UDP 回环基线**。已提交固定 GitHub blob + SHA-256 的 [A.7.50L 范围、实现与验收卡](../A750L-NONTARGET-LOOPBACK-L1-SCOPE-AND-EVIDENCE-2026-10-29.md)，包括独立 `.cpp`、Guest 编译/五场景测试/清理脚本、HOST 精确 VM UUID/零网卡守卫和 PowerShell Direct 传输入口。静态比较确认新非目标 C++ 程序的连接逻辑与 A.7.50H 已实测的 Probe 完全一致，区别仅为独立程序名、来源及输出标记；监听服务与 A.7.50H 代码一致（除类型名）。
+
+**当前 A.7.50L 是 `PREPARED_NOT_RUN`，不能填 `PASS`、编译产物哈希或 WFP 非目标保护结论**。本次授权不涉及任何 WFP writer、`--lab-apply`、HOST/Guest 网络适配器、原实验机/检查点、真实 Claude/Clash/WSL。A.7.32 `authorization.state=NOT_GRANTED`，生产 NO-GO。
+
+---
 ## A.7.50J 后续门禁审查（只读文档）
 
 A.7.50I/I2 的 Guest 只读枚举与 Host/Guest 事后隔离验收已经 PASS；后续的 [A.7.50J 审查](../A750J-WFP-READONLY-MILESTONE-AND-GATE-DESIGN-REVIEW-2026-10-29.md) 发现现有门禁要求把部分实验后证据放进实验前检查，并记录候选源码与审批对象标识的尚未解决差异。该项仅为仓库静态审查，没有新的 Guest 命令，也没有 WFP filter 写入许可；`authorization.state=NOT_GRANTED`，生产 NO-GO。
