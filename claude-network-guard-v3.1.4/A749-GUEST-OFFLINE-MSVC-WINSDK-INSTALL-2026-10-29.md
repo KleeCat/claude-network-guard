@@ -1,6 +1,6 @@
 # A.7.49 — Offline MSVC and Windows 11 SDK install in disposable zero-NIC Guest only
 
-**2026-10-29 JST. PREPARED / NOT EXECUTED.** WFP writer and `--lab-apply` remain NOT APPROVED/NOT RUN; production NO-GO.
+**2026-10-29 JST. ACTUAL GUEST INSTALL ATTEMPTED / FAILED WITH 5003; post-install unverified.** WFP writer and `--lab-apply` remain NOT APPROVED/NOT RUN; production NO-GO.
 
 ## Verified inputs
 
@@ -18,3 +18,33 @@ Once all gates pass, launch Guest-local layout bootstrapper to install only `Mic
 After installer exit 0, use Guest read-only `vswhere.exe` to verify MSVC x64 `cl.exe`, Windows SDK Include/Lib `10.0.26100.*`, compare VM identity/Guest + HOST zero NICs/checkpoint and original Lab unchanged. `cl.exe` is not expected on a default PowerShell session PATH; use Developer Command Prompt or VsDevCmd later for compile-only operations. No WFP writer is authorized.
 
 Microsoft command references: https://learn.microsoft.com/en-us/visualstudio/install/use-command-line-parameters-to-install-visual-studio?view=visualstudio and https://learn.microsoft.com/en-us/visualstudio/install/create-an-offline-installation-of-visual-studio .
+
+## Actual HOST result — A.7.49 installer exited 5003 (not a PASS)
+
+User attached real PowerShell transcript of the exact A.7.49 command:
+
+```text
+A749_HOST_PREFLIGHT_PASSED=True
+A749_GUEST_PREFLIGHT_BEGIN
+{
+  "GuestUser": "DESKTOP-PKUS0NG\\Kleecat",
+  "GuestBuild": "26300",
+  "GuestFreeGiB": 36.71,
+  "AdministratorToken": true,
+  "GuestPhysicalAdapterCount": 0,
+  "LayoutFileCount": 669,
+  "LayoutManifestSHA256": "162FE5EC1FB8C9FEC1B1F7605D4F9CE303DB4703BE168FDE6981A1DF74771642",
+  "BootstrapperSignature": "Valid"
+}
+A749_GUEST_PREFLIGHT_END
+A749_GUEST_PREFLIGHT_PASSED=True
+A749_GUEST_INSTALL_STARTED=True
+A749_INSTALL_EXIT_CODE=5003
+A749_ABORT_INSTALL_EXIT_NONZERO_INSPECT_BEFORE_RETRY
+```
+
+**Grounded conclusion:** preflight passed (Guest zero NIC, admin, space, copied layout authentic); the installer executable ran and returned 5003. No post-install readback was executed after the abort, so MSVC/SDK state is UNKNOWN, and no pass is claimed. Microsoft documents exit code 5003 as `Bootstrapper failed to download installer`, despite `--noWeb` being supplied to this attempt (not a proven cause of why the bootstrapper needed an installer download). Link: https://learn.microsoft.com/en-us/visualstudio/install/use-command-line-parameters-to-install-visual-studio?view=visualstudio .
+
+Do not rerun A.7.49 blindly, add networking to Guest, modify the layout, delete partial installed files or restore the snapshot. Next is read-only Guest inventory of VS installer files, vswhere instance status, relevant local layout bootstrap/installer payloads, latest dd_bootstrapper/dd_client/dd_setup logs, and current zero NIC/VM/checkpoint/original Lab. Avoid uploading raw logs without checking for sensitive paths, account names, or tokens; present only diagnostic redacted lines. Investigate why the bootstrapper required an installer download offline and design a separately gated remediation if warranted.
+
+State: `A749_PREFLIGHT_PASS=True`; `A749_INSTALLER_EXIT_CODE=5003`; `A749_INSTALL_STATUS=UNKNOWN_PARTIAL_OR_FAILED`; `A749_POSTINSTALL_NOT_RUN`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
