@@ -1,3 +1,8 @@
+## A.7.50J 后续门禁审查（只读文档）
+
+A.7.50I/I2 的 Guest 只读枚举与 Host/Guest 事后隔离验收已经 PASS；后续的 [A.7.50J 审查](A750J-WFP-READONLY-MILESTONE-AND-GATE-DESIGN-REVIEW-2026-10-29.md) 发现现有门禁要求把部分实验后证据放进实验前检查，并记录候选源码与审批对象标识的尚未解决差异。该项仅为仓库静态审查，没有新的 Guest 命令，也没有 WFP filter 写入许可；`authorization.state=NOT_GRANTED`，生产 NO-GO。
+
+---
 ## 2026-10-29 A.7.50I2 最终闭环：零网卡 Guest WFP 只读盘点 + HOST 验收 PASS
 
 **实际用户回传**：A.7.50I2 原有只读产物的补验已全部 PASS。`A750I2_HOST_INITIAL_GUARD_PASSED=True`、`A750I2_FINAL_HOST_AND_GUEST_ISOLATION_VERIFIED=True`、`A750I2_EXISTING_READONLY_BUILD_ARTIFACTS_VERIFIED=True`、`A750I2_ENUMERATOR_NOT_REEXECUTED=True`、`A750I2_WFP_WRITER_NOT_RUN=True`、`A750I2_PRODUCTION_NO_GO=True`。Guest Windows build `26300`、零物理网卡、原实验机 Off、原 checkpoint 和基线未改变；枚举程序已退出，进程残留数为 0。源文件 SHA-256 `1167E295A2731DDA7FF7419148571B94E6E2F249511829161F26EE8785ABB57B`，原编译的只读 EXE SHA-256 `2E66ED1522CDEB3D51932E6F9A06CFAD322CC5E2111C6B50962028FBA34E43DE`，284,160 字节，六个允许的 WFP 读/引擎生命周期导入验证通过，无 writer 编译标志。
