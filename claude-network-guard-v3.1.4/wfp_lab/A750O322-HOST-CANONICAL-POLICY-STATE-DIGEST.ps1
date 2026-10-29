@@ -1,7 +1,7 @@
 # A.7.50O322: canonical aggregate digest for existing WFP policy-object snapshots.
 # PREPARED, NOT RUN. Reads only pinned Guest-local XML and emits hashes/counts, never raw values.
 # No new WFP capture, WFP writes, option changes, network probes or VM mutations.
-# Raw XML and all raw values remain inside the Guest. Only per-section counts leave.
+# Raw XML and all raw values remain inside the Guest. Only counts and aggregate hashes leave.
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 Import-Module Hyper-V -ErrorAction Stop
@@ -256,6 +256,7 @@ try{
     Write-Host 'A750O322_POLICY_OBJECT_DIFF_END'
     if($r.GuestPhysicalNICs -ne 0 -or
        -not $r.ExpectedCollectionCountsMatchA750O3 -or
+       -not $r.AllPolicyCollectionItemMultisetsEqual -or
        -not $r.NetEventsOptionMatchesA750O2 -or
        -not $r.CanonicalPolicyObjectStateDigestsEqual -or
        -not $r.OriginalA750OFailureDirectoryExists -or
@@ -267,6 +268,7 @@ try{
     }
     Write-Host ('A750O322_EXPECTED_COLLECTION_COUNTS_MATCH='+[string]$r.ExpectedCollectionCountsMatchA750O3)
     Write-Host ('A750O322_POLICY_OBJECT_MULTISETS_EQUAL='+[string]$r.AllPolicyCollectionItemMultisetsEqual)
+    Write-Host ('A750O322_CANONICAL_POLICY_STATE_DIGESTS_EQUAL='+[string]$r.CanonicalPolicyObjectStateDigestsEqual)
     Write-Host ('A750O322_CANONICAL_POLICY_STATE_DIGESTS_EQUAL='+[string]$r.CanonicalPolicyObjectStateDigestsEqual)
     Write-Host ('A750O322_CANONICAL_POLICY_STATE_DIGEST_SNAPSHOT_ONE='+[string]$r.CanonicalPolicyObjectStateDigestSnapshotOne)
     Write-Host ('A750O322_CANONICAL_POLICY_STATE_DIGEST_SNAPSHOT_TWO='+[string]$r.CanonicalPolicyObjectStateDigestSnapshotTwo)
