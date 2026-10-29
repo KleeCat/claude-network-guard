@@ -107,12 +107,16 @@ $sessionClosed = $true
 $finalGuardPassed = $false
 $finalGuardError = $null
 $hostTimeoutCleanupPassed = $false
+$guestAccessed = $false
+$finalGuestGuardPassed = $false
+$finalGuestGuardError = $null
 try {
     $credential = Get-Credential -Message 'Disposable offline Guest local administrator (read-only P0G2 WFP event availability check)'
     if ($null -eq $credential) {
         throw 'A750P0G2_ABORT_CREDENTIAL_CANCELLED'
     }
     $session = New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
+    $guestAccessed = $true
     $guestInfo = Invoke-Command -Session $session -ErrorAction Stop -ScriptBlock {
         Set-StrictMode -Version Latest
         $ErrorActionPreference = 'Stop'
@@ -363,6 +367,73 @@ finally {
             if (-not $primaryError) { $primaryError = 'A750P0G2_ABORT_SESSION_CLOSE_FAILED' }
         }
     }
+    if ($guestAccessed -and $null -ne $credential) {
+        $finalSession = $null
+        try {
+            $finalSession = New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
+            $finalGuestState = Invoke-Command -Session $finalSession -ArgumentList $guestDirectory,$expectedExeSha256 -ErrorAction Stop -ScriptBlock {
+                param([string]$Directory,[string]$ExpectedExeHash)
+                Set-StrictMode -Version Latest
+                $ErrorActionPreference = 'Stop'
+                $physical = @(Get-NetAdapter -Physical -ErrorAction Stop)
+                $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+                $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+                $files = @()
+                $nestedDirectories = @()
+                $exeHash = $null
+                if (-not [string]::IsNullOrWhiteSpace($Directory) -and (Test-Path -LiteralPath $Directory -PathType Container)) {
+                    $files = @(Get-ChildItem -LiteralPath $Directory -File -Recurse -ErrorAction Stop)
+                    $nestedDirectories = @(Get-ChildItem -LiteralPath $Directory -Directory -Recurse -ErrorAction Stop)
+                    $allowedNames = @('P0G2-ReadonlyObserver.exe','observer.stdout.txt','observer.stderr.txt','observer.pid.txt')
+                    $unexpectedFiles = @($files | Where-Object { $allowedNames -cnotcontains $_.Name })
+                    $exe = Join-Path $Directory 'P0G2-ReadonlyObserver.exe'
+                    if (Test-Path -LiteralPath $exe -PathType Leaf) {
+                        $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
+                    }
+                } else {
+                    $unexpectedFiles = @()
+                }
+                [pscustomobject]@{
+                    ComputerName = $env:COMPUTERNAME
+                    Build = [Environment]::OSVersion.Version.Build
+                    PhysicalNICs = $physical.Count
+                    IsAdministrator = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+                    TimeZone = [TimeZoneInfo]::Local.Id
+                    UnexpectedFileCount = $unexpectedFiles.Count
+                    NestedDirectoryCount = $nestedDirectories.Count
+                    ObserverExeSHA256 = $exeHash
+                }
+            }
+            if ($finalGuestState.ComputerName -cne 'DESKTOP-PKUS0NG' -or
+                [int]$finalGuestState.Build -ne 26300 -or
+                [int]$finalGuestState.PhysicalNICs -ne 0 -or
+                -not [bool]$finalGuestState.IsAdministrator -or
+                $finalGuestState.TimeZone -cne 'China Standard Time' -or
+                [int]$finalGuestState.UnexpectedFileCount -ne 0 -or
+                [int]$finalGuestState.NestedDirectoryCount -ne 0 -or
+                ([string]$finalGuestState.ObserverExeSHA256 -cne $expectedExeSha256)) {
+                throw 'A750P0G2_ABORT_FINAL_GUEST_GUARD'
+            }
+            $finalGuestGuardPassed = $true
+            Write-Host 'P0G2_FINAL_GUEST_GUARD_PASSED=True'
+        } catch {
+            $finalGuestGuardPassed = $false
+            $finalGuestGuardError = $_.Exception.Message
+            if (-not $primaryError) { $primaryError = 'A750P0G2_ABORT_FINAL_GUEST_GUARD' }
+        } finally {
+            if ($null -ne $finalSession) {
+                try {
+                    Remove-PSSession -Session $finalSession -ErrorAction Stop
+                } catch {
+                    $finalGuestGuardPassed = $false
+                    $finalGuestGuardError = 'A750P0G2_ABORT_FINAL_GUEST_SESSION_CLOSE'
+                    if (-not $primaryError) { $primaryError = 'A750P0G2_ABORT_FINAL_GUEST_SESSION_CLOSE' }
+                }
+            }
+        }
+    } else {
+        $finalGuestGuardPassed = $true
+    }
     try {
         Assert-A750P0G2HostGuard
         $finalGuardPassed = $true
@@ -372,6 +443,9 @@ finally {
     }
 }
 
+if (-not $finalGuestGuardPassed) {
+    throw ('A750P0G2_ABORT_FINAL_GUEST_GUARD: ' + [string]$finalGuestGuardError)
+}
 if (-not $finalGuardPassed) {
     throw ('A750P0G2_ABORT_FINAL_HOST_GUARD: ' + [string]$finalGuardError)
 }
@@ -396,6 +470,7 @@ if ($primaryError) {
 if ($null -eq $observerResult) {
     throw 'A750P0G2_ABORT_NO_OBSERVER_RESULT'
 }
+Write-Host 'P0G2_FINAL_HOST_GUARD_PASSED=True'
 Write-Host 'P0G2_HOST_GUEST_GUARD_PASSED=True'
 Write-Host 'P0G2_PREFLIGHT_COMPLETED=True'
 Write-Host 'P0G2_PRODUCTION_NO_GO=True'
