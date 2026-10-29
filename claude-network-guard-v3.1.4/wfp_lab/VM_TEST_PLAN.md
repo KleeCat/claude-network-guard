@@ -5,24 +5,22 @@ A.7.50O3 实际分析了两份既有 WFP 状态 XML。结构哈希相同 `BCCE78
 下一步 [A.7.50O31 记录](../A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md) 与 [只读脚本](A750O31-HOST-READONLY-SNAPSHOT-PATH-DIFF.ps1) 将按 XML 元素祖先路径归因变化，只输出标签路径和计数，不输出原始值、不重新采集快照。当前待运行；A.7.32 授权仍 `NOT_GRANTED`。
 
 ---
-## A.7.50O2 快照采集完成；对象计数错误，A.7.50O3 待运行
+## 历史记录：A.7.50O2 快照采集完成及旧计数器错误（已由上方实际结果更新）
 
 A.7.50O2 两份快照均为 1,782,883 字节，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。哈希不同，XML Fragment 扫描成功，但原计数器按字面 `filter/provider/sublayer/callout` 元素计数，错误地全部返回 0。`netevents` 选项指纹保持不变，Host/Guest 最终隔离复核通过。原始 XML 仍在 Guest，不能重跑或删除旧证据。
 
-已准备 [A.7.50O3 现有快照差异分析记录](../A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) 和 [固定哈希只读脚本](A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)。O3 只读已有两份 XML，不再生成快照。A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
+后续 O3 已实际完成，发现结构和集合计数相同、原始哈希不同；路径级归因正在由 [A.7.50O31 记录](../A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md) 和 [固定哈希脚本](A750O31-HOST-READONLY-SNAPSHOT-PATH-DIFF.ps1) 继续。A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 
-实际 A.7.50O 在 HOST 预检通过后，于 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而中止；第二份快照与最终 HOST guard 未完成。保留原目录 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability`，不得重跑原脚本。
-
-新版本 [A.7.50O2 恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) 使用独立目录 `%LOCALAPPDATA%\CNG-A750O2-WfpStateStability-20261029` 与 XML Fragment 解析，仍为只读且不改 WFP。当前待执行，A.7.32 授权仍 `NOT_GRANTED`。
+实际 A.7.50O 首次尝试在 XML 多根解析处中止，原目录 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability` 保留。A.7.50O2 随后成功生成两份快照并通过最终隔离复核；详见 [恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md)。A.7.50O3 已完成标签级差异分析，A.7.50O31 继续按祖先路径归因。授权仍 `NOT_GRANTED`，生产 NO-GO.
 
 ---
-## A.7.50O2：修正多根 XML 解析并保留首次失败现场（待执行）
+## 历史记录：A.7.50O2 XML Fragment 修正版（已执行，整体验收因旧计数逻辑中止）
 
 原 A.7.50O 在 HOST 预检后因 WFP 状态 XML 多根元素而中止，第二份快照和最终 HOST guard 未完成。保留 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability`，不得重跑原脚本。
 
-新版本 [A.7.50O2 恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) 使用独立目录 `%LOCALAPPDATA%\CNG-A750O2-WfpStateStability-20261029` 和 XML Fragment 解析，仍为只读且不改 WFP。当前待执行，A.7.32 授权仍 `NOT_GRANTED`。
+A.7.50O2 已在独立目录 `%LOCALAPPDATA%\CNG-A750O2-WfpStateStability-20261029` 实际生成两份快照并通过最终 HOST 隔离复核，但旧计数逻辑导致整体验收中止。完整实际结果见 [恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md)。授权仍 `NOT_GRANTED`，生产 NO-GO。
 ## A.7.50M 实测通过：独立合成程序的 WFP AppID 身份已区分
 
 实际 A.7.50M PowerShell Direct 只读结果：目标 AppID SHA256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节）；非目标 AppID SHA256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节）；两者不同。零 Guest 物理网卡，WFP filter writes / enum / network probes 均为 0，Host/Guest isolation pass。详见 [A.7.50M 实测记录](../A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。
