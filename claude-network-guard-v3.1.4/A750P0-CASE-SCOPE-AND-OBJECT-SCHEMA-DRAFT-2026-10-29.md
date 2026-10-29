@@ -31,7 +31,7 @@ To align with the manifest's requirement for named provider/sublayer and an exac
 | Filter 3 | `A7503220-7A32-4D00-8000-000000000013` | `ALE_AUTH_CONNECT_V4`, target AppID, IP protocol `!= TCP`, hard BLOCK |
 | Filter 4 | `A7503220-7A32-4D00-8000-000000000014` | `ALE_AUTH_CONNECT_V6`, target AppID, any IPv6 remote endpoint, hard BLOCK |
 
-All GUIDs above are proposed stable identifiers only. P0G1 must verify they do not occur in either pinned baseline XML before the schema is finalized. The active-time writer must independently recheck object-key collisions against current WFP state before any write. Numeric BFE filter IDs are post-write facts and must only be recorded after readback; do not invent them in the planned manifest. The writer must set `filterKey`, `providerKey`, and `subLayerKey` explicitly, create the provider before dependent objects, and use a transaction plus a dynamic session. No persistent/boottime filters, no `FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT`, no provider contexts, no callouts, and no global firewall-profile changes.
+All GUIDs above remain proposed stable identifiers. The actual P0G1 read-only preflight found zero occurrences for all six GUIDs in both pinned historical snapshots. This does not prove absence from current live WFP state immediately before a future write; any separately approved writer must independently recheck current object-key collisions before any write. Numeric BFE filter IDs are post-write facts and must only be recorded after readback; do not invent them in the planned manifest. The writer must set `filterKey`, `providerKey`, and `subLayerKey` explicitly, create the provider before dependent objects, and use a transaction plus a dynamic session. No persistent/boottime filters, no `FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT`, no provider contexts, no callouts, and no global firewall-profile changes.
 
 ## 4. Proposed test scope — synthetic loopback only
 
@@ -53,4 +53,4 @@ All GUIDs above are proposed stable identifiers only. P0G1 must verify they do n
 - Manifest `a732_wfp_guest_approval_manifest.json` remains blob `177720f9a90addf2fb973d5d5367cced16152df7`, `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`.
 - This draft is not approval. No `--lab-apply`, no WFP writes, no WFP diagnostic-option changes, no VM/network mutations.
 
-**Status:** `A750O322_DIGEST_RECORDED=True`; `PROPOSED_GUIDS_NOT_COLLISION_CHECKED=True`; `FIX11_REJECTED_AS_IS=True`; `CORRECTED_WRITER_NOT_AUTHORED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `A750O322_DIGEST_RECORDED=True`; `PROPOSED_GUIDS_ABSENT_FROM_TWO_PINNED_SNAPSHOTS=True`; `LIVE_GUID_COLLISION_CHECK_PENDING=True`; `FIX11_REJECTED_AS_IS=True`; `CORRECTED_CANDIDATE_DRAFT_AUTHORED=True`; `WRITER_MODE_COMPILE_BLOCKED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
