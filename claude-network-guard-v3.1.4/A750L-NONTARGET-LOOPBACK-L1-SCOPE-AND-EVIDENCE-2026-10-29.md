@@ -1,3 +1,10 @@
+## A.7.50M 下一步：仅两份合成 EXE 的 WFP AppID 只读指纹核验（未执行）
+
+已在 A.7.50L 实际完成的独立非目标 Probe 本机 TCP/UDP 基线 **5/5 PASS** 后，仅针对两个已固定哈希的合成 EXE 准备 [A.7.50M AppID 读取计划](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。该阶段使用 Windows 用户态 `FwpmGetAppIdFromFileName0` 和 `FwpmFreeMemory0`，在精确零网卡 Guest 中查询并 SHA-256 散列两个 WFP AppID blob，确认路径对应的 WFP 标识是否真的不同；不导出原始路径/标识，不执行任一 Probe，不编译原生 WFP writer，不添加/删除过滤器。
+
+**当前 A.7.50M 是 GitHub 静态准备、Windows 未执行，AppID 哈希未知。** 本动作仍需要宿主机本地管理员单独运行已固定哈希的入口，不能当作此前 A.7.50L 的自动结果。WFP writer / `--lab-apply` 仍无授权，生产 NO-GO。
+
+---
 # A.7.50L — Independent synthetic non-target L1 loopback baseline
 
 **2026-10-29 JST ACTUAL RESULT: user executed the pinned HOST/Guest scripts, separately compiled non-target Probe and completed all five loopback cases, cleanup and final exact VM isolation checks — PASS 5/5.** Historical `PREPARED/NOT_RUN` sections below are retained as proposal history; section 7 contains the actual evidence. **No WFP writer / `--lab-apply` authorization; production NO-GO.**
