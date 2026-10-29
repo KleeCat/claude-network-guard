@@ -46,3 +46,25 @@ Exact VM ID: \`4fd64c9b-5e10-401a-a834-d3996200e315\`; baseline checkpoint name/
 
 **Phase 1 PASS; restore not yet run.** Next phase must validate marker existence and exact SHA through PowerShell Direct, request graceful shutdown, verify Off and zero NICs, verify baseline checkpoint ID still matches, call \`Restore-VMSnapshot\` exactly once, read back Off/zero NIC/checkpoint identity, then start and verify the exact marker path is absent. Do not delete/rename AVHDX, recreate the checkpoint, or alter BitLocker/vTPM/Secure Boot/network. Any error after restore begins requires read-only inventory, not blind retry.
 
+
+
+## Phase 1 actual result — marker created and independently read back
+
+User HOST output confirms the Phase 1 script passed all preflight checks, started the exact VM, created a harmless marker through PowerShell Direct, and independently read back the marker's existence and SHA-256.
+
+\`\`\`text
+A746_PREFLIGHT_PASSED=True
+A746_MARKER_CREATED=True
+A746_MARKER_PATH=C:\Users\Kleecat\AppData\Local\A7-Restore-Drill-PostCheckpoint-00b3167604db43fca00f9959451b5d4f.txt
+A746_MARKER_SHA256=A072B05708CE86676452499BEEC3E8CA4FEC5D8580D8D840616F370656BD72F8
+A746_WINDOWS_EDITION=Microsoft Windows 11 专业版
+A746_WINDOWS_BUILD=26300
+A746_GUEST_PHYSICAL_ADAPTERS=0
+A746_HOST_VM_ADAPTERS=0
+A746_CHECKPOINT_UNCHANGED=True
+A746_ORIGINAL_LAB_UNCHANGED=True
+\`\`\`
+
+Exact VM UUID: \`4fd64c9b-5e10-401a-a834-d3996200e315\`; baseline checkpoint: \`A7-Clean-Win11-Offline-Baseline\`, ID \`b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f\`. The marker path and SHA-256 above are the pre-restore reference. Guest physical NICs and host VM NICs both read 0. Original \`CNG-WFP-Lab\` remained Off and its checkpoint ID unchanged.
+
+**Phase 1 is PASS. Restore has NOT been executed yet.** Next step is a separate gated command: validate marker exists with exact hash via PowerShell Direct; gracefully shut down; restore the exact checkpoint ID once; verify VM Off/zero NIC/checkpoint ID/DVD empty and original Lab unchanged. After this succeeds, a separate command will start the VM and verify the same marker path no longer exists. Never rerun the restore command if it errors; use read-only inventory first.
