@@ -188,3 +188,43 @@ A744R2_ABORT_FINAL_VERIFICATION
 下一步必须先执行只读盘点，核实准确 VM UUID、状态、虚拟网卡、唯一磁盘路径、DVD Path、全部 checkpoint 的名称/ID/创建时间，以及原 `CNG-WFP-Lab` 和 `Before-WFP-Lab` ID 是否不变。不得重复 A.7.44R2、再次调用 Checkpoint-VM、删除/合并检查点或手工删除 AVHDX。仅在读回确认后决定下一步。
 
 当前状态：`CHECKPOINT_CREATION_ATTEMPTED_FINAL_READBACK_FAILED`；`CHECKPOINT_VERIFIED=False`；`RESTORE_DRILL_NOT_RUN`；`WFP_NOT_RUN`；`PRODUCTION_NO_GO`。
+
+
+## A.7.44R2 后续只读核验已确认检查点实际创建成功（2026-10-29 JST）
+
+用户后续在 HOST 执行的只读诊断实际输出：
+
+<escape>{
+  "VMName": "CNG-A7-Disposable-Offline-20261028",
+  "VMId": "4fd64c9b-5e10-401a-a834-d3996200e315",
+  "VMState": "Off",
+  "NetworkAdapterCount": 0,
+  "DiskCount": 1,
+  "DiskPaths": ["D:\\Hyper-V\\CNG-A7-Disposable-Offline-20261028\\Disk\\CNG-A7-Disposable-Offline-20261028_6F17507F-43A8-4458-A9BB-A94A253932AA.avhdx"],
+  "DiskExists": true,
+  "DVDCount": 1,
+  "DVDPaths": [""],
+  "CheckpointCount": 1,
+  "Checkpoints": [{
+    "Name": "A7-Clean-Win11-Offline-Baseline",
+    "Id": "b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f",
+    "CreationTime": "/Date(1793233980032)/"
+  }],
+  "ExpectedCheckpointCount": 1,
+  "StartupMemoryGiB": 4,
+  "DynamicMemoryEnabled": false,
+  "SecureBoot": "On",
+  "VTPMEnabled": true,
+  "CheckpointType": "Standard",
+  "AutomaticCheckpointsEnabled": false,
+  "OldVMState": "Off",
+  "OldVMCheckpointCount": 1,
+  "OldVMCheckpointIds": ["ab477f2d-9128-49e1-925b-4986a78e5d5b"],
+  "OldVMConnectedSwitchCount": 0
+}</escape>
+
+最终结论已更新：A.7.44 检查点已创建并通过独立只读核验。检查点名 A7-Clean-Win11-Offline-Baseline，ID b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f；VM Off、零网卡、DVD 已弹出、单个 AVHDX 存在、4GiB 固定内存、Secure Boot On、vTPM True、Standard checkpoint、自动检查点关闭；原 CNG-WFP-Lab Off，原 Before-WFP-Lab ID ab477f2d-9128-49e1-925b-4986a78e5d5b 保持不变。
+
+此前 A.7.44R2 的最终核验中止具体谓词未被逐项打印，因此不能回溯确定究竟哪项比较失败；但随后独立读回明确证明 checkpoint 已存在且满足关键要求。当前磁盘路径指向 Hyper-V 创建检查点后使用的差分盘 .avhdx，这是正常现象，严禁手动删除、改名或替换 AVHDX。下一步见 A.7.46 checkpoint 恢复演练。
+
+状态：A744_CLEAN_CHECKPOINT_VERIFIED=True；RESTORE_DRILL_NOT_RUN；WFP_NOT_RUN；PRODUCTION_NO_GO。
