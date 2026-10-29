@@ -68,3 +68,25 @@ A746_ORIGINAL_LAB_UNCHANGED=True
 Exact VM UUID: \`4fd64c9b-5e10-401a-a834-d3996200e315\`; baseline checkpoint: \`A7-Clean-Win11-Offline-Baseline\`, ID \`b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f\`. The marker path and SHA-256 above are the pre-restore reference. Guest physical NICs and host VM NICs both read 0. Original \`CNG-WFP-Lab\` remained Off and its checkpoint ID unchanged.
 
 **Phase 1 is PASS. Restore has NOT been executed yet.** Next step is a separate gated command: validate marker exists with exact hash via PowerShell Direct; gracefully shut down; restore the exact checkpoint ID once; verify VM Off/zero NIC/checkpoint ID/DVD empty and original Lab unchanged. After this succeeds, a separate command will start the VM and verify the same marker path no longer exists. Never rerun the restore command if it errors; use read-only inventory first.
+
+## Phase 2 actual result — baseline checkpoint restore applied and host readback passed
+
+User HOST PowerShell output confirms:
+
+```text
+A746R_MARKER_VERIFIED_BEFORE_RESTORE=True
+A746R_SHUTDOWN_VERIFIED=True
+A746R_RESTORE_APPLIED_VERIFIED=True
+A746R_CHECKPOINT_ID=b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f
+A746R_VM_STATE=Off
+A746R_CURRENT_DISK=D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx
+A746R_NETWORK_ADAPTERS=0
+A746R_DVD_EMPTY=True
+A746R_ORIGINAL_LAB_UNCHANGED=True
+```
+
+This is actual user HOST evidence that Restore-VMSnapshot applied the expected baseline checkpoint, returned the VM to Off, retained zero VM network adapters, retained an empty DVD device, and left the original Lab unchanged. The restored active disk path now ends `_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx`; do not manually delete or rename it.
+
+**Phase 2 host-side restore application PASS. Overall restore drill still PENDING:** must now start the same exact VM from the restored virtual disk and use PowerShell Direct to confirm the exact marker path `C:\Users\Kleecat\AppData\Local\A7-Restore-Drill-PostCheckpoint-00b3167604db43fca00f9959451b5d4f.txt` is absent, Guest build remains 26300, Guest physical adapter count=0, host VM adapters=0, checkpoint ID unchanged, and original Lab still Off with checkpoint ID `ab477f2d-9128-49e1-925b-4986a78e5d5b`. Do not create a new checkpoint or repeat Restore-VMSnapshot. If PowerShell Direct cannot connect after startup, preserve the Running state and perform read-only status checks rather than blindly re-running the whole script.
+
+Current: `RESTORE_APPLIED_HOST_VERIFIED=True`; `MARKER_ABSENCE_NOT_YET_VERIFIED`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
