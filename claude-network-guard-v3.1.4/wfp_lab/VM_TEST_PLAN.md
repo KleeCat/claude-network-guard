@@ -15,7 +15,7 @@ O321 was actually run and passed all six expected collection counts and content-
 
 A.7.50O2 两份快照均为 1,782,883 字节，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。哈希不同，XML Fragment 扫描成功，但原计数器按字面 `filter/provider/sublayer/callout` 元素计数，错误地全部返回 0。`netevents` 选项指纹保持不变，Host/Guest 最终隔离复核通过。原始 XML 仍在 Guest，不能重跑或删除旧证据。
 
-O3/O31 已实际完成；差异仅定位于 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey`、`wfpstate/timestamp` 三条路径。后续 O32 已因错误识别嵌套集合而中止；O321 修正版随后实际通过。当前转入 O322 聚合摘要与 P0 预写审查包，不运行 writer。A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
+O3/O31 已实际完成；差异仅定位于 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey`、`wfpstate/timestamp` 三条路径。O32 因错误识别嵌套集合而中止，O321 修正版随后实际通过。当前转入 O322 聚合摘要与 P0 预写审查包，不运行 writer。A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 
