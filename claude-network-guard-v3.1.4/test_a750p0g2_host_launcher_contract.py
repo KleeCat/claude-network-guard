@@ -44,6 +44,8 @@ class A750P0G2HostLauncherContractTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, BODY)
         self.assertLess(BODY.rindex("Remove-PSSession"), BODY.rindex("Assert-A750P0G2HostGuard"))
+        self.assertIn("New-PSSession -VMId $vmId -Credential $credential", BODY)
+        self.assertIn("P0G2_FINAL_GUEST_GUARD_PASSED=True", BODY)
 
     def test_artifact_manifest_and_guest_copy_are_hash_checked(self):
         self.assertIn("gh run download", BODY)
