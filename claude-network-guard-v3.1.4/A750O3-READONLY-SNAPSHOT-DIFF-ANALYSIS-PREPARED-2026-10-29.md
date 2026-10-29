@@ -17,9 +17,9 @@ The WFP state schema represents many objects as `<item>` records inside collecti
 ## Pinned O3 script
 
 - [`wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1`](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)
-- Git blob SHA-1: `b07c4610841d15be3f3edd87b87a89eb03510c0b`
-- SHA-256: `16C148B02C4376826968ACDAF63DFFCF7484EE0A04B611C6DD55DFDF03246F51`
-- File size: 14,526 bytes.
+- Git blob SHA-1: `56352e069ef33d7d0dc0a394e22d95c4e4f7be2f`
+- SHA-256: `E787A90264E0FFCF0F97830372A1188190CC62A62E10D03D2D746E6E108D2F4D`
+- File size: 14,579 bytes.
 
 ## O3 behavior and privacy boundary
 
