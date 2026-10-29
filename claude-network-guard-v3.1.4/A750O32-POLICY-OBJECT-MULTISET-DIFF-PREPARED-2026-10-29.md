@@ -16,7 +16,7 @@ O32's bug was requiring a root-only parent path ending in `wfpstate/filters` or 
 ---
 # A.7.50O32 — Canonical per-object comparison of existing WFP policy collections
 
-**2026-10-29 JST. PREPARED / NOT RUN.** A.7.50O31 successfully localized all observed raw snapshot differences to three XML paths. This stage further checks whether each policy collection item has identical canonical content across the two already-captured snapshots. It reads only the existing Guest-local XML files, pinned by exact SHA-256 and byte length. It does not capture a new WFP state snapshot.
+**Historical preparation description: O32 was subsequently executed and failed its expected-count check because nested filters/callouts were missed. The actual failure and corrected O321 step are documented at the top of this file. Do not re-execute the original O32 launcher.** A.7.50O31 localized raw snapshot differences to three XML paths. O32 was intended to compare canonical content across the two already-captured snapshots without creating new WFP captures.
 
 ## 1. Actual A.7.50O31 result
 
