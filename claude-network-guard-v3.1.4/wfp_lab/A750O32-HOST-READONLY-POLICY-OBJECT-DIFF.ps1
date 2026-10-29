@@ -122,7 +122,7 @@ try{
                         if($reader.IsEmptyElement){
                             Add-A750O32Token $active ('X|{0}|{1}' -f $reader.Depth,$name)
                             if($null -ne $newContext){
-                                $itemHash=Get-A750O32Hash $newContext.Builder.ToString()
+                                $itemHash=Get-A750O32Hash ($newContext.Builder.ToString())
                                 $items[$newContext.Section].Add($itemHash)
                             }
                         }else{
@@ -140,7 +140,7 @@ try{
                         $frame=$stack[$stack.Count-1]
                         Add-A750O32Token $frame.ActiveContexts ('X|{0}|{1}' -f $reader.Depth,$frame.Name)
                         if($null -ne $frame.OwnContext){
-                            $itemHash=Get-A750O32Hash $frame.OwnContext.Builder.ToString()
+                            $itemHash=Get-A750O32Hash ($frame.OwnContext.Builder.ToString())
                             $items[$frame.OwnContext.Section].Add($itemHash)
                         }
                         $stack.RemoveAt($stack.Count-1)
