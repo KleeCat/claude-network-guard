@@ -46,7 +46,7 @@ The Windows Server 2022/MSVC job compiled the observer translation unit with `/W
 
 ### HOST launcher source identity
 
-The guarded HOST launcher is `wfp_lab/A750P0G2-HOST-READONLY-EVENT-AVAILABILITY-PREFLIGHT.ps1`, SHA-256 `B8554D49C67AA3F397FD949F8CF83973B1D4A7B0F13766E0C8871D17394B9F3A`, 25,431 bytes. Windows CI parsed its PowerShell syntax without executing it; a static test pins the exact bytes. It pins artifact run `40874132642`, checks the manifest's run ID and source identity, verifies the executable hash before Guest copy and again inside Guest, applies an independent host timeout, then reopens PowerShell Direct to verify Guest process absence/files and reruns the HOST VM isolation guard. CI has not run this launcher against the user's host or Guest.
+The guarded HOST launcher is `wfp_lab/A750P0G2-HOST-READONLY-EVENT-AVAILABILITY-PREFLIGHT.ps1`, SHA-256 `7F378DE436EB6E2800F8F78CA344B57528216A05ECA4EA3ADBD1E5C41879EFE3`, 25,431 bytes. Windows CI parsed its PowerShell syntax without executing it; a static test pins the exact bytes. It pins artifact run `40874132642`, checks the manifest's run ID and source identity, verifies the executable hash before Guest copy and again inside Guest, applies an independent host timeout, then reopens PowerShell Direct to verify Guest process absence/files and reruns the HOST VM isolation guard. CI has not run this launcher against the user's host or Guest.
 
 ### Execution limitation: do not launch the observer directly
 
