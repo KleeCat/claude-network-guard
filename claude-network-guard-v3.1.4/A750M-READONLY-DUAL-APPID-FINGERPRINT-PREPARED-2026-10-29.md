@@ -1,6 +1,45 @@
+**Actual operator transcript received 2026-10-29 JST.** This section supersedes the earlier prepared/not-run status below.
+
+```text
+A750M_VERIFIED_HOST_LAUNCHER=True
+A750M_HOST_PREFLIGHT_PASSED=True
+A750M_GUEST_TWO_EXE_HASHES_VERIFIED=True
+A750M_READONLY_APPID_API_QUERIES_COMPLETED=True
+A750M_READONLY_APPID_READBACK_BEGIN
+{
+  "TargetExeSHA256":"9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF",
+  "NonTargetExeSHA256":"E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE",
+  "TargetAppIdSHA256":"B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802",
+  "NonTargetAppIdSHA256":"8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2",
+  "TargetAppIdBytes":184,
+  "NonTargetAppIdBytes":196,
+  "WfpAppIdHashesDistinct":true,
+  "GuestPhysicalNICs":0,
+  "WfpFilterWrites":0,
+  "WfpFilterEnumerationCalls":0,
+  "NetworkProbeExecutions":0
+}
+A750M_READONLY_APPID_READBACK_END
+A750M_TWO_WFP_APPID_HASHES_DISTINCT_VERIFIED=True
+A750M_HOST_GUEST_VM_ISOLATION_UNCHANGED=True
+A750M_WFP_WRITER_NOT_BUILT_OR_RUN=True
+A750M_NO_FILTER_WRITES_OR_NETWORK_PROBES=True
+A750M_PRODUCTION_NO_GO=True
+```
+
+### Interpretation
+
+The WFP AppID byte blobs were independently read for the two pinned executable paths and hashed without printing raw blob/path data. AppID SHA-256 fingerprints differ (`B16C…C802` vs `8583…79A2`); blob lengths are 184 and 196 bytes. Thus A.7.50L's independent executable/path identity is confirmed at the WFP AppID layer too. This is **read-only identity evidence**, not evidence of a WFP filter being installed, winning arbitration, or sparing a non-target process during a RuleActive test.
+
+The exact Host VM guard passed before and after; Guest Build 26300, physical NIC count 0. This stage made no WFP filter writes, no WFP filter enumeration calls, and no network probes. Original `CNG-WFP-Lab` and its checkpoint remain protected.
+
+**Actual final status:** `A750M_READONLY_APPID_QUERIES_PASS=True`; `A750M_TARGET_NON_TARGET_APPID_DISTINCT=True`; `A750M_HOST_GUEST_ISOLATION_PASS=True`; `A750M_WFP_FILTERS_NOT_ENUMERATED_OR_CHANGED=True`; `A750M_WRITER_NOT_RUN=True`; `PRODUCTION_NO_GO=True`.
+
+---
+
 # A.7.50M — Read-only WFP AppID fingerprint of two separate synthetic Guest EXEs
 
-**2026-10-29 JST. PREPARED / STATIC REVIEW ONLY. NOT RUN in HOST/Guest. The user authorized synthetic non-target localhost L1 in A.7.50L, which actually passed. This additional planned action queries AppID metadata only; it does not change WFP configuration or start a network test. WFP writer authorization remains NOT_GRANTED; production NO-GO.**
+**2026-10-29 JST ACTUAL PASS: the operator ran the pinned read-only AppID fingerprint script. Both WFP AppID queries and final Host/Guest isolation guard passed. WFP writer authorization remains NOT_GRANTED; production NO-GO.** The original plan below is retained as history.
 
 ## Verified prerequisites — actual evidence already recorded
 
@@ -42,6 +81,6 @@ A750M_NO_FILTER_WRITES_OR_NETWORK_PROBES=True
 A750M_PRODUCTION_NO_GO=True
 ```
 
-**No AppID SHA values are known yet.** When actual operator output returns, record the real lengths and SHA256 separately. Even a passing AppID distinction is **not** evidence that a WFP filter was installed or that non-target applications were spared during a RuleActive experiment. A.7.32's `authorization.state=NOT_GRANTED` remains unchanged and no WFP writer or `--lab-apply` may be run by this stage.
+**Actual result:** see section added above. The AppID SHA values are now observed; the old `NOT_RUN` text is historical preparation state only. A.7.32 `authorization.state=NOT_GRANTED` remains unchanged; WFP writer and `--lab-apply` are not authorized.
 
-**State:** `A750L_NONTARGET_L1_PASS_5_OF_5=True`; `A750M_READONLY_APPID_SCRIPT_PREPARED=True`; `A750M_WINDOWS_EXECUTION_NOT_RUN=True`; `A750M_APPID_HASHES_NOT_YET_OBSERVED=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+**State:** `A750L_NONTARGET_L1_PASS_5_OF_5=True`; `A750M_READONLY_APPID_QUERIES_PASS=True`; `A750M_APPID_HASHES_DISTINCT=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
