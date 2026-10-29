@@ -1,0 +1,75 @@
+# Synthetic GUID checks only. Never execute the HOST/Guest preflight script.
+# The exact-own-path push below is a one-shot CI bootstrap; remove after dispatch.
+name: CNG v3.1.4 P0G1 PowerShell 5.1 read-only GUID regression
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a750p0g1-readonly-guid-preflight-tests.yml'
+permissions:
+  contents: read
+
+jobs:
+  synthetic-guid-and-approval-refusal-tests:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify unchanged authorization and repository barriers
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          Set-Location claude-network-guard-v3.1.4
+          python -B -m unittest -q test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
+          if ($LASTEXITCODE -ne 0) { throw 'P0G1_APPROVAL_REGRESSION_FAILED' }
+          python -B a732_wfp_guest_approval_gate.py
+          if ($LASTEXITCODE -ne 0) { throw 'P0G1_APPROVAL_DEFAULT_FAILED' }
+          Set-Location ..
+          @'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'claude-network-guard-v3.1.4')
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path('.'))
+          me = '.github/workflows/cng-v314-a750p0g1-readonly-guid-preflight-tests.yml'
+          boot = (b'  push:\n    paths:\n'
+                  b"      - '.github/workflows/cng-v314-a750p0g1-readonly-guid-preflight-tests.yml'\n")
+          if boot in files[me]:
+              if files[me].count(boot) != 1 or guard.Finding('UNEXPECTED_AUTOMATIC_TRIGGER', me) not in guard.audit_text_files(files):
+                  raise SystemExit('P0G1_UNEXPECTED_BOOTSTRAP')
+              files[me] = files[me].replace(boot, b'')
+          elif guard.workflow_event_keys(files[me].decode('utf-8')) != ('workflow_dispatch',):
+              raise SystemExit('P0G1_WORKFLOW_MUST_BE_MANUAL_ONLY')
+          findings = guard.audit_text_files(files)
+          if findings:
+              raise SystemExit(str(findings))
+          print('P0G1_ALL_OTHER_WORKFLOWS_MANUAL_ONLY=True')
+          print('P0G1_MANIFEST_NOT_GRANTED=True')
+          '@ | python -B -
+          if ($LASTEXITCODE -ne 0) { throw 'P0G1_REPOSITORY_GUARD_FAILED' }
+      - name: Run pure in-memory regression under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+            throw 'P0G1_REQUIRES_ACTUAL_WINDOWS_POWERSHELL_5_1'
+          }
+          Write-Host ('P0G1_TEST_ENGINE='+[string]$PSVersionTable.PSVersion)
+          & .\claude-network-guard-v3.1.4\test_a750p0g1_guid_preflight.ps1
+          if (-not $?) { throw 'P0G1_PS51_REGRESSION_FAILED' }
+      - name: Check the same functions under PowerShell 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Write-Host ('P0G1_TEST_ENGINE='+[string]$PSVersionTable.PSVersion)
+          & .\claude-network-guard-v3.1.4\test_a750p0g1_guid_preflight.ps1
+          if (-not $?) { throw 'P0G1_PS7_REGRESSION_FAILED' }
+      - name: Confirm source files remain unchanged
+        shell: powershell
+        run: |
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'P0G1_TEST_MODIFIED_TRACKED_FILES' }
+          Write-Host 'P0G1_SYNTHETIC_TESTS_ONLY_NO_HOST_VM_WFP_NETWORK_ACTIONS=True'
+          Write-Host 'P0G1_GUEST_PREFLIGHT_NOT_RUN=True'

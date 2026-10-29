@@ -20,6 +20,45 @@ $proposed=@(
     [pscustomobject]@{Name='FilterV6';Guid='A7503220-7A32-4D00-8000-000000000014'}
 )
 
+function Assert-A750P0G1ResultRows {
+    param([object[]]$Rows,[object[]]$Expected,[switch]$RequireAbsent)
+    if(@($Rows).Count -ne 6 -or @($Expected).Count -ne 6){
+        throw 'A750P0G1_ABORT_RESULT_ROW_COUNT'
+    }
+    $seenNames=@{}
+    $seenGuids=@{}
+    foreach($row in $Rows){
+        if($null -eq $row -or
+           $null -eq $row.PSObject.Properties['ObjectName'] -or
+           $null -eq $row.PSObject.Properties['ProposedGuid'] -or
+           $null -eq $row.PSObject.Properties['SnapshotOneOccurrences'] -or
+           $null -eq $row.PSObject.Properties['SnapshotTwoOccurrences'] -or
+           $null -eq $row.PSObject.Properties['AbsentFromBothSnapshots']){
+            throw 'A750P0G1_ABORT_RESULT_ROW_SHAPE'
+        }
+        if($row.ObjectName -isnot [string] -or $row.ProposedGuid -isnot [string]){
+            throw 'A750P0G1_ABORT_RESULT_ROW_ID_TYPE'
+        }
+        $match=@($Expected | Where-Object {$_.Name -ceq $row.ObjectName})
+        if($match.Count -ne 1 -or $row.ProposedGuid -cne $match[0].Guid -or
+           $seenNames.ContainsKey($row.ObjectName) -or $seenGuids.ContainsKey($row.ProposedGuid)){
+            throw 'A750P0G1_ABORT_RESULT_ROW_IDENTITY'
+        }
+        $seenNames[$row.ObjectName]=$true
+        $seenGuids[$row.ProposedGuid]=$true
+        foreach($count in @($row.SnapshotOneOccurrences,$row.SnapshotTwoOccurrences)){
+            if(($count -isnot [int] -and $count -isnot [long]) -or $count -lt 0){
+                throw 'A750P0G1_ABORT_RESULT_OCCURRENCE_COUNT'
+            }
+        }
+        $absent=($row.SnapshotOneOccurrences -eq 0 -and $row.SnapshotTwoOccurrences -eq 0)
+        if($row.AbsentFromBothSnapshots -isnot [bool] -or $row.AbsentFromBothSnapshots -ne $absent){
+            throw 'A750P0G1_ABORT_RESULT_ABSENCE_FLAG'
+        }
+        if($RequireAbsent -and -not $absent){throw 'A750P0G1_ABORT_GUID_COLLISION'}
+    }
+}
+
 function Assert-A750P0G1HostGuard {
     $v=Get-VM -Id $vmId -ErrorAction Stop
     $h=@(Get-VMHardDiskDrive -VM $v -ErrorAction Stop)
@@ -48,16 +87,145 @@ function Assert-A750P0G1HostGuard {
 
 Assert-A750P0G1HostGuard
 Write-Host 'A750P0G1_HOST_PREFLIGHT_PASSED=True'
-$credential=Get-Credential -Message 'Disposable offline Guest local administrator (read-only GUID collision preflight)'
 $session=$null
 try{
+    $credential=Get-Credential -Message 'Disposable offline Guest local administrator (read-only GUID collision preflight)'
+    if($null -eq $credential){throw 'A750P0G1_ABORT_CREDENTIAL_CANCELLED'}
     $session=New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
     $proposedJson=ConvertTo-Json -InputObject @($proposed) -Compress -Depth 3
     $result=Invoke-Command -Session $session -ArgumentList $proposedJson,$expectedOne,$expectedTwo -ErrorAction Stop -ScriptBlock {
         param([string]$ProposedJson,[string]$HashOne,[string]$HashTwo)
-        $ProposedGuids=@($ProposedJson | ConvertFrom-Json -ErrorAction Stop)
         Set-StrictMode -Version Latest
         $ErrorActionPreference='Stop'
+        function Get-A750P0G1ExpectedGuidEntries {
+            @(
+                [pscustomobject]@{Name='Provider';Guid='A7503220-7A32-4D00-8000-000000000001'},
+                [pscustomobject]@{Name='Sublayer';Guid='A7503220-7A32-4D00-8000-000000000002'},
+                [pscustomobject]@{Name='FilterV4Address';Guid='A7503220-7A32-4D00-8000-000000000011'},
+                [pscustomobject]@{Name='FilterV4Port';Guid='A7503220-7A32-4D00-8000-000000000012'},
+                [pscustomobject]@{Name='FilterV4Protocol';Guid='A7503220-7A32-4D00-8000-000000000013'},
+                [pscustomobject]@{Name='FilterV6';Guid='A7503220-7A32-4D00-8000-000000000014'}
+            )
+        }
+
+        function Assert-A750P0G1GuidEntries {
+            param([object[]]$Entries)
+            if(@($Entries).Count -ne 6){throw 'A750P0G1_ABORT_PROPOSED_GUID_COUNT'}
+            $expected=@(Get-A750P0G1ExpectedGuidEntries)
+            $seenNames=@{}
+            $seenGuids=@{}
+            foreach($item in $Entries){
+                if($null -eq $item -or
+                   $null -eq $item.PSObject.Properties['Name'] -or
+                   $null -eq $item.PSObject.Properties['Guid'] -or
+                   @($item.PSObject.Properties).Count -ne 2){
+                    throw 'A750P0G1_ABORT_PROPOSED_GUID_SHAPE'
+                }
+                if($item.Name -isnot [string] -or $item.Guid -isnot [string]){
+                    throw 'A750P0G1_ABORT_PROPOSED_GUID_SCALAR'
+                }
+                $parsedGuid=[guid]::Empty
+                $match=@($expected | Where-Object {$_.Name -ceq $item.Name})
+                if(-not [guid]::TryParseExact($item.Guid,'D',[ref]$parsedGuid) -or
+                   $match.Count -ne 1 -or $item.Guid -cne $match[0].Guid -or
+                   $seenNames.ContainsKey($item.Name) -or $seenGuids.ContainsKey($item.Guid)){
+                    throw 'A750P0G1_ABORT_PROPOSED_GUID_IDENTITY'
+                }
+                $seenNames[$item.Name]=$true
+                $seenGuids[$item.Guid]=$true
+            }
+        }
+
+        function ConvertFrom-A750P0G1GuidJson {
+            param([string]$Json)
+            # Windows PowerShell 5.1 emits a JSON array as one pipeline object.
+            # Assign first, then enumerate the array expression; do not use @(json | ConvertFrom-Json).
+            $parsed=ConvertFrom-Json -InputObject $Json -ErrorAction Stop
+            $entries=@($parsed)
+            Assert-A750P0G1GuidEntries -Entries $entries
+            return $entries
+        }
+
+        function ConvertFrom-A750P0G1SnapshotBytes {
+            param([byte[]]$Bytes,[string]$ExpectedHash,[long]$ExpectedLength)
+            if($null -eq $Bytes -or $Bytes.LongLength -ne $ExpectedLength){
+                throw 'A750P0G1_ABORT_SNAPSHOT_BUFFER_LENGTH'
+            }
+            $algorithm=[Security.Cryptography.SHA256]::Create()
+            try{$bufferHash=([BitConverter]::ToString($algorithm.ComputeHash($Bytes))).Replace('-','')}
+            finally{$algorithm.Dispose()}
+            if($bufferHash -cne $ExpectedHash){throw 'A750P0G1_ABORT_SNAPSHOT_BUFFER_HASH'}
+            # Decode exactly the verified bytes, preserving ReadAllText BOM detection.
+            $memory=[IO.MemoryStream]::new($Bytes,$false)
+            $reader=$null
+            try{
+                $reader=[IO.StreamReader]::new($memory,[Text.Encoding]::UTF8,$true)
+                return $reader.ReadToEnd()
+            }
+            finally{
+                if($null -ne $reader){$reader.Dispose()}
+                $memory.Dispose()
+            }
+        }
+
+        function Get-A750P0G1GuidCollisionRows {
+            param([object[]]$Entries,[string]$XmlOne,[string]$XmlTwo)
+            Assert-A750P0G1GuidEntries -Entries $Entries
+            $rows=@()
+            foreach($item in $Entries){
+                $oneCount=[regex]::Matches($XmlOne,[regex]::Escape($item.Guid),[Text.RegularExpressions.RegexOptions]::IgnoreCase).Count
+                $twoCount=[regex]::Matches($XmlTwo,[regex]::Escape($item.Guid),[Text.RegularExpressions.RegexOptions]::IgnoreCase).Count
+                $rows+=[pscustomobject]@{
+                    ObjectName=$item.Name
+                    ProposedGuid=$item.Guid
+                    SnapshotOneOccurrences=$oneCount
+                    SnapshotTwoOccurrences=$twoCount
+                    AbsentFromBothSnapshots=($oneCount -eq 0 -and $twoCount -eq 0)
+                }
+            }
+            Assert-A750P0G1ResultRows -Rows $rows -Expected @(Get-A750P0G1ExpectedGuidEntries)
+            return $rows
+        }
+
+        function Assert-A750P0G1ResultRows {
+            param([object[]]$Rows,[object[]]$Expected,[switch]$RequireAbsent)
+            if(@($Rows).Count -ne 6 -or @($Expected).Count -ne 6){
+                throw 'A750P0G1_ABORT_RESULT_ROW_COUNT'
+            }
+            $seenNames=@{}
+            $seenGuids=@{}
+            foreach($row in $Rows){
+                if($null -eq $row -or
+                   $null -eq $row.PSObject.Properties['ObjectName'] -or
+                   $null -eq $row.PSObject.Properties['ProposedGuid'] -or
+                   $null -eq $row.PSObject.Properties['SnapshotOneOccurrences'] -or
+                   $null -eq $row.PSObject.Properties['SnapshotTwoOccurrences'] -or
+                   $null -eq $row.PSObject.Properties['AbsentFromBothSnapshots']){
+                    throw 'A750P0G1_ABORT_RESULT_ROW_SHAPE'
+                }
+                if($row.ObjectName -isnot [string] -or $row.ProposedGuid -isnot [string]){
+                    throw 'A750P0G1_ABORT_RESULT_ROW_ID_TYPE'
+                }
+                $match=@($Expected | Where-Object {$_.Name -ceq $row.ObjectName})
+                if($match.Count -ne 1 -or $row.ProposedGuid -cne $match[0].Guid -or
+                   $seenNames.ContainsKey($row.ObjectName) -or $seenGuids.ContainsKey($row.ProposedGuid)){
+                    throw 'A750P0G1_ABORT_RESULT_ROW_IDENTITY'
+                }
+                $seenNames[$row.ObjectName]=$true
+                $seenGuids[$row.ProposedGuid]=$true
+                foreach($count in @($row.SnapshotOneOccurrences,$row.SnapshotTwoOccurrences)){
+                    if(($count -isnot [int] -and $count -isnot [long]) -or $count -lt 0){
+                        throw 'A750P0G1_ABORT_RESULT_OCCURRENCE_COUNT'
+                    }
+                }
+                $absent=($row.SnapshotOneOccurrences -eq 0 -and $row.SnapshotTwoOccurrences -eq 0)
+                if($row.AbsentFromBothSnapshots -isnot [bool] -or $row.AbsentFromBothSnapshots -ne $absent){
+                    throw 'A750P0G1_ABORT_RESULT_ABSENCE_FLAG'
+                }
+                if($RequireAbsent -and -not $absent){throw 'A750P0G1_ABORT_GUID_COLLISION'}
+            }
+        }
+        $ProposedGuids=@(ConvertFrom-A750P0G1GuidJson -Json $ProposedJson)
         $cs=Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
         $os=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
         $stage=Join-Path $env:LOCALAPPDATA 'CNG-A750O2-WfpStateStability-20261029'
@@ -97,19 +265,17 @@ try{
            @(Get-Process -Name 'CNG-LabProbe','CNG-NonTargetProbe' -ErrorAction SilentlyContinue).Count -ne 0){
             throw 'A750P0G1_ABORT_PROBE_IDENTITY_OR_RUNNING'
         }
-        $xmlOne=[IO.File]::ReadAllText($onePath)
-        $xmlTwo=[IO.File]::ReadAllText($twoPath)
-        $collisionRows=@()
-        foreach($item in $ProposedGuids){
-            $oneCount=[regex]::Matches($xmlOne,[regex]::Escape([string]$item.Guid),[Text.RegularExpressions.RegexOptions]::IgnoreCase).Count
-            $twoCount=[regex]::Matches($xmlTwo,[regex]::Escape([string]$item.Guid),[Text.RegularExpressions.RegexOptions]::IgnoreCase).Count
-            $collisionRows+= [pscustomobject]@{
-                ObjectName=[string]$item.Name
-                ProposedGuid=[string]$item.Guid
-                SnapshotOneOccurrences=$oneCount
-                SnapshotTwoOccurrences=$twoCount
-                AbsentFromBothSnapshots=($oneCount -eq 0 -and $twoCount -eq 0)
-            }
+        $oneBytes=[IO.File]::ReadAllBytes($onePath)
+        $twoBytes=[IO.File]::ReadAllBytes($twoPath)
+        $xmlOne=ConvertFrom-A750P0G1SnapshotBytes -Bytes $oneBytes -ExpectedHash $HashOne -ExpectedLength 1782883
+        $xmlTwo=ConvertFrom-A750P0G1SnapshotBytes -Bytes $twoBytes -ExpectedHash $HashTwo -ExpectedLength 1782883
+        $collisionRows=@(Get-A750P0G1GuidCollisionRows -Entries $ProposedGuids -XmlOne $xmlOne -XmlTwo $xmlTwo)
+        # Recheck disk evidence after analysis. The search itself used hash-verified buffers.
+        if((Get-FileHash -LiteralPath $onePath -Algorithm SHA256 -ErrorAction Stop).Hash -cne $HashOne -or
+           (Get-FileHash -LiteralPath $twoPath -Algorithm SHA256 -ErrorAction Stop).Hash -cne $HashTwo -or
+           (Get-Item -LiteralPath $onePath -ErrorAction Stop).Length -ne 1782883 -or
+           (Get-Item -LiteralPath $twoPath -ErrorAction Stop).Length -ne 1782883){
+            throw 'A750P0G1_ABORT_SNAPSHOT_CHANGED_DURING_ANALYSIS'
         }
         [pscustomobject][ordered]@{
             GuestBuild=[string]$os.BuildNumber
@@ -123,6 +289,9 @@ try{
             SnapshotBytesEach=1782883
             TargetProbeSHA256=$targetHash
             NonTargetProbeSHA256=$nonTargetHash
+            ProposedGuidCount=$ProposedGuids.Count
+            CollisionResultCount=$collisionRows.Count
+            SnapshotHashesReverifiedAfterAnalysis=$true
             ProposedGuidCollisionResults=$collisionRows
             AllProposedGuidsAbsentFromBothSnapshots=(@($collisionRows | Where-Object {-not $_.AbsentFromBothSnapshots}).Count -eq 0)
             OriginalFailureEvidencePreserved=(Test-Path -LiteralPath $oldStage -PathType Container)
@@ -133,11 +302,21 @@ try{
             GuestFilesChanged=0
         }
     }
+    if($null -eq $result -or @($result).Count -ne 1 -or $result -isnot [pscustomobject]){
+        throw 'A750P0G1_ABORT_GUEST_RESULT_SHAPE'
+    }
     Write-Host 'A750P0G1_READONLY_PREFLIGHT_BEGIN'
     $result | ConvertTo-Json -Depth 6
     Write-Host 'A750P0G1_READONLY_PREFLIGHT_END'
-    if(-not $result.AllProposedGuidsAbsentFromBothSnapshots -or
-       $result.GuestPhysicalNICs -ne 0 -or
+    Assert-A750P0G1ResultRows -Rows @($result.ProposedGuidCollisionResults) -Expected $proposed -RequireAbsent
+    if($result.ProposedGuidCount -isnot [int] -or $result.CollisionResultCount -isnot [int] -or
+       $result.ProposedGuidCount -ne 6 -or $result.CollisionResultCount -ne 6 -or
+       $result.AllProposedGuidsAbsentFromBothSnapshots -isnot [bool] -or
+       -not $result.AllProposedGuidsAbsentFromBothSnapshots -or
+       $result.SnapshotHashesReverifiedAfterAnalysis -isnot [bool] -or
+       -not $result.SnapshotHashesReverifiedAfterAnalysis -or
+       $result.GuestPhysicalNICs -isnot [int] -or $result.GuestPhysicalNICs -ne 0 -or
+       $result.OriginalFailureEvidencePreserved -isnot [bool] -or
        -not $result.OriginalFailureEvidencePreserved){
         throw 'A750P0G1_ABORT_COLLISION_OR_ISOLATION_GUARD'
     }
@@ -145,12 +324,17 @@ try{
     Write-Host 'A750P0G1_NO_WFP_POLICY_OR_OPTION_WRITES=True'
     Write-Host 'A750P0G1_NO_NETWORK_PROBES=True'
     Write-Host 'A750P0G1_GUEST_FILES_UNCHANGED=True'
-    Write-Host 'A750P0G1_PREFLIGHT_COMPLETED=True'
-    Write-Host 'A750P0G1_PRODUCTION_NO_GO=True'
 }
 finally{
-    if($null -ne $session){Remove-PSSession -Session $session -ErrorAction SilentlyContinue}
-    Assert-A750P0G1HostGuard
-    Write-Host 'A750P0G1_HOST_GUEST_ISOLATION_UNCHANGED=True'
-    Write-Host 'A750P0G1_FINAL_HOST_GUARD_PASSED=True'
+    try{
+        if($null -ne $session){Remove-PSSession -Session $session -ErrorAction Stop}
+    }
+    finally{
+        # A terminating session-cleanup error must not skip the final HOST guard.
+        Assert-A750P0G1HostGuard
+        Write-Host 'A750P0G1_HOST_GUEST_ISOLATION_UNCHANGED=True'
+        Write-Host 'A750P0G1_FINAL_HOST_GUARD_PASSED=True'
+    }
 }
+Write-Host 'A750P0G1_PREFLIGHT_COMPLETED=True'
+Write-Host 'A750P0G1_PRODUCTION_NO_GO=True'

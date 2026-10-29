@@ -13,7 +13,10 @@ import a732_wfp_guest_approval_gate as gate
 
 HERE = Path(__file__).parent
 PIN_GATE_SHA256 = "DD99593FD8953C30962A20D44015D28CFAADD7B6A7BD5E8742F124577327DF04"
-PIN_MANIFEST_SHA256 = "D9752A8B5027A3896810029516E289CD2F3FE7CF92CCCFD5D86790A6AF6B8924"
+# Pin the observed A746 VM/restore evidence revision (Git blob 177720f9...),
+# whose authorization fields still remain NOT_GRANTED. This updates only the
+# regression fixture pin; the manifest and approval evaluator are unchanged.
+PIN_MANIFEST_SHA256 = "2A870581C44C2C86ACE1318EFF9B5E72CBC7F8147097719A1CADA1DCEA28ED34"
 
 
 class A732NoAutoApprovalTests(unittest.TestCase):
