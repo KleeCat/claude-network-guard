@@ -8,14 +8,14 @@ Prepared [A.7.50O3 analysis record](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPA
 
 Actual operator transcript: HOST preflight passed; original A.7.50O stopped at `XmlDocument.Load` with `multiple root elements` (line 48194 position 2), before completing two-snapshot comparison and final HOST guard. Its old Guest evidence directory is preserved. The original script must not be rerun.
 
-Prepared [A.7.50O2 recovery record](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) and [new pinned script](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1), using XML fragment mode and a new Guest evidence directory. This corrected script has not yet been run. No WFP mutation is involved; A.7.32 authorization remains `NOT_GRANTED`, production NO-GO.
+A.7.50O2 was subsequently executed: both pinned snapshots were captured and the final isolation guard passed, but literal element counters returned zero and the overall diagnostic aborted. Prepared [A.7.50O3 analysis record](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) and [pinned script](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1) to analyze the existing XML without another capture. No WFP mutation is involved; A.7.32 authorization remains `NOT_GRANTED`, production NO-GO.
 
 ---
 ## A.7.50O2：修正多根 XML 解析并保留首次失败现场（待执行）
 
 原 A.7.50O 实际运行已通过 HOST 预检，但 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而失败；第二份快照和最终 HOST guard 未完成。原 Guest 证据目录 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability` 保留，原脚本不得重跑。
 
-已准备 [A.7.50O2 恢复记录](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) 和 [固定哈希新脚本](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1)，采用 `XmlReader` Fragment 模式和独立 Guest 目录。新脚本未执行，WFP writer 仍未授权，生产 NO-GO。
+A.7.50O2 已实际生成两份快照并通过最终隔离复核，但字面元素计数器返回 0，整体诊断中止。已准备 [A.7.50O3 分析记录](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) 和 [固定哈希脚本](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)，只分析现有 XML，不重新采集。WFP writer 仍未授权，生产 NO-GO。
 # A.7.50N — WFP active-filter test design review after actual L1 + AppID identity PASS
 
 **2026-10-29 JST. STATIC REVIEW ONLY. No WFP writer compiled/run, no filter/provider/sublayer writes, no audit/netevents changes, no VM/host mutation. A.7.32 authorization remains `NOT_GRANTED`; production NO-GO.**
