@@ -1,3 +1,10 @@
+## A.7.50M 下一步：仅两份合成 EXE 的 WFP AppID 只读指纹核验（未执行）
+
+已在 A.7.50L 实际完成的独立非目标 Probe 本机 TCP/UDP 基线 **5/5 PASS** 后，仅针对两个已固定哈希的合成 EXE 准备 [A.7.50M AppID 读取计划](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。该阶段使用 Windows 用户态 `FwpmGetAppIdFromFileName0` 和 `FwpmFreeMemory0`，在精确零网卡 Guest 中查询并 SHA-256 散列两个 WFP AppID blob，确认路径对应的 WFP 标识是否真的不同；不导出原始路径/标识，不执行任一 Probe，不编译原生 WFP writer，不添加/删除过滤器。
+
+**当前 A.7.50M 是 GitHub 静态准备、Windows 未执行，AppID 哈希未知。** 本动作仍需要宿主机本地管理员单独运行已固定哈希的入口，不能当作此前 A.7.50L 的自动结果。WFP writer / `--lab-apply` 仍无授权，生产 NO-GO。
+
+---
 ## 2026-10-29 A.7.50L 已实际执行：独立非目标合成程序 L1 基线 5/5 PASS
 
 **用户实际 HOST 管理员 PowerShell 回传**表明 A.7.50L 在新建零网卡可丢弃 Guest 成功：独立非目标 C++ 程序 MSVC 编译退出码 `0`，`A750L_NO_WFP_IMPORTS_IN_NON_TARGET_BINARY=True`，程序 SHA-256 `E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE`（289792 字节），与原目标 Probe `9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF` 分开。TCP4 7898/7899、UDP4 7898、TCP6 7898、UDP6 7898 五个 `127.0.0.1` / `::1` 固定案例均 `EXIT=0;SUCCESS=True`，脚本退出码 `0`，测试监听器结束且端口释放 `A750L_TEST_PORTS_STILL_BOUND=0`；Guest 物理网卡=0，HOST 后置 VM/原实验机/检查点隔离复核通过。
