@@ -8,14 +8,14 @@
 
 用户实际运行原 A.7.50O 后，宿主机预检通过，但 `XmlDocument.Load` 因 WFP 状态输出含多个根元素而失败（第 48194 行、第 2 列）。原脚本未完成第二份快照和最终宿主机复核；旧 Guest 证据目录必须保留，不能重跑旧脚本。
 
-已准备新的 [A.7.50O2 恢复记录](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) 与 [固定哈希只读脚本](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1)。新版本采用 XML Fragment 模式并使用独立 Guest 目录；仍只读取 WFP 状态与事件选项，不写入策略。A.7.50O2 尚未运行，生产继续 NO-GO。
+原 A.7.50O2 已实际生成两份快照并通过最终隔离复核，但对象计数器错误地返回 0，整项检查中止。现已准备 [A.7.50O3 现有快照差异分析记录](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) 与 [固定哈希脚本](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)，只分析现有 Guest XML，不重新采集快照。生产继续 NO-GO。
 
 ---
 ## A.7.50O2：修正多根 XML 解析并保留首次失败现场（待执行）
 
 原 A.7.50O 实际运行已通过宿主机预检，但 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而失败；第二份快照和最终宿主机复核未完成。原 Guest 证据目录必须保留，不能重跑旧脚本。
 
-已准备 [A.7.50O2 恢复记录](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) 与 [固定哈希只读脚本](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1)。新版本采用 XML Fragment 模式及独立 Guest 目录；仍只读取 WFP 状态和事件选项。A.7.50O2 尚未运行，生产继续 NO-GO。
+A.7.50O2 已执行并保留了两份快照；最终隔离复核通过，但对象计数逻辑不匹配 WFP 状态 XML，导致整体验收中止。下一步是 [A.7.50O3 现有快照差异分析](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md)，不重跑 O2。授权仍 `NOT_GRANTED`，生产 NO-GO。
 ## 2026-10-29 A.7.50M 实测通过：两个合成程序的 WFP AppID 指纹不同
 
 用户实际 PowerShell Direct 输出确认：目标 Probe AppID SHA-256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节），独立非目标 Probe AppID SHA-256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节），`A750M_TWO_WFP_APPID_HASHES_DISTINCT_VERIFIED=True`。Guest 物理网卡为 0，未执行 WFP 过滤器枚举、写入或网络探测，Host/Guest 隔离复核通过。
