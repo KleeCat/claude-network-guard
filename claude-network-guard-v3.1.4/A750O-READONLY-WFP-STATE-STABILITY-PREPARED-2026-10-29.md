@@ -5,9 +5,9 @@ Actual operator output confirms the original A.7.50O launcher passed HOST prefli
 The correction is prepared separately as [A.7.50O2 recovery plan](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) and [pinned A.7.50O2 script](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1). It uses a new Guest directory, `XmlReader` `ConformanceLevel.Fragment`, and a final HOST guard even if hashes differ or XML scan fails. A.7.50O2 has **not** yet been run.
 
 ---
-# A.7.50O — Read-only WFP state snapshot stability check
+# A.7.50O — Read-only WFP state snapshot stability check (first attempt failed)
 
-**2026-10-29 JST. PREPARED, NOT RUN. This is a Guest-only read-only diagnostic step to see whether two consecutive WFP state snapshots are byte-stable before any possible later experiment. It does not authorize or run a WFP writer.**
+**2026-10-29 JST. The original A.7.50O was actually attempted and failed at XML parsing before completing the second snapshot or final HOST guard. Do not rerun the original script. The corrected A.7.50O2 is prepared separately and has not been run. This is a read-only diagnostic track and does not authorize a WFP writer.**
 
 ## Purpose
 
