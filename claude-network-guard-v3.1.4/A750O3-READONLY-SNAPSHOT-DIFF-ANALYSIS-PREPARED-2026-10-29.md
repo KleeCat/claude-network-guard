@@ -1,3 +1,10 @@
+## Follow-up: A.7.50O31 actual PASS; A.7.50O32 next
+
+A.7.50O31 subsequently completed and passed the final HOST guard. Path-level differences are limited to `wfpstate/sessions/item/processid`, `wfpstate/sessions/item/sessionkey`, and `wfpstate/timestamp` (two changed occurrences each); attribute-value path changes=0. Structure hash and all six collection counts match. See [O31 actual result](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md).
+
+The remaining read-only check is [A.7.50O32](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md), which compares canonical item-content hash multisets for the six core policy collections from the same existing snapshots. It does not recapture WFP state. Authorization remains `NOT_GRANTED`; production NO-GO.
+
+---
 ## A.7.50O3 ACTUAL PASS — structure stable, three leaf tags differ
 
 Actual user execution completed the existing-snapshot diff and final HOST guard. Both XML files are 1,782,883 bytes. Snapshot 1 SHA-256 is `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579`; snapshot 2 SHA-256 is `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`. Raw hashes differ, but both structure hashes equal `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`, both have 37,201 XML elements, and section counts match: 498 filters, 13 providers, 335 providercontexts, 99 layers, 90 callouts, 22 sublayers.
