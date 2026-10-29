@@ -113,3 +113,28 @@ Three layout certificates were found. `manifestRootCertificate.cer`: Microsoft R
 Next A.7.49F must first **READ ONLY** check Guest LocalMachine and CurrentUser Intermediate Certification Authorities (`Cert:\LocalMachine\CA`, `Cert:\CurrentUser\CA`), Disallowed (`Cert:\LocalMachine\Disallowed`), and HOST intermediate CA stores for the exact Microsoft Windows Code Signing PCA 2024, not a similarly named Microsoft Code Signing PCA 2024. If absent, prepare a separately guarded Guest-only certificate import with a Microsoft-authoritative download, integrity/issuer/chain checks and visible warning about machine-wide CA store mutation. Do not automatically import any root, disable verification, connect the Guest network or retry the failed installer.
 
 Current: `ROOT_2010_AND_2011_PRESENT=True`; `CLOCK_DRIFT_SMALL`; `MS_WINDOWS_CODE_SIGNING_PCA_2024_UNCHECKED`; `INSTALLER_EXIT_5003`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
+
+## A.7.49F actual read-only 2024 intermediate CA absence — exact missing trust link
+
+Actual 2026-10-29 HOST/Guest PowerShell Direct output:
+
+```text
+A749F_HOST_PREFLIGHT_PASSED=True
+A749F_HOST_PCA2024_MACHINE_CA_COUNT=0
+GuestBuild=26300
+GuestPhysicalAdapterCount=0
+MicrosoftRoot2010Present=true
+Guest Cert:\LocalMachine\CA: Microsoft Windows Code Signing PCA 2024 count=0
+Guest Cert:\CurrentUser\CA: count=0
+Guest Cert:\LocalMachine\Root: count=0
+Guest Cert:\LocalMachine\Disallowed: count=0
+OfflineOpcExists=true
+InstallerSetupExists=false
+A749F_NO_CERTIFICATE_CHANGES=True
+A749F_NO_INSTALL_OR_NETWORK_CHANGES=True
+A749F_WFP_NOT_RUN=True
+```
+
+Host and Guest have no Microsoft Windows Code Signing PCA 2024 intermediary; Guest Microsoft Root Certificate Authority 2010 already exists. This confirms an exact gap matching Microsoft's Visual Studio certificate installation troubleshooting, without independently proving it is the only cause of OPC InvalidCertificate. Microsoft Learn official troubleshooting 2026-01-20: https://learn.microsoft.com/en-us/troubleshoot/developer/visualstudio/installation/install-failure-2017-later-versions . Microsoft lists direct certificate URI `https://www.microsoft.com/pkiops/certs/Microsoft%20Windows%20Code%20Signing%20PCA%202024.crt` and CLI command `CertUtil -addStore CA ...`. Note the page's heading describes Trusted Root store, but the command uses `CA` (Intermediate Certification Authorities), which is the correct store for a non-self-signed intermediate; do **not** install it into Guest Root and do not touch HOST cert stores.
+
+Current next proposal: Host download official CRT into isolated D: staging folder and require certificate subject CN=Microsoft Windows Code Signing PCA 2024, issuer Microsoft Root Certificate Authority 2010, thumbprint `D30F05F637E605239C0070D1EA9860D434AC2A94` and validity. Transfer via PowerShell Direct to zero-NIC Guest, verify exact Guest cert fingerprint + SHA256 bytes, then import just that intermediate to `Cert:\LocalMachine\CA`. Verify exact imported thumbprint, Guest/HOST NIC=0, baseline checkpoint and original Lab unchanged. Separate from any installer retry. Expected outcome: trust-chain remediation, NOT MSVC installation. Never bypass signature validation or connect Guest NIC.
