@@ -1,6 +1,6 @@
-## Latest follow-up: O32 failed count guard; O321 prepared
+## Latest follow-up: O321 actual PASS
 
-Actual O32 counted filters/callouts as 0, contradicting O3's established counts of 498/90, and correctly aborted the overall check. The other four collections matched counts and their item-hash multisets. O321 corrects nested collection recognition by immediate parent name. Script SHA-256: `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`. It reads the same existing snapshots only; no WFP writes or network probes. Authorization remains NOT_GRANTED; production NO-GO.
+O32 failed closed due to nested filters/callouts being missed. The corrected O321 script was subsequently run and all six policy-object collection counts matched; each canonical item-hash multiset had zero changed occurrences. Exact actual results are in [O321 record](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md). No new WFP capture, writes or network probes; final HOST guard passed. Authorization remains NOT_GRANTED; production NO-GO.
 
 ---
 
