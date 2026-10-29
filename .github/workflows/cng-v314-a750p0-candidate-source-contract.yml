@@ -80,6 +80,15 @@ jobs:
           $envBat = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
           if (-not (Test-Path -LiteralPath $envBat -PathType Leaf)) { throw 'A750P0_VCVARS_MISSING' }
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "A750P0_VCVARS64=$envBat" -Encoding utf8
+      - name: Record immutable candidate source identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = 'claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp'
+          $h = Get-FileHash -LiteralPath $p -Algorithm SHA256
+          $n = (Get-Item -LiteralPath $p).Length
+          Write-Host ('A750P0_CANDIDATE_SOURCE_SHA256=' + $h.Hash)
+          Write-Host ('A750P0_CANDIDATE_SOURCE_BYTES=' + $n)
       - name: Compile read-only default only; never define writer macros, never link or execute
         shell: cmd
         run: |
