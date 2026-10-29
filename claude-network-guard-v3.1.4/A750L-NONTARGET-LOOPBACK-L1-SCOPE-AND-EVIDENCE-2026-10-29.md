@@ -1,6 +1,6 @@
 # A.7.50L — Independent synthetic non-target L1 loopback baseline
 
-**2026-10-29 JST. USER AUTHORIZED THE SPECIFIC LOCAL-LOOPBACK L1 NON-TARGET TEST SCOPE. This plan and code are PREPARED / STATIC REVIEW ONLY — not yet executed on HOST or Guest. No WFP writer/`--lab-apply` authorization. PRODUCTION NO-GO.**
+**2026-10-29 JST ACTUAL RESULT: user executed the pinned HOST/Guest scripts, separately compiled non-target Probe and completed all five loopback cases, cleanup and final exact VM isolation checks — PASS 5/5.** Historical `PREPARED/NOT_RUN` sections below are retained as proposal history; section 7 contains the actual evidence. **No WFP writer / `--lab-apply` authorization; production NO-GO.**
 
 ## 1. Scope authorized and exact non-authorizations
 
@@ -63,3 +63,60 @@ Only these markers from a **real user HOST PowerShell transcript** plus a succes
 Passing A.7.50L would establish only a separately compiled non-target synthetic executable can complete these **baseline** loopback connections on the zero-NIC Guest and that the test listeners cleanly stop. There are no dynamic experimental WFP filters in this plan: it cannot establish that a future selective filter will spare non-target apps during RuleActive, cannot provide recovered-case evidence, and cannot fill post-execution WFP approval fields. Any rule-writing experiment requires a separate, narrower decision and independent rollback/evidence plan.
 
 **Current state:** `A750L_USER_L1_SCOPE_GRANTED=True`; `A750L_REPOSITORY_PREPARATION_COMPLETE=True`; `A750L_WINDOWS_EXECUTION_NOT_RUN=True`; `A750L_NEW_EXE_SHA256_NOT_YET_AVAILABLE=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+
+## 7. ACTUAL A.7.50L execution — non-target baseline PASS 5/5
+
+**Source: actual 2026-10-29 HOST Windows PowerShell transcript supplied by operator**, not simulated output. This section supersedes all prior `NOT_RUN` or expected marker examples in sections 1-6. HOST/Guest preflight and pinned source copy passed before Guest compiled/tested. The HOST end guard passed after cleanup.
+
+```text
+A750L_VERIFIED_HOST_LAUNCHER=True
+A750L_HOST_PREFLIGHT_PASSED=True
+A750L_HOST_PINNED_FILE_VERIFIED=A750L-NonTargetLoopbackProbe.cpp
+A750L_HOST_PINNED_FILE_VERIFIED=A750L-GUEST-NONTARGET-L1-LOOPBACK-ONLY.ps1
+A750L_HOST_TWO_SOURCES_VERIFIED=True
+A750L_GUEST_PREFLIGHT_PASSED=True
+A750L_GUEST_TWO_SOURCE_HASHES_VERIFIED=True
+A750L_GUEST_NEW_NONTARGET_TEST_STARTED=True
+A750L_GUEST_NONTARGET_PREFLIGHT_PASSED=True
+A750L_NONTARGET_COMPILATION_STARTED=True
+A750L_COMPILER_EXIT_CODE=0
+A750L_DISTINCT_SOURCE_AND_EXE_PATHS_VERIFIED=True
+A750L_NO_WFP_IMPORTS_IN_NON_TARGET_BINARY=True
+A750L_NON_TARGET_SOURCE_SHA256=2E3E0842C01458AA22C24E230CE238CA5ABA75497F1286419EC897D0ABF31D76
+A750L_NON_TARGET_EXE_SHA256=E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE
+A750L_NON_TARGET_EXE_BYTES=289792
+A750L_NONTARGET_LOOPBACK_SERVER_READY=True
+A750L_CASE=TCP4-7898;EXIT=0;SUCCESS=True
+A750L_CASE=TCP4-7899;EXIT=0;SUCCESS=True
+A750L_CASE=UDP4-7898;EXIT=0;SUCCESS=True
+A750L_CASE=TCP6-7898;EXIT=0;SUCCESS=True
+A750L_CASE=UDP6-7898;EXIT=0;SUCCESS=True
+A750L_TEST_SERVER_STOPPED=True
+A750L_TEST_PORTS_STILL_BOUND=0
+A750L_NON_TARGET_L1_FIVE_LOOPBACK_CASES_PASSED=True
+A750L_NO_WFP_WRITER_OR_FILTER_ACTIONS=True
+A750L_INDEPENDENT_NON_TARGET_BASELINE_ONLY=True
+A750L_GUEST_ZERO_PHYSICAL_NETWORK_ADAPTERS=True
+A750L_PRODUCTION_NO_GO=True
+A750L_GUEST_SCRIPT_EXIT_CODE=0
+A750L_GUEST_NONTARGET_RESULTS_BEGIN
+{"ProgramExitCode":0,"ActualNonTargetCases":["A750L_CASE=TCP4-7898;EXIT=0;SUCCESS=True","A750L_CASE=TCP4-7899;EXIT=0;SUCCESS=True","A750L_CASE=UDP4-7898;EXIT=0;SUCCESS=True","A750L_CASE=TCP6-7898;EXIT=0;SUCCESS=True","A750L_CASE=UDP6-7898;EXIT=0;SUCCESS=True"],"GuestPhysicalNICs":0,"PortsLeftBound":0,"ServerStopped":true,"NewNonTargetExeSHA256":"E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE","OldTargetProbeSHA256":"9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF","NonTargetExecutableBytes":289792,"DistinctBinaryAndPath":true,"WfpWriterOrApplyNotRun":true}
+A750L_GUEST_NONTARGET_RESULTS_END
+A750L_NONTARGET_L1_BASELINE_5_OF_5_VERIFIED=True
+A750L_NEW_AND_ORIGINAL_VM_ISOLATION_UNCHANGED=True
+A750L_TEST_ONLY_PORTS_CLOSED=True
+A750L_NO_WFP_WRITER_FILTER_OR_HOST_NETWORK_CHANGES=True
+A750L_PRODUCTION_NO_GO=True
+```
+
+### What has actually been demonstrated
+
+- A new independent executable `%LOCALAPPDATA%\CNG-A750L-NonTarget-L1\CNG-NonTargetProbe.exe` was compiled inside the exact new disconnected Guest, native compiler exit code 0. SHA-256 `E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE`, size 289792 bytes; its source was pinned SHA-256 `2E3E0842C01458AA22C24E230CE238CA5ABA75497F1286419EC897D0ABF31D76`.
+- The earlier target Probe `%LOCALAPPDATA%\CNG-A750-ReadOnlyBuild\CNG-LabProbe.exe` independently remains SHA256 `9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF`; the two executables are distinct by path and hash. **Do not claim a WFP AppID binary blob was independently read back**: no FwpmGetAppIdFromFileName0 query or AppID condition evidence was collected in this stage.
+- All five exact localhost-only UDP/TCP/IPv4/IPv6 cases returned `EXIT=0;SUCCESS=True`. Local synthetic server was stopped and tested ports released; Guest physical NICs and HOST Hyper-V NICs were zero, and baseline/original experiment VM isolation was rechecked. WFP writer/apply was not run by the pinned stage.
+
+### Limitations and next gate
+
+Only the independent *non-target no-experimental-WFP-rule baseline* passed. This is NOT evidence that a future app-scoped WFP filter leaves non-target applications unaffected while RuleActive; NOT recovery evidence; NOT WFP event/filter-ID attribution; NOT a global unchanged-WFP-state hash; NOT production protection. The existing `a732_wfp_guest_approval_manifest.json` continues `authorization.state=NOT_GRANTED`; do not alter it based on this PASS.
+
+**Actual final status:** `A750L_NON_TARGET_BUILD_PASS=True`; `A750L_NON_TARGET_L1_BASELINE_PASS_5_OF_5=True`; `A750L_LISTENER_CLEANUP_PASS=True`; `A750L_HOST_GUEST_ISOLATION_PASS=True`; `A750L_TWO_DISTINCT_SYNTHETIC_EXES_HASHES_CAPTURED=True`; `A750L_WFP_ACTIVE_FILTER_TEST_NOT_RUN=True`; `A750L_PRODUCTION_NO_GO=True`.
