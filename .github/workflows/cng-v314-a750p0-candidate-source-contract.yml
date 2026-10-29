@@ -1,4 +1,4 @@
-# One-shot manifest-binding validation trigger; restore manual-only after CI. No writer build is allowed.
+# One-shot manifest-line validation trigger; restore manual-only after CI. No writer build is allowed.
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
@@ -161,10 +161,34 @@ jobs:
           mkdir "%RUNNER_TEMP%\P0G2-ReadonlyArtifact"
           copy /y "%RUNNER_TEMP%\P0G2-ReadonlyObserver.exe" "%RUNNER_TEMP%\P0G2-ReadonlyArtifact\P0G2-ReadonlyObserver.exe" >nul
           if errorlevel 1 exit /b 1
-          powershell -NoProfile -Command "$p='%RUNNER_TEMP%\P0G2-ReadonlyArtifact\P0G2-ReadonlyObserver.exe'; $h=Get-FileHash -LiteralPath $p -Algorithm SHA256; $n=(Get-Item -LiteralPath $p).Length; @('SHA256='+$h.Hash,'BYTES='+$n,'SOURCE_SHA256=%P0G2_OBSERVER_SOURCE_SHA256%','SOURCE_BYTES=%P0G2_OBSERVER_SOURCE_BYTES%','RUN_ID=%GITHUB_RUN_ID%','LINKED_NOT_RUN=True','WFP_WRITES=0','OPTION_WRITES=0','NETWORK_PROBES=0') | Set-Content -LiteralPath '%RUNNER_TEMP%\P0G2-ReadonlyArtifact\manifest.txt' -Encoding ascii; Write-Host ('P0G2_OBSERVER_EXE_SHA256='+$h.Hash); Write-Host ('P0G2_OBSERVER_EXE_BYTES='+$n)"
-          if errorlevel 1 exit /b 1
           echo P0G2_OBSERVER_LINKED_NOT_RUN=True
           echo P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True
+      - name: Write manifest as explicit UTF-8/ASCII lines
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exePath = Join-Path $env:RUNNER_TEMP 'P0G2-ReadonlyArtifact\P0G2-ReadonlyObserver.exe'
+          $manifestPath = Join-Path $env:RUNNER_TEMP 'P0G2-ReadonlyArtifact\manifest.txt'
+          $sourcePath = 'claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp'
+          $exeHash = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash
+          $exeBytes = (Get-Item -LiteralPath $exePath).Length
+          $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
+          $sourceBytes = (Get-Item -LiteralPath $sourcePath).Length
+          [string[]]$lines = @(
+            ('SHA256=' + $exeHash),
+            ('BYTES=' + $exeBytes),
+            ('SOURCE_SHA256=' + $sourceHash),
+            ('SOURCE_BYTES=' + $sourceBytes),
+            ('RUN_ID=' + $env:GITHUB_RUN_ID),
+            'LINKED_NOT_RUN=True',
+            'WFP_WRITES=0',
+            'OPTION_WRITES=0',
+            'NETWORK_PROBES=0'
+          )
+          [System.IO.File]::WriteAllLines($manifestPath, $lines, [System.Text.Encoding]::ASCII)
+          Write-Host ('P0G2_OBSERVER_EXE_SHA256=' + $exeHash)
+          Write-Host ('P0G2_OBSERVER_EXE_BYTES=' + $exeBytes)
+          Write-Host 'P0G2_MANIFEST_LINES_WRITTEN=True'
       - name: Verify artifact manifest matches exact compiled source and run
         shell: pwsh
         run: |
