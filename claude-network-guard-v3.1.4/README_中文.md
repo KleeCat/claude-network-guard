@@ -1,3 +1,10 @@
+## A.7.50O 实测中止，A.7.50O2 已修正并固定哈希（待运行）
+
+用户实际运行原 A.7.50O 后，宿主机预检通过，但 `XmlDocument.Load` 因 WFP 状态输出含多个根元素而失败（第 48194 行、第 2 列）。原脚本未完成第二份快照和最终宿主机复核；旧 Guest 证据目录必须保留，不能重跑旧脚本。
+
+已准备新的 [A.7.50O2 恢复记录](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) 与 [固定哈希只读脚本](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1)。新版本采用 XML Fragment 模式并使用独立 Guest 目录；仍只读取 WFP 状态与事件选项，不写入策略。A.7.50O2 尚未运行，生产继续 NO-GO。
+
+---
 ## A.7.50O：只读 WFP 状态快照稳定性检查已准备（尚未运行）
 
 已准备固定哈希的 [A.7.50O 只读 WFP 状态快照脚本](A750O-READONLY-WFP-STATE-STABILITY-PREPARED-2026-10-29.md)。它在新 Guest 内运行两次 `netsh wfp show state file=...`，仅向 HOST 返回状态 XML 的 SHA-256、字节数和 filter/provider/sublayer/callout 元素计数；原始 XML 留在 Guest 内，不上传、不输出。它还读取 `netsh wfp show options optionsfor=netevents` 前后指纹，不调用 `set options` 或 `capture`。此项只为未来可能的前后状态比较检查快照是否稳定，**尚未执行**，不修改 WFP。
