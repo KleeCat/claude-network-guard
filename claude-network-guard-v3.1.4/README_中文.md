@@ -1,3 +1,12 @@
+## A.7.50O3 实测完成：结构一致，三个动态字段值发生变化
+
+实际结果：两份 WFP 状态快照均为 1,782,883 字节，原始 SHA-256 不同，但结构 SHA-256 均为 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，元素总数均为 37,201；集合计数相同（filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22）。按字段名汇总时，只有 `processid`、`sessionkey`、`timestamp` 各出现 2 个变化，属性值没有变化。`netevents` 选项指纹保持一致，Guest 物理网卡=0，最终宿主机隔离复核通过，未写入 WFP 或进行网络探测。
+
+该结果符合动态元数据变化的特征，但标签级统计还不能确定字段所属对象，因此不能宣称策略值完全未变。已准备 [A.7.50O31 路径级脱敏差异分析](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md) 与 [固定哈希脚本](wfp_lab/A750O31-HOST-READONLY-SNAPSHOT-PATH-DIFF.ps1)，只读取现有两份 XML，不重新采集状态。
+
+授权仍 `NOT_GRANTED`，生产 NO-GO。
+
+---
 ## A.7.50O2 已完成快照采集；对象计数逻辑错误，A.7.50O3 待运行
 
 实际 A.7.50O2 生成了两份各 1,782,883 字节的 WFP 状态快照，SHA-256 分别为 `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` 与 `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`。两者不同；XML Fragment 扫描成功，但原计数器寻找字面 `<filter>` 等元素导致所有对象计数为 0，不能据此认定 WFP 状态为空。`netevents` 选项指纹前后相同，Host/Guest 隔离复核通过，没有 WFP 写入或网络探测。
