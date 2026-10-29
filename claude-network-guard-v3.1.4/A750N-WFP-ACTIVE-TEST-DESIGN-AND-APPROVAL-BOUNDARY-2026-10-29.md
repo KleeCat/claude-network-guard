@@ -1,3 +1,10 @@
+## A.7.50O：只读 WFP 状态快照稳定性检查已准备（尚未运行）
+
+已准备固定哈希的 [A.7.50O 只读 WFP 状态快照脚本]( A750O-READONLY-WFP-STATE-STABILITY-PREPARED-2026-10-29.md )。它在新 Guest 内运行两次 `netsh wfp show state file=...`，仅向 HOST 返回状态 XML 的 SHA-256、字节数和 filter/provider/sublayer/callout 元素计数；原始 XML 留在 Guest 内，不上传、不输出。它还读取 `netsh wfp show options optionsfor=netevents` 前后指纹，不调用 `set options` 或 `capture`。此项只为未来可能的前后状态比较检查快照是否稳定，**尚未执行**，不修改 WFP。
+
+此前 A.7.50L 的非目标回环 5/5 PASS 和 A.7.50M 两个 AppID 指纹不同均为真实实测；WFP writer / `--lab-apply` 仍未授权，生产 NO-GO。
+
+---
 # A.7.50N — WFP active-filter test design review after actual L1 + AppID identity PASS
 
 **2026-10-29 JST. STATIC REVIEW ONLY. No WFP writer compiled/run, no filter/provider/sublayer writes, no audit/netevents changes, no VM/host mutation. A.7.32 authorization remains `NOT_GRANTED`; production NO-GO.**
