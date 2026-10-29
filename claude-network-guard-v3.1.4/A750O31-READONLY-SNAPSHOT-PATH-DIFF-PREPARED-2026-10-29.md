@@ -1,6 +1,6 @@
-## Latest follow-up: O32 count mismatch and O321 correction
+## Latest follow-up: O321 actual PASS
 
-O32 subsequently failed closed because its root-only path matching returned filters=0 and callouts=0 despite O3's counts 498 and 90. The other four collection multisets matched; final HOST guard passed. O321 corrects the detection rule by matching each `item` to its immediate parent element name, and compares the same existing snapshots only. See [O321 script](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1). Authorization remains NOT_GRANTED; production NO-GO.
+O32 first failed closed because its root-only path matching returned filters=0 and callouts=0. O321 corrected the item detection rule and was then actually run. All six expected counts matched and all six canonical item-hash multisets were equal (filters 498, providers 13, providercontexts 335, layers 99, callouts 90, sublayers 22; changed occurrences=0 for every section). Final HOST guard passed; no WFP writes or probes. See [O321 actual result](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md). Authorization remains NOT_GRANTED; production NO-GO.
 
 ---
 
