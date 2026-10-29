@@ -183,6 +183,7 @@ try{
 
         $one=Get-A750O32Snapshot (Join-Path $stage 'wfpstate-01.xml')
         $two=Get-A750O32Snapshot (Join-Path $stage 'wfpstate-02.xml')
+        $expectedCounts=@{filters=498;providers=13;providercontexts=335;layers=99;callouts=90;sublayers=22}
         $sectionResults=@()
         foreach($section in @('filters','providers','providercontexts','layers','callouts','sublayers')){
             $left=@($one.Items[$section])
@@ -207,6 +208,7 @@ try{
             SnapshotTwoSHA256=$two.RawSHA256
             SnapshotBytesEqual=($one.Bytes -eq $two.Bytes)
             PolicyCollectionResults=$sectionResults
+            ExpectedCollectionCountsMatchA750O3=(@($sectionResults | Where-Object {$_.SnapshotOneItems -ne $expectedCounts[$_.Section] -or $_.SnapshotTwoItems -ne $expectedCounts[$_.Section]}).Count -eq 0)
             AllPolicyCollectionItemMultisetsEqual=(@($sectionResults | Where-Object {-not $_.ItemContentMultisetsEqual}).Count -eq 0)
             NetEventsOptionFingerprintNow=$optionHash
             NetEventsOptionMatchesA750O2=($optionHash -ceq '4DB168AFF90D8EA7F980CC6A2F267B458B98009A73E57FC937D63AA5B6B71E25')
@@ -224,6 +226,8 @@ try{
     $r | ConvertTo-Json -Depth 7
     Write-Host 'A750O32_POLICY_OBJECT_DIFF_END'
     if($r.GuestPhysicalNICs -ne 0 -or
+       -not $r.ExpectedCollectionCountsMatchA750O3 -or
+       -not $r.NetEventsOptionMatchesA750O2 -or
        -not $r.OriginalA750OFailureDirectoryExists -or
        $r.RawXmlAndItemValuesExported -or
        $r.WfpPolicyWritesByThisScript -ne 0 -or
@@ -231,7 +235,8 @@ try{
        $r.NetworkProbesByThisScript -ne 0){
         throw 'A750O32_ABORT_FINAL_READONLY_GUEST_CHECK'
     }
-    Write-Host 'A750O32_POLICY_OBJECT_MULTISETS_EQUAL='+[string]$r.AllPolicyCollectionItemMultisetsEqual
+    Write-Host ('A750O32_EXPECTED_COLLECTION_COUNTS_MATCH='+[string]$r.ExpectedCollectionCountsMatchA750O3)
+    Write-Host ('A750O32_POLICY_OBJECT_MULTISETS_EQUAL='+[string]$r.AllPolicyCollectionItemMultisetsEqual)
     Write-Host 'A750O32_NO_WFP_POLICY_OR_OPTION_WRITES=True'
     Write-Host 'A750O32_NO_NETWORK_PROBES=True'
     Write-Host 'A750O32_RAW_XML_AND_VALUES_REMAIN_GUEST_ONLY=True'
