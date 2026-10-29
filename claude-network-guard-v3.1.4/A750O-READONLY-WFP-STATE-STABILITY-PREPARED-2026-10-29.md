@@ -1,3 +1,10 @@
+## Actual A.7.50O attempt: XML parser stopped; use separate A.7.50O2 only
+
+Actual operator output confirms the original A.7.50O launcher passed HOST preflight and failed in `XmlDocument.Load($file)` with `multiple root elements`, line 48194 position 2. It did **not** complete two snapshots or the final HOST guard. The original Guest evidence directory `%LOCALAPPDATA%\CNG-A750O-WfpStateStability` must be preserved. Do not rerun this original script or delete its files.
+
+The correction is prepared separately as [A.7.50O2 recovery plan](A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md) and [pinned A.7.50O2 script](wfp_lab/A750O2-HOST-READONLY-WFP-STATE-STABILITY.ps1). It uses a new Guest directory, `XmlReader` `ConformanceLevel.Fragment`, and a final HOST guard even if hashes differ or XML scan fails. A.7.50O2 has **not** yet been run.
+
+---
 # A.7.50O — Read-only WFP state snapshot stability check
 
 **2026-10-29 JST. PREPARED, NOT RUN. This is a Guest-only read-only diagnostic step to see whether two consecutive WFP state snapshots are byte-stable before any possible later experiment. It does not authorize or run a WFP writer.**
