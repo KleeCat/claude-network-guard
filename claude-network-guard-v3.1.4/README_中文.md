@@ -1,10 +1,16 @@
-## 当前状态：A.7.50O321 实测通过；六类策略对象快照一致
+## 当前状态：O322 实测通过；P0G1 修正版 Windows 验证通过，待宿主只读执行
 
 实际 O321 运行已通过：两份既有快照的 filters 498/498、providers 13/13、providercontexts 335/335、layers 99/99、callouts 90/90、sublayers 22/22 均被正确识别；六类集合的规范化对象内容哈希多重集均为零差异。两份原始快照各 1,782,883 字节，`netevents` 指纹与 O2 一致，Guest 物理网卡为 0，原失败证据仍在，最终宿主机隔离复核通过；无 WFP 写入或网络探测。
 
 实际证据：[A.7.50O321 结果记录](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md)。固定脚本 SHA-256：`CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`。这证明两份快照的六类策略对象内容一致，不证明活动过滤器的真实拦截行为或生产防泄漏。
 
 O322 已实际通过，并生成可复用规范化摘要：`5AFC384A8E43B97DD2CBF4B437E5B46EC35575F782EF76AE5ACC5B1A872B2473`。完整结果与六类分项摘要见 [O322 实测记录](A750O322-CANONICAL-POLICY-STATE-DIGEST-RESULT-2026-10-29.md)。该摘要仅覆盖六类策略对象集合与当前 netevents 指纹，不是全量 WFP 运行状态哈希。接下来先运行 [P0G1 只读 GUID 冲突预检](wfp_lab/A750P0G1-HOST-READONLY-GUID-COLLISION-PREFLIGHT.ps1)，确认拟定的 provider/sublayer/四个 filter GUID 未出现在既有快照中，并复核合成探针路径与哈希。之后继续完成 [P0 预写审查包](A750P0-PREWRITE-REVIEW-PACKET-2026-10-29.md) 和 [案例范围/对象 schema 草案](A750P0-CASE-SCOPE-AND-OBJECT-SCHEMA-DRAFT-2026-10-29.md)。授权仍 `NOT_GRANTED`，生产保持 NO-GO。
+
+P0G1 原准备版存在 Windows PowerShell 5.1 的 JSON 数组包装漏检问题，已在交付前修复。GitHub [run 40851936205](https://github.com/KleeCat/claude-network-guard/actions/runs/40851936205) 已实际完成：PS5.1 **101 项**、PS7 **99 项**合成检查，以及 **146 项** A732/A73 Python 测试全部通过；原缺陷在 PS5.1 被实际重现。使用[更新后的唯一固定入口](A750P0G1-BASELINE-GUID-COLLISION-PREFLIGHT-2026-10-29.md)，不要运行旧的 8,610 字节版本。详见[修复与 CI 证据](A750P0G1-PS51-REGRESSION-RESULT-2026-10-29.md)。CI 没有执行用户 HOST/Guest 脚本，实际 Guest 无冲突结果仍待获取。
+
+仓库内已完成 [FIX11 具体修正规格](A750P0-FIX11-CORRECTION-SPEC-2026-10-29.md) 和 [P0/P1 证据阶段与声明审查](A750P0-EVIDENCE-PHASE-AND-CLAIM-REVIEW-2026-10-29.md)：明确现有地址条件是 `!=127.0.0.1`、优先读取已有事件、规范化摘要的准确范围，以及旧计时器尚不能证明硬 60 秒上限。原 FIX11、审批清单和审批 gate 保持原字节。下一步必须获取本机 PowerShell Direct 的实际预检结果，O321/O322 均无需重跑。
+
+**下方保留历史阶段记录；其早期“当前/下一步/NOT_RUN”措辞不覆盖本节最新状态，也不是重跑旧脚本的指令。**
 
 ---
 ## A.7.50O31 实测完成：差异已定位到会话元数据与采集时间
@@ -24,14 +30,14 @@ O322 已实际通过，并生成可复用规范化摘要：`5AFC384A8E43B97DD2CB
 
 ---
 
-历史故障记录：原 A.7.50O 因多根 XML 解析失败，原目录已保留；A.7.50O2 随后生成两份快照并通过最终隔离复核。O3/O31 完成差异分析，O32 的嵌套集合计数故障已由 O321 修正并实测通过。当前下一步为 O322 规范化摘要与 P0 预写审查包，不重跑旧脚本、不运行 writer，生产继续 NO-GO。
+历史故障记录：原 A.7.50O 因多根 XML 解析失败，原目录已保留；A.7.50O2 随后生成两份快照并通过最终隔离复核。O3/O31 完成差异分析，O32 的嵌套集合计数故障已由 O321 修正并实测通过。O322 此后已实际通过；最新操作入口见顶部 P0G1 计划，不重跑旧脚本、不运行 writer，生产继续 NO-GO。
 
 ---
 ## 历史记录：A.7.50O2 XML Fragment 修正版（已执行，旧计数逻辑导致整体验收中止）
 
 原 A.7.50O 实际运行已通过宿主机预检，但 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而失败；第二份快照和最终宿主机复核未完成。原 Guest 证据目录必须保留，不能重跑旧脚本。
 
-A.7.50O2 已执行并保留两份快照；对象计数逻辑导致整体验收中止。后续 O3/O31 已完成实际差异分析；当前下一步是 [A.7.50O32](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md)，不重跑 O2。授权仍 `NOT_GRANTED`，生产 NO-GO。
+A.7.50O2 已执行并保留两份快照；对象计数逻辑导致整体验收中止。后续 O3/O31、O321 和 O322 已完成实际分析；早期 [A.7.50O32](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md) 故障已由后续记录闭环，不重跑 O2。授权仍 `NOT_GRANTED`，生产 NO-GO。
 ## 2026-10-29 A.7.50M 实测通过：两个合成程序的 WFP AppID 指纹不同
 
 用户实际 PowerShell Direct 输出确认：目标 Probe AppID SHA-256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节），独立非目标 Probe AppID SHA-256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节），`A750M_TWO_WFP_APPID_HASHES_DISTINCT_VERIFIED=True`。Guest 物理网卡为 0，未执行 WFP 过滤器枚举、写入或网络探测，Host/Guest 隔离复核通过。

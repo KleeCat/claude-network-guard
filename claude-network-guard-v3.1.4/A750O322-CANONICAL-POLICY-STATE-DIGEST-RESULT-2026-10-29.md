@@ -6,7 +6,7 @@
 
 - Snapshot 1 SHA-256: `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579`.
 - Snapshot 2 SHA-256: `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`.
-- Both snapshots: `1,782,883` bytes; `SnapshotBytesEqual=True`.
+- Both snapshots: `1,782,883` bytes. The historical output field `SnapshotBytesEqual=True` compares file **lengths only** (`$one.Bytes -eq $two.Bytes`); it does not compare their byte contents. Their raw SHA-256 values above differ. The original pinned script and observed output are preserved unchanged.
 - Guest Windows build `26300`; Guest physical NICs `0`.
 
 ## 2. Per-collection canonical section digests
@@ -36,6 +36,8 @@ Every section reports `SectionDigestsEqual=True`; every section's `ChangedItemHa
 - `A750O322_HOST_GUEST_ISOLATION_UNCHANGED=True`; `A750O322_FINAL_HOST_GUARD_PASSED=True`.
 
 The digest is a deterministic fingerprint of the six canonical policy-object collection digests plus the current read-only `netevents` option fingerprint. It is **not** a byte-for-byte hash of all WFP runtime state and must not be silently substituted into `rollback.baseline_guest_wfp_state_hash` until the schema owner explicitly accepts this narrower meaning. The approval manifest remains unchanged and unauthorized.
+
+Repository-side verification on 2026-10-29 recomputed the aggregate from the six reported `section|count|SHA256` rows in their original order, followed by `netevents|SHA256`, joined with LF and hashed as UTF-8. The result matches `5AFC384A8E43B97DD2CBF4B437E5B46EC35575F782EF76AE5ACC5B1A872B2473`. This checks aggregate serialization against the user-returned evidence; the Guest-local raw XML was not available for a new per-object recomputation. Both aggregates use the same current option fingerprint, so they do not independently measure the option at the two earlier capture times. A future experiment still needs a fresh immediate baseline and recovery measurement.
 
 ## 5. Script identity
 
