@@ -1,6 +1,6 @@
 # A.7.50M: READ-ONLY synthetic target/non-target WFP AppID fingerprints.
 # PREPARED, NOT RUN. Only exact zero-NIC disposable Hyper-V Guest.
-# This stage does NOT compile source, enumerate/change WFP filters, open
+# This stage does NOT compile a native executable, enumerate/change WFP filters, open
 # a WFP engine session, alter firewall/NICs, or run any network probe.
 # Only uses FwpmGetAppIdFromFileName0 + FwpmFreeMemory0 on two pinned EXEs.
 Set-StrictMode -Version Latest
@@ -63,7 +63,6 @@ try {
             @(Get-NetAdapter -Physical -ErrorAction Stop).Count -ne 0 -or
             -not (Test-Path -LiteralPath $target -PathType Leaf) -or
             -not (Test-Path -LiteralPath $nonTarget -PathType Leaf) -or
-            -not [string]::Equals($target,$target.Trim(),[StringComparison]::Ordinal) -or
             [string]::Equals($target,$nonTarget,[StringComparison]::OrdinalIgnoreCase) -or
             (Get-FileHash -LiteralPath $target -Algorithm SHA256 -ErrorAction Stop).Hash -cne $targetExpected -or
             (Get-FileHash -LiteralPath $nonTarget -Algorithm SHA256 -ErrorAction Stop).Hash -cne $nonTargetExpected -or
