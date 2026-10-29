@@ -1,3 +1,11 @@
+## A.7.50O32 actual abort; A.7.50O321 corrected read-only check prepared
+
+O32 failed its expected-count guard because filters/callouts counted 0 versus O3's verified 498/90. Providers, providercontexts, layers, and sublayers matched expected counts with zero item-hash differences. Final HOST guard passed; no WFP writes or network probes occurred. Root cause: root-only collection-path matching missed nested collections. O321 uses the immediate parent element name and retains exact count guards. Script SHA-256: `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`. It reads the same pinned snapshots only.
+
+Authorization remains `NOT_GRANTED`; production NO-GO.
+
+---
+
 ## A.7.50O31 actual PASS — path-level differences isolated to session metadata and capture timestamp
 
 Actual O31 output: both snapshots are 1,782,883 bytes; raw hashes differ, but structure hash matches `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`, with 37,201 total elements and identical section counts (filters 498; providers 13; providercontexts 335; layers 99; callouts 90; sublayers 22). Exact changed paths are `wfpstate/sessions/item/processid`, `wfpstate/sessions/item/sessionkey`, and `wfpstate/timestamp`, two changed occurrences each; attribute-value path changes=0. The netevents option fingerprint matched O2. Guest NICs=0; no WFP writes or probes; original failure directory preserved; final HOST guard passed.
