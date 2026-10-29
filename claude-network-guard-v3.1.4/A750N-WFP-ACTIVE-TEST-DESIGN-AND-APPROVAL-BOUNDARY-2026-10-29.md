@@ -30,7 +30,7 @@ A.7.50O2 was subsequently executed: both pinned snapshots were captured and the 
 
 原 A.7.50O 实际运行已通过 HOST 预检，但 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而失败；第二份快照和最终 HOST guard 未完成。原 Guest 证据目录 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability` 保留，原脚本不得重跑。
 
-A.7.50O2 生成两份快照并通过最终隔离复核，O3/O31 随后完成差异分析。O32 因嵌套集合计数不匹配而安全中止；当前待执行的下一步是 [A.7.50O321 修正版](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)。WFP writer 仍未授权，生产 NO-GO。
+历史阶段记录：A.7.50O2 生成两份快照，O3/O31 完成差异分析，O32 因嵌套集合计数不匹配而安全中止；O321 随后已实际通过六类策略对象多重集比较。当前安全工作是 O322 生成可复用摘要并完成 P0 预写审查包。WFP writer 仍未授权，生产 NO-GO。
 # A.7.50N — WFP active-filter test design review after actual L1 + AppID identity PASS
 
 **2026-10-29 JST. STATIC REVIEW ONLY. No WFP writer compiled/run, no filter/provider/sublayer writes, no audit/netevents changes, no VM/host mutation. A.7.32 authorization remains `NOT_GRANTED`; production NO-GO.**
