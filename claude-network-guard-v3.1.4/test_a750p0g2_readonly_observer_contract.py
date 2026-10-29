@@ -36,6 +36,10 @@ class A750P0G2ReadOnlyObserverContractTests(unittest.TestCase):
 
     def test_bounded_time_window_and_event_count(self):
         self.assertIn("kWindowSeconds = 1800", BODY)
+        self.assertIn("P0G2_WINDOW_START_FILETIME", BODY)
+        self.assertIn("P0G2_WINDOW_END_FILETIME", BODY)
+        self.assertIn("gWindowStartFiletime = std::to_string(startTicks.QuadPart)", BODY)
+        self.assertIn("gWindowEndFiletime = std::to_string(startTicks.QuadPart)", BODY)
         self.assertIn("kPageSize = 16", BODY)
         self.assertIn("kMaxEvents = 64", BODY)
         self.assertIn("counters.enumerated < kMaxEvents", BODY)
