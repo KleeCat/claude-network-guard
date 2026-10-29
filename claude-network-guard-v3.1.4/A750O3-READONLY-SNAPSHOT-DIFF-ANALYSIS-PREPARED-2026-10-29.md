@@ -1,3 +1,9 @@
+## Latest follow-up: O32 failed count guard; O321 prepared
+
+Actual O32 counted filters/callouts as 0, contradicting O3's established counts of 498/90, and correctly aborted the overall check. The other four collections matched counts and their item-hash multisets. O321 corrects nested collection recognition by immediate parent name. Script SHA-256: `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`. It reads the same existing snapshots only; no WFP writes or network probes. Authorization remains NOT_GRANTED; production NO-GO.
+
+---
+
 ## Follow-up: A.7.50O31 actual PASS; A.7.50O32 next
 
 A.7.50O31 subsequently completed and passed the final HOST guard. Path-level differences are limited to `wfpstate/sessions/item/processid`, `wfpstate/sessions/item/sessionkey`, and `wfpstate/timestamp` (two changed occurrences each); attribute-value path changes=0. Structure hash and all six collection counts match. See [O31 actual result](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md).
