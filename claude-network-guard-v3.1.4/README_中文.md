@@ -11,7 +11,7 @@
 
 实际执行结果：两份 WFP 状态快照均为 1,782,883 字节，原始 SHA-256 不同，但结构 SHA-256 相同 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，元素总数均为 37,201；集合计数相同（filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22）。路径级差异仅为 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey` 和 `wfpstate/timestamp`，各有 2 个变化出现；属性值路径变化为 0。`netevents` 选项指纹保持一致，Guest 物理网卡=0，原失败证据保留，最终宿主机隔离复核通过，未写入 WFP 或进行网络探测。
 
-下一步已准备 [A.7.50O32 逐对象内容多重集比较记录](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md) 与 [固定哈希脚本](wfp_lab/A750O32-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)。它只读取现有两份 XML，并逐项比较 filters/providers/providercontexts/layers/callouts/sublayers 的规范化内容哈希，不重新采集状态、不导出原始值。若六类集合全部一致，才可将这两份快照的策略对象内容一致性作为只读基线证据；这仍不证明真实流量行为或生产防泄漏。
+后续 A.7.50O32 已实际运行，因根路径识别漏掉嵌套 filters/callouts 集合（误得 0/0 而非 498/90）触发计数门禁并中止。现已准备 [A.7.50O321 修正版](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1) 重新读取同两份 XML，按直接父元素名称正确识别集合后逐项比较六类对象的规范化内容哈希。只有六类期望计数全部匹配、且每类对象哈希多重集一致，才能将其记为这两份快照的只读对象一致性证据；这仍不证明真实流量行为或生产防泄漏。
 
 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
