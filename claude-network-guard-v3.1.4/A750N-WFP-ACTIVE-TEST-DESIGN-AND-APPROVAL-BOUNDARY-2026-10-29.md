@@ -2,7 +2,7 @@
 
 O322 was actually run against the same two pinned snapshots. All six expected collection counts and item-hash multisets matched. Aggregate canonical policy-object digest (both snapshots): `5AFC384A8E43B97DD2CBF4B437E5B46EC35575F782EF76AE5ACC5B1A872B2473`; per-section hashes and full safety readback are in [O322 actual result](A750O322-CANONICAL-POLICY-STATE-DIGEST-RESULT-2026-10-29.md). This digest covers six policy-object collections plus the current read-only netevents option fingerprint, not all WFP runtime state; schema owner review is required before using it for `baseline_guest_wfp_state_hash`.
 
-The remaining work is P0 schema/scope review and explicit case-specific authorization. Manifest remains `NOT_GRANTED`; no writer compile/run or WFP mutation is authorized.
+The next safe operator step is [P0G1 read-only GUID collision preflight](wfp_lab/A750P0G1-HOST-READONLY-GUID-COLLISION-PREFLIGHT.ps1) against the existing pinned snapshots. After that, finalize the [P0 case scope/object schema draft](A750P0-CASE-SCOPE-AND-OBJECT-SCHEMA-DRAFT-2026-10-29.md) and prepare a corrected writer candidate for review. Manifest remains `NOT_GRANTED`; no writer compile/run or WFP mutation is authorized.
 
 ---
 
