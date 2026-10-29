@@ -6,11 +6,11 @@ This strengthens identity separation only; it does not prove a future WFP filter
 
 ---
 
-## A.7.50M 下一步：仅两份合成 EXE 的 WFP AppID 只读指纹核验（未执行）
+## A.7.50M 已实测 PASS：两个合成程序的 WFP AppID 指纹不同
 
-已在 A.7.50L 实际完成的独立非目标 Probe 本机 TCP/UDP 基线 **5/5 PASS** 后，仅针对两个已固定哈希的合成 EXE 准备 [A.7.50M AppID 读取计划](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。该阶段使用 Windows 用户态 `FwpmGetAppIdFromFileName0` 和 `FwpmFreeMemory0`，在精确零网卡 Guest 中查询并 SHA-256 散列两个 WFP AppID blob，确认路径对应的 WFP 标识是否真的不同；不导出原始路径/标识，不执行任一 Probe，不编译原生 WFP writer，不添加/删除过滤器。
+实际只读 `FwpmGetAppIdFromFileName0` 核验已通过：目标 AppID SHA-256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节）；非目标 AppID SHA-256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节）。两者不同，未输出原始 AppID blob/路径；Guest 物理网卡=0、WFP filter writes/enum/network probes=0，Host/Guest 隔离复核通过。
 
-**当前 A.7.50M 是 GitHub 静态准备、Windows 未执行，AppID 哈希未知。** 本动作仍需要宿主机本地管理员单独运行已固定哈希的入口，不能当作此前 A.7.50L 的自动结果。WFP writer / `--lab-apply` 仍无授权，生产 NO-GO。
+完整真实输出见 [A.7.50M 实测记录](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。这是身份读取证据，不是 RuleActive 时的非目标放行证据；A.7.32 授权仍 `NOT_GRANTED`，生产 NO-GO。
 
 ---
 # A.7.50L — Independent synthetic non-target L1 loopback baseline
