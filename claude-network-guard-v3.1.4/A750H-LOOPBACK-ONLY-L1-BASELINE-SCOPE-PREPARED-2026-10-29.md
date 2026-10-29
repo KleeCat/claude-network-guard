@@ -36,3 +36,16 @@ Preflight must check ports are not already bound and no unexpected network inter
 Before executing any new socket-based baseline beyond the previously authorized compile/dry-run, provide the exact bounded Guest-only test command and scope for operator review. Operator execution of that specifically reviewed command is the next HOST action. Do not auto-run or imply approval from A.7.50F. On any exception fail closed; inspect existing files/processes read-only, never blindly rerun.
 
 **State:** `SCOPE_PREPARED=True`; `LOOPBACK_BASELINE_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+
+## Prepared bounded L1 implementation — still not run
+
+Two separately reviewed, version-pinned **prepared-only** scripts have been added:
+
+- Guest test script: [`wfp_lab/A750H-GUEST-L1-LOOPBACK-BASELINE-ONLY-PREPARED.ps1`](wfp_lab/A750H-GUEST-L1-LOOPBACK-BASELINE-ONLY-PREPARED.ps1), Git blob `d622bf74305c0931fdd0f8da31e2249d9aa6a8e2`, SHA256 `625DF830B297D147196121DED667B2D66A50A75FB52A1EDFA26B07107650CB66`.
+- Host orchestration script: [`wfp_lab/A750H-HOST-GATE-AND-LOOPBACK-L1-PREPARED.ps1`](wfp_lab/A750H-HOST-GATE-AND-LOOPBACK-L1-PREPARED.ps1), current Git blob `102cd2653b870d9bb854e004f203c9a192a81ec2`.
+
+The Host script requires the precise VM disk/checkpoint/original-VM isolation, authenticates to the existing private repository through `gh`, checks exact Guest script Git blob **and SHA256**, copies that one file via PowerShell Direct, verifies Guest bytes, then delegates to the Guest only. The Guest code requires exact OS/build/computer/zero physical NIC plus A750F Probe executable SHA256. In a single bounded process it creates five test listeners on `127.0.0.1` and `::1` (TCP 7898, TCP 7899, UDP 7898 for IPv4; TCP/UDP 7898 for IPv6), exercises exactly five child Probe cases with per-case ~7s process deadline and overall ~50s limit, stops its own sockets/threads in `finally`, and refuses PASS if the ports remain bound or any case fails. It does not call WFP, launch any writer, or touch real proxy/network settings. The Host then rechecks the original VM isolation.
+
+**Static code review only.** These two prepared scripts have **not** been run inside Windows Guest, so the status is not PASS and runtime/API compatibility is not yet established. In case of failure or a non-returning Guest session, do not blindly retry; inspect exact processes and local loopback ports first, leaving original VM, root store, network and checkpoint unchanged.
+
+**Human review boundary:** the currently completed authorized work was compile/dry-run only; this prepared L1 stage would introduce intentional *local loopback* socket operations. No external interface is permitted. Operator must choose to execute this specific additional scope. No L1 result has been obtained yet and no WFP permission follows from any L1 PASS.
