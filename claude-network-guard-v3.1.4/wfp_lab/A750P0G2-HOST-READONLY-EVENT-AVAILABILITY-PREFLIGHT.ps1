@@ -415,7 +415,6 @@ finally {
                 throw 'A750P0G2_ABORT_FINAL_GUEST_GUARD'
             }
             $finalGuestGuardPassed = $true
-            Write-Host 'P0G2_FINAL_GUEST_GUARD_PASSED=True'
         } catch {
             $finalGuestGuardPassed = $false
             $finalGuestGuardError = $_.Exception.Message
@@ -453,6 +452,7 @@ if (-not $sessionClosed) {
     throw 'A750P0G2_ABORT_SESSION_CLOSE_FAILED'
 }
 if ($primaryError) {
+    if ($finalGuestGuardPassed) { Write-Host 'P0G2_FINAL_GUEST_GUARD_PASSED=True' }
     if ($primaryError -eq 'A750P0G2_ABORT_HOST_TIMEOUT' -and $hostTimeoutCleanupPassed) {
         Write-Host 'P0G2_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE'
         Write-Host 'P0G2_REASON=HOST_TIMEOUT'
@@ -470,6 +470,7 @@ if ($primaryError) {
 if ($null -eq $observerResult) {
     throw 'A750P0G2_ABORT_NO_OBSERVER_RESULT'
 }
+Write-Host 'P0G2_FINAL_GUEST_GUARD_PASSED=True'
 Write-Host 'P0G2_FINAL_HOST_GUARD_PASSED=True'
 Write-Host 'P0G2_HOST_GUEST_GUARD_PASSED=True'
 Write-Host 'P0G2_PREFLIGHT_COMPLETED=True'
