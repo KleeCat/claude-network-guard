@@ -1,3 +1,9 @@
+## Latest follow-up: O32 count mismatch and O321 correction
+
+O32 subsequently failed closed because its root-only path matching returned filters=0 and callouts=0 despite O3's counts 498 and 90. The other four collection multisets matched; final HOST guard passed. O321 corrects the detection rule by matching each `item` to its immediate parent element name, and compares the same existing snapshots only. See [O321 script](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1). Authorization remains NOT_GRANTED; production NO-GO.
+
+---
+
 # A.7.50O31 — ACTUAL PASS: path-aware diff of existing WFP state snapshots
 
 **2026-10-29 JST. ACTUAL EXECUTION COMPLETED.** The user ran the pinned O31 script; both existing snapshots matched their pinned hashes and lengths, the path-aware diff completed, and the final HOST guard passed. This is a read-only evidence result, not WFP runtime behavior proof.
