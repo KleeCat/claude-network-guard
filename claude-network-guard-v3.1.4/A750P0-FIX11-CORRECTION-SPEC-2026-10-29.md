@@ -2,7 +2,7 @@
 
 **2026-10-29 JST. REPOSITORY-ONLY SPECIFICATION. A SEPARATE NOT-READY SOURCE DRAFT HAS SINCE BEEN AUTHORED; WRITER MODE REMAINS NOT COMPILED / NOT RUN / PRODUCTION NO-GO.**
 
-本文件把现有 FIX11 与当前一次性 Guest 实验之间的差异落实到具体函数、对象字段和验收条件，供下一次编写独立候选时使用。本次仅新增此规格，没有修改、复制生成或编译 writer 源码，没有修改活动审批清单，也没有执行 WFP、诊断选项、VM 或网络操作。
+本文件把现有 FIX11 与当前一次性 Guest 实验之间的差异落实到具体函数、对象字段和验收条件。之后已新增独立的 `CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp` 草案；默认只读配置通过 Windows 编译检查，但 writer 模式由编译屏障阻止，未编译、未运行。活动审批清单保持不变，也未执行 WFP、诊断选项、VM 或网络操作。
 
 仓库内的审计、规格和供审阅的源码草案可以在已有开发任务范围内准备；它们不等于接受实验 schema，更不等于取得 writer 编译或执行授权。不要把“等待 schema 决定”扩大解释为禁止准备可审阅的仓库工作。新候选的具体实现、验证结果和授权状态必须分别记录，不能用本文件代填。
 
@@ -191,6 +191,6 @@ A separately named draft now exists: [CNG-WfpLab-A750P0-CorrectedCandidate-NotRe
 
 Actual CI run [40861907362](https://github.com/KleeCat/claude-network-guard/actions/runs/40861907362) reported 158 static-contract/approval/guardrail tests passed and compiled only the candidate's default read-only preprocessor configuration with MSVC `/W4 /WX /EHsc /std:c++17 /c`. No binary was linked or run. Neither writer macro was defined. This is not writer-branch compilation and does not validate WFP behavior.
 
-The draft contains fixed target/non-target path and EXE/AppID pins, proposed fixed object keys, typed collision checks, transaction/object creation and readback scaffolding, a first-mismatch stop, a cooperative timer starting before engine open, and an independent success-path post-close absence check. It remains deliberately blocked by `#error CNG_A750P0_WRITER_NOT_READY`: the full 30-call three-phase matrix and listener control plane are incomplete; identity-specific output/WSA error validation is incomplete; failure-path close/absence evidence is not unified; and no independent supervisor proves a hard 60-second bound. The P0G2 event observer remains design-only. Do not remove the compile barrier, compile writer mode, run `--lab-apply`, or modify the authorization manifest to bypass these blockers.
+The draft contains fixed target/non-target path and EXE/AppID pins, proposed fixed object keys, typed collision checks, transaction/object creation and readback scaffolding, a first-mismatch stop, a cooperative timer starting before engine open, and an independent success-path post-close absence check. It remains deliberately blocked by `#error CNG_A750P0_WRITER_NOT_READY`: the full 30-call three-phase matrix and listener control plane are incomplete; identity-specific output/WSA error validation is incomplete; failure-path close/absence evidence is not unified; and no independent supervisor proves a hard 60-second bound. The separate P0G2 event observer has since been compiled/linked and import-audited, and a source/executable/run-ID-bound artifact was published. It has not been executed; live event availability remains unmeasured. Do not remove the compile barrier, compile writer mode, run `--lab-apply`, or modify the authorization manifest to bypass these blockers.
 
 **Continuation status:** `P0G1_ACTUAL_HOST_GUEST_PASS=True`; `CORRECTED_CANDIDATE_DRAFT_AUTHORED=True`; `READONLY_DEFAULT_COMPILE_ONLY=True`; `WRITER_MODE_COMPILED=False`; `WRITER_EXECUTED=False`; `HARD_DEADLINE_UNVERIFIED=True`; `AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
