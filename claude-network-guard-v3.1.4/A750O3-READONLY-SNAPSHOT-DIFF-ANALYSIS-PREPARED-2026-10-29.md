@@ -1,3 +1,15 @@
+## A.7.50O3 ACTUAL PASS — structure stable, three leaf tags differ
+
+Actual user execution completed the existing-snapshot diff and final HOST guard. Both XML files are 1,782,883 bytes. Snapshot 1 SHA-256 is `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579`; snapshot 2 SHA-256 is `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`. Raw hashes differ, but both structure hashes equal `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`, both have 37,201 XML elements, and section counts match: 498 filters, 13 providers, 335 providercontexts, 99 layers, 90 callouts, 22 sublayers.
+
+Only leaf tags `processid`, `sessionkey`, and `timestamp` differed in the prior tag-only comparison (2 changed value occurrences each); attribute values showed no changes. The `netevents` option fingerprint remained `4DB168AFF90D8EA7F980CC6A2F267B458B98009A73E57FC937D63AA5B6B71E25`. Guest NICs=0; no WFP writes/options writes/network probes; original failure directory preserved; final HOST/Guest isolation guard passed.
+
+Matching structure/counts and these three tag-level differences are consistent with volatile runtime metadata, but the O3 tag-only grouping does not identify the owning object paths and is **not proof that policy values are unchanged**. The next read-only step is [A.7.50O31 path-aware diff](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md), which uses the same pinned snapshots and returns only XML tag-name paths and counts.
+
+**Actual status:** `A750O3_EXISTING_SNAPSHOT_DIFF_ANALYSIS_COMPLETED=True`; `A750O3_STRUCTURE_HASHES_EQUAL=True`; `A750O3_ELEMENT_COUNTS_EQUAL=True`; `A750O3_RAW_STATE_HASHES_EQUAL=False`; `A750O3_FINAL_HOST_GUARD_PASSED=True`; `A750O31_SCRIPT_PINNED=True`; `A750O31_WINDOWS_EXECUTION_NOT_RUN=True`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+
+---
+
 # A.7.50O3 — Analyze existing WFP state snapshots without exporting raw XML
 
 **2026-10-29 JST. PREPARED / NOT RUN.** A.7.50O2 did create two snapshots and completed its final HOST/Guest isolation guard, but it aborted the overall check because the original counters found zero elements named `filter`, `provider`, `sublayer`, or `callout`. The two raw snapshot hashes differ, while sizes match and `netevents` option fingerprints remained stable. This O3 stage does not capture new state; it reads only the two already-existing Guest-local snapshots and returns a sanitized diff.
