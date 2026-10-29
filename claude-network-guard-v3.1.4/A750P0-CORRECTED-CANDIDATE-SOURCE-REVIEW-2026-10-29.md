@@ -27,9 +27,9 @@ This record describes the current independently named candidate draft. It does n
 
 ## Actual source-only validation
 
-GitHub Actions latest validation run [40874750492](https://github.com/KleeCat/claude-network-guard/actions/runs/40874750492):
+GitHub Actions latest validation run [40876494994](https://github.com/KleeCat/claude-network-guard/actions/runs/40876494994):
 
-- Ubuntu static-contract job: **174 tests passed**, including corrected-candidate, observer, HOST launcher, A732 gate and A73 repository guardrail contracts.
+- Ubuntu static-contract job: **176 tests passed**, including corrected-candidate, observer, HOST launcher, A732 gate and A73 repository guardrail contracts.
 - The approval gate returned `BLOCKED_PENDING_PREFLIGHT`, listed 18 missing fields, and stated human review is never automatic execution.
 - Windows Server 2022/MSVC compiled the **default read-only configuration only** with `/W4 /WX /EHsc /std:c++17 /c`, parsed the HOST launcher without executing it, linked the separate P0G2 observer, verified source/executable/run-ID bindings in the artifact manifest, and audited the import table.
 - `CNG_ENABLE_LAB_APPLY` and `CNG_ACK_LAB_BUILD` were not defined for the candidate. No writer binary was linked or run; the P0G2 observer was linked and uploaded but never executed. No WFP/VM/network operation occurred.
