@@ -10,14 +10,14 @@ Authorization remains `NOT_GRANTED`; production NO-GO.
 
 Actual O31 output: both snapshots are 1,782,883 bytes; raw hashes differ, but structure hash matches `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`, with 37,201 total elements and identical section counts (filters 498; providers 13; providercontexts 335; layers 99; callouts 90; sublayers 22). Exact changed paths are `wfpstate/sessions/item/processid`, `wfpstate/sessions/item/sessionkey`, and `wfpstate/timestamp`, two changed occurrences each; attribute-value path changes=0. The netevents option fingerprint matched O2. Guest NICs=0; no WFP writes or probes; original failure directory preserved; final HOST guard passed.
 
-This supports the volatile session/capture-metadata explanation, but does not yet prove each policy object is unchanged because O31 compares values grouped by element-name path. A.7.50O32 is prepared to compare canonical content-hash multisets for each item in filters/providers/providercontexts/layers/callouts/sublayers. See [O32 plan](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md) and [O32 script](wfp_lab/A750O32-HOST-READONLY-POLICY-OBJECT-DIFF.ps1). No WFP mutation authorization; production NO-GO.
+This supports the session/capture-metadata explanation but does not establish equality of every policy object. O32 subsequently ran and aborted after missing nested filters/callouts. The next read-only verification is [O321](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1), which compares existing snapshots with corrected parent-element matching. No WFP mutation authorization; production NO-GO.
 
 ---
-## A.7.50O2 actual result and A.7.50O3 read-only diff prepared
+## Historical O2 result and initial O3 preparation (O3/O31 since completed)
 
 Actual A.7.50O2 completed two state captures and the final HOST/Guest isolation guard. The raw hashes differ (`291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` and `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`), while the XML fragment scan succeeds. The old counters incorrectly searched for literal `filter/provider/sublayer/callout` element names and returned 0; this does not mean the WFP state has no filters. The `netevents` option fingerprint stayed stable, Guest physical NICs=0, and no WFP writes or network probes occurred.
 
-Prepared [A.7.50O3 analysis record](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) and [pinned O3 script](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1). O3 reads only the two existing snapshots, computes structural and redacted leaf/attribute-value change summaries, and does not create new snapshots. The original A.7.50O failure and O2 evidence are preserved. WFP mutation authorization remains `NOT_GRANTED`; production NO-GO.
+O3 and O31 were subsequently executed against the two existing snapshots and produced the actual path-level change evidence above. The next corrected read-only per-object comparison is O321. The original failure and O2 evidence remain preserved; WFP mutation authorization is still `NOT_GRANTED`, production NO-GO.
 
 ---
 
@@ -30,7 +30,7 @@ A.7.50O2 was subsequently executed: both pinned snapshots were captured and the 
 
 原 A.7.50O 实际运行已通过 HOST 预检，但 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而失败；第二份快照和最终 HOST guard 未完成。原 Guest 证据目录 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability` 保留，原脚本不得重跑。
 
-A.7.50O2 在独立目录中生成两份快照并通过最终隔离复核，但旧字面元素计数器返回 0，整体验收中止。O3 和 O31 随后已实际完成现有快照差异分析；当前下一步为 [A.7.50O32 逐对象内容比较](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md) 与 [固定哈希脚本](wfp_lab/A750O32-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)。WFP writer 仍未授权，生产 NO-GO。
+A.7.50O2 生成两份快照并通过最终隔离复核，O3/O31 随后完成差异分析。O32 因嵌套集合计数不匹配而安全中止；当前待执行的下一步是 [A.7.50O321 修正版](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)。WFP writer 仍未授权，生产 NO-GO。
 # A.7.50N — WFP active-filter test design review after actual L1 + AppID identity PASS
 
 **2026-10-29 JST. STATIC REVIEW ONLY. No WFP writer compiled/run, no filter/provider/sublayer writes, no audit/netevents changes, no VM/host mutation. A.7.32 authorization remains `NOT_GRANTED`; production NO-GO.**
