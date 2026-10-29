@@ -1,3 +1,10 @@
+## A.7.50M 实测闭环：目标与非目标 WFP AppID 指纹不同
+
+实际用户 PowerShell Direct 输出确认，目标 Probe AppID SHA-256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节），非目标 Probe AppID SHA-256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节），`A750M_TWO_WFP_APPID_HASHES_DISTINCT_VERIFIED=True`。Guest 物理网卡=0；本次没有 WFP filter writes、filter enumeration 或网络探测；Host/Guest 隔离复核通过。
+
+这证明两份已固定哈希的合成 EXE 路径映射到不同的 WFP AppID 指纹，但不是 WFP RuleActive 下非目标放行证据。A.7.32 `authorization.state=NOT_GRANTED` 保持不变，WFP writer 与生产仍 NO-GO。完整记录见 [A.7.50M](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。
+
+---
 ## A.7.50O：只读 WFP 状态快照稳定性检查已准备（尚未运行）
 
 已准备固定哈希的 [A.7.50O 只读 WFP 状态快照脚本](A750O-READONLY-WFP-STATE-STABILITY-PREPARED-2026-10-29.md)。它在新 Guest 内运行两次 `netsh wfp show state file=...`，仅向 HOST 返回状态 XML 的 SHA-256、字节数和 filter/provider/sublayer/callout 元素计数；原始 XML 留在 Guest 内，不上传、不输出。它还读取 `netsh wfp show options optionsfor=netevents` 前后指纹，不调用 `set options` 或 `capture`。此项只为未来可能的前后状态比较检查快照是否稳定，**尚未执行**，不修改 WFP。
