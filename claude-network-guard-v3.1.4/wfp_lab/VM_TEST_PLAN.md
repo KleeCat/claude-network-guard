@@ -1,3 +1,9 @@
+## Current status (2026-10-29): O32 failed closed; O321 prepared
+
+O32 reported zero filters/callouts against known counts 498/90 and aborted its expected-count gate; final host isolation guard passed. O321 corrects nested collection detection by immediate parent name and reads only the same pinned snapshots. SHA-256: `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`. Authorization remains NOT_GRANTED; production NO-GO.
+
+---
+
 ## A.7.50O31 实测完成；A.7.50O32 逐对象比较待运行
 
 实际 O31 输出已将原始哈希差异定位到 `wfpstate/sessions/item/processid`、`wfpstate/sessions/item/sessionkey`、`wfpstate/timestamp` 三条路径（各 2 个变化出现）。两份快照的结构哈希均为 `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`，均含 37,201 个元素；filters 498、providers 13、providercontexts 335、layers 99、callouts 90、sublayers 22 的集合计数完全一致，属性值路径变化为 0。`netevents` 选项指纹不变，Guest 物理网卡为 0，原失败证据保留，最终 HOST guard 通过。
