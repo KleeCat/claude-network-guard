@@ -105,6 +105,19 @@ jobs:
           $n = (Get-Item -LiteralPath $p).Length
           Write-Host ('P0G2_HOST_LAUNCHER_SHA256=' + $h.Hash)
           Write-Host ('P0G2_HOST_LAUNCHER_BYTES=' + $n)
+      - name: Parse P0G2 HOST launcher syntax without executing it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = 'claude-network-guard-v3.1.4\wfp_lab\A750P0G2-HOST-READONLY-EVENT-AVAILABILITY-PREFLIGHT.ps1'
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw 'P0G2_HOST_LAUNCHER_PARSE_FAILED'
+          }
+          Write-Host 'P0G2_HOST_LAUNCHER_PARSE_PASSED=True'
       - name: Compile read-only objects only; never define writer macros, link, or execute
         shell: cmd
         run: |
