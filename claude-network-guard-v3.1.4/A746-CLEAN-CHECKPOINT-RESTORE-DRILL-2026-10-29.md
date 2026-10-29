@@ -1,6 +1,6 @@
 # A.7.46 — Clean Windows 11 checkpoint restore drill (offline disposable VM)
 
-**2026-10-29 JST; baseline checkpoint independently verified; restore drill PREPARED / NOT EXECUTED; WFP NOT RUN; production NO-GO.**
+**2026-10-29 JST; baseline checkpoint verified; RESTORE DRILL PASS (marker absent after restore); VM currently Running and zero-NIC; WFP NOT RUN; production NO-GO.**
 
 ## Verified baseline
 
@@ -90,3 +90,34 @@ This is actual user HOST evidence that Restore-VMSnapshot applied the expected b
 **Phase 2 host-side restore application PASS. Overall restore drill still PENDING:** must now start the same exact VM from the restored virtual disk and use PowerShell Direct to confirm the exact marker path `C:\Users\Kleecat\AppData\Local\A7-Restore-Drill-PostCheckpoint-00b3167604db43fca00f9959451b5d4f.txt` is absent, Guest build remains 26300, Guest physical adapter count=0, host VM adapters=0, checkpoint ID unchanged, and original Lab still Off with checkpoint ID `ab477f2d-9128-49e1-925b-4986a78e5d5b`. Do not create a new checkpoint or repeat Restore-VMSnapshot. If PowerShell Direct cannot connect after startup, preserve the Running state and perform read-only status checks rather than blindly re-running the whole script.
 
 Current: `RESTORE_APPLIED_HOST_VERIFIED=True`; `MARKER_ABSENCE_NOT_YET_VERIFIED`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
+
+## Phase 3 actual result — marker absent after restore; end-to-end restore drill PASS
+
+User's actual HOST PowerShell Direct readback after restoring checkpoint:
+
+```text
+A746V_PREFLIGHT_PASSED=True
+A746V_GUEST_READBACK_BEGIN
+{
+  "MarkerPath": "C:\\Users\\Kleecat\\AppData\\Local\\A7-Restore-Drill-PostCheckpoint-00b3167604db43fca00f9959451b5d4f.txt",
+  "MarkerExists": false,
+  "MarkerSHA256": "",
+  "WindowsEdition": "Microsoft Windows 11 专业版",
+  "EditionID": "Professional",
+  "BuildNumber": "26300",
+  "GuestPhysicalAdapterCount": 0
+}
+A746V_GUEST_READBACK_END
+A746V_MARKER_ABSENT_AFTER_RESTORE=True
+A746V_WINDOWS_BUILD_26300_VERIFIED=True
+A746V_GUEST_PHYSICAL_ADAPTERS=0
+A746V_HOST_VM_ADAPTERS=0
+A746V_CHECKPOINT_ID_UNCHANGED=True
+A746V_ORIGINAL_LAB_UNCHANGED=True
+A746V_RESTORE_DRILL_VERIFIED=True
+A746V_WFP_NOT_RUN=True
+```
+
+**End-to-end checkpoint restore drill PASS.** The exact marker file was present before restore with SHA-256 `A072B05708CE86676452499BEEC3E8CA4FEC5D8580D8D840616F370656BD72F8`, then absent at the same path after restoring checkpoint `A7-Clean-Win11-Offline-Baseline` / `b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f`. Guest remains Windows 11 Pro build 26300, Guest physical adapters=0, Hyper-V VM adapters=0, checkpoint ID unchanged, original `CNG-WFP-Lab` Off and its `Before-WFP-Lab` ID unchanged. The VM is Running after the final verification script; do not infer it is Off.
+
+**Next gate:** before any WFP-specific test, independently review/approve A7-01 scope, exact disposable-guest-only writer, filter ownership/cleanup, event attribution, rollback, and acceptance evidence. The existing docs explicitly say the WFP writer is NOT authorized; this restore PASS does not grant permission to execute it. Do not change host networking, real Claude/Clash/WSL, or the original Lab.
