@@ -1,6 +1,6 @@
 # A.7.32 P0G1 — Read-only proposed GUID collision preflight
 
-**HOST/GUEST PREFLIGHT PREPARED / NOT RUN; POWERSHELL 5.1 AND 7 SYNTHETIC REGRESSION PASSED.** This stage checks six proposed stable object GUIDs against the two already-captured Guest-local WFP state XML files. It does not inspect live WFP state, open a WFP engine, create/remove WFP objects, change options, run network probes, write Guest files, or mutate the VM. The check only establishes whether these GUID strings appear in the two pinned historical snapshots; the eventual writer must still perform an active-time collision preflight immediately before any approved write.
+**ACTUAL HOST/GUEST PREFLIGHT PASSED; POWERSHELL 5.1 AND 7 SYNTHETIC REGRESSION PASSED.** This stage checks six proposed stable object GUIDs against the two already-captured Guest-local WFP state XML files. It does not inspect live WFP state, open a WFP engine, create/remove WFP objects, change options, run network probes, write Guest files, or mutate the VM. The check only establishes whether these GUID strings appear in the two pinned historical snapshots; the eventual writer must still perform an active-time collision preflight immediately before any approved write.
 
 ## Pinned script
 
@@ -11,6 +11,10 @@
 - Size: `18,559` bytes.
 
 The earlier 8,610-byte script (blob `6e4cab080a23c79a4b37d2a4e9ba3c20391fd0f8`) is superseded. Its `@($json | ConvertFrom-Json)` expression can wrap the entire GUID array into one element in Windows PowerShell 5.1, causing a single-GUID collision to be missed. Do not run the old pin. The new source assigns JSON parsing first, then enumerates the resulting value, and requires exactly six independently checked rows in both Guest and HOST. This compatibility issue is documented in the [PowerShell project](https://github.com/PowerShell/PowerShell/issues/3424) and was reproduced in the actual CI below.
+
+## Actual HOST/Guest execution evidence
+
+The operator ran the exact pinned launcher after validating the GitHub blob, byte size and SHA-256. The full output is recorded in [A750P0G1 actual HOST/Guest result](A750P0G1-ACTUAL-HOST-GUEST-RESULT-2026-10-29.md). All six proposed GUIDs had zero occurrences in each of the two expected hash-verified historical snapshots; both hashes were reverified after analysis. Guest build was 26300, physical NICs=0; target and non-target Probe hashes matched their expected values; original failure evidence was preserved; WFP engine was not opened; WFP policy/option writes=0; network probes=0; Guest files changed=0; final HOST/Guest isolation guard passed. This result closes the historical snapshot search only and does not replace a live collision query immediately before a future approved write.
 
 ## Actual synthetic regression evidence
 
@@ -60,7 +64,7 @@ Run this **single line in HOST administrator Windows PowerShell**, outside the G
 
 Return the complete output through `A750P0G1_PREFLIGHT_COMPLETED=True` and the final prompt. Expected data include `ProposedGuidCount=6`, `CollisionResultCount=6`, six separate GUID rows with zero occurrences in both snapshots, `SnapshotHashesReverifiedAfterAnalysis=True`, current Guest clock/timezone, the two EXE hashes and the final HOST guard. On failure, return the full error and do not rerun or delete the staging/evidence directories to force a pass. No O321/O322 rerun is required.
 
-## Expected markers (not yet observed)
+## Observed markers
 
 ```text
 A750P0G1_VERIFIED_HOST_LAUNCHER=True
@@ -77,4 +81,4 @@ A750P0G1_PREFLIGHT_COMPLETED=True
 A750P0G1_PRODUCTION_NO_GO=True
 ```
 
-**Status:** `A750O322_CANONICAL_POLICY_STATE_DIGESTS_EQUAL=True`; `A750P0G1_SCRIPT_PINNED=True`; `A750P0G1_PS51_SYNTHETIC_TESTS_PASS=True`; `A750P0G1_PS7_SYNTHETIC_TESTS_PASS=True`; `A750P0G1_ACTUAL_GUEST_PREFLIGHT_NOT_RUN=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `A750O322_CANONICAL_POLICY_STATE_DIGESTS_EQUAL=True`; `A750P0G1_SCRIPT_PINNED=True`; `A750P0G1_PS51_SYNTHETIC_TESTS_PASS=True`; `A750P0G1_PS7_SYNTHETIC_TESTS_PASS=True`; `A750P0G1_ACTUAL_HOST_GUEST_PREFLIGHT_PASS=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
