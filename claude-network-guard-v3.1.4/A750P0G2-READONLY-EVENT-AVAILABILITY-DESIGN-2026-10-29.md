@@ -1,6 +1,6 @@
-# A750 P0G2 — Read-only existing WFP event availability check (design only)
+# A750 P0G2 — Read-only existing WFP event availability check
 
-**2026-10-29 JST. DESIGN ONLY / NOT IMPLEMENTED / NOT COMPILED / NOT RUN. No diagnostic option changes are permitted.**
+**2026-10-29 JST. DESIGN COMPLETE; SEPARATE SOURCE DRAFT AUTHORED; COMPILE-ONLY CI PENDING. NOT RUN. No diagnostic option changes are permitted.**
 
 ## Purpose
 
@@ -17,6 +17,17 @@ The future observer and its HOST launcher must not:
 - export raw event payloads, raw AppIDs, user/network metadata, or credentials.
 
 If these constraints cannot be statically established, stop before compilation or execution. The observer should use an explicit read-only WFP session and a strict wall-clock/output bound. Do not assume that reading a setting proves that historical events exist or that an event's filter ID is causally associated with a particular synthetic connection.
+
+## Read-only implementation draft and API contract
+
+The separate source draft is [`wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp`](wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp). It is deliberately separate from the WFP writer and does not create network traffic.
+
+- It opens a read-only WFP engine handle and queries `FWPM_ENGINE_COLLECT_NET_EVENTS` and `FWPM_ENGINE_NET_EVENT_MATCH_ANY_KEYWORDS` only with `FwpmEngineGetOption0`. The API returns typed option values and requires engine read access; returned option memory must be freed. It never calls `FwpmEngineSetOption0`. [Microsoft: `FwpmEngineGetOption0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmenginegetoption0)
+- It enumerates only pre-existing events from a fixed 30-minute UTC window and at most 64 records, using `FwpmNetEventCreateEnumHandle0` and `FwpmNetEventEnum2`. Microsoft documents that enumeration returns events logged before the enum handle was created; it is not a live subscription and cannot prove future-case attribution. [Microsoft: `FwpmNetEventEnum0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmneteventenum0) · [Microsoft: `FWPM_NET_EVENT_ENUM_TEMPLATE0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_net_event_enum_template0)
+- For classify-drop and classify-allow records, it checks timestamp, nonzero filter/layer identifiers, required header flags, and exact raw AppID-blob SHA-256 against the already pinned target/non-target AppID identities. It exports only aggregate counts and state markers, never addresses, AppID bytes, user IDs, filter IDs, layer IDs, or raw payloads. The relevant event structure contains timestamp/type and classify records expose filter ID/layer ID. [Microsoft: `FWPM_NET_EVENT2`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_net_event2) · [Microsoft: `FWPM_NET_EVENT_CLASSIFY_DROP2`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_net_event_classify_drop2) · [Microsoft: `FWPM_NET_EVENT_CLASSIFY_ALLOW0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_net_event_classify_allow0)
+- Hitting the 64-record cap is treated as inconclusive rather than a complete enumeration. API cleanup failure also prevents a success classification.
+
+The source's default classification is a capability result only. `AVAILABLE_FOR_FUTURE_CASE_REVIEW` means at least one pre-existing event had the minimum fields and matched one of the fixed AppID identities; it does not mean that the event came from a future experiment or that a filter caused a particular outcome. A future observer run must still be wrapped by the full HOST/Guest guard and must report current clock/timezone.
 
 ## Required sequence
 
@@ -43,8 +54,8 @@ No result may say that active filter attribution passed: no active experiment ha
 
 The actual P0G1 result is recorded in [A750P0G1 actual HOST/Guest result](A750P0G1-ACTUAL-HOST-GUEST-RESULT-2026-10-29.md). It confirms six proposed GUIDs are absent from two hash-verified historical snapshots; it does not replace a live pre-write collision query.
 
-The original FIX11 candidate remains rejected as-is because its target path/hash do not match the tested target Probe, its provider/object schema is incomplete, and its deadline does not guarantee a hard 60-second active-state bound. A separately named corrected candidate still needs its own source hash, static review, offline tests and exact case plan. This P0G2 design does not fix those blockers.
+The original FIX11 candidate remains rejected as-is because its target path/hash do not match the tested target Probe, its provider/object schema is incomplete, and its deadline does not guarantee a hard 60-second active-state bound. The separate [corrected candidate source review](A750P0-CORRECTED-CANDIDATE-SOURCE-REVIEW-2026-10-29.md) records its source identity, default-only compile check and remaining writer blockers. The P0G2 observer is a separate read-only source draft; compile-only CI and later guarded Guest execution are separate gates.
 
 The authorization manifest remains unchanged: `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`. Do not compile a writer-enabled build, invoke `--lab-apply`, create/delete/modify WFP objects, change diagnostic settings, or run active target/non-target cases until the human explicitly approves the exact reviewed scope through the approved authorization process.
 
-**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_READONLY_EVENT_CHECK_DESIGN_ONLY=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_AUTHORED=True`; `P0G2_OBSERVER_COMPILE_ONLY_PENDING=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
