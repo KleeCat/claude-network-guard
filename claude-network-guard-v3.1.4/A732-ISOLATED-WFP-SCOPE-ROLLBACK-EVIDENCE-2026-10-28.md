@@ -63,3 +63,13 @@
 用户本机已完成 [A.7.44 干净离线检查点](A744-CLEAN-OFFLINE-CHECKPOINT-PREPARATION-2026-10-28.md) 与 [A.7.46 完整恢复演练](A746-CLEAN-CHECKPOINT-RESTORE-DRILL-2026-10-29.md)。基线 checkpoint `A7-Clean-Win11-Offline-Baseline` ID `b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f`。恢复前建立的无害标记文件曾真实存在并记录 SHA-256；恢复 checkpoint 后同一路径读回 `MarkerExists=false`，Guest Windows 11 Pro build 26300、Guest physical adapters=0、Hyper-V VM adapters=0，checkpoint ID 未变，原 `CNG-WFP-Lab` 仍 Off、原 `Before-WFP-Lab` ID 未变。恢复演练 PASS。Guest BitLocker 读回仍为 FullyEncrypted/XtsAes128、Protection Off、Unlocked、100%、无已报告的 key protectors；本工作流没有修改 BitLocker。当前新 VM 在最终核验后处于 Running，零网卡。
 
 这只证明新 Guest 的 Standard checkpoint 恢复路径和基本隔离状态，不代表 WFP 过滤效果已验收。A7-01/A7-13 的真实 WFP writer、filter ID/event attribution、故障清理与回滚仍需单独 scope/approval，尚未执行；不得变更宿主机网络/防火墙、Claude/Clash/WSL 或原实验机。生产状态保持 NO-GO。
+
+## 2026-10-29 A.7.50F 后的审批状态（新 Guest 只读构建 PASS，WFP 许可仍未授予）
+
+用户实测 [A.7.50F](A750-ZERO-NIC-MSVC-SMOKE-AND-READONLY-SOURCE-BUILD-2026-10-29.md) 已在严格零网卡的新 Guest 中成功完成私有仓库固定哈希源码传输、MSVC 只读编译（退出码 0）、默认无参数 dry-run 及回环 Probe `--help`，并复核无 WFP writer `.obj`、无 WFP Engine API 导入、原实验机和快照不变。两个实际 EXE SHA-256 分别为 `0521E54C01251C91BB7A77C1DE7582FFB448A5E004702DF4B6FCF3243B0A686A` 和 `9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF`。
+
+这仅解除**原生编译与默认 dry-run**缺口，不构成 A7-01 WFP 测试、Filter ID 分类归因、Baseline→RuleActive→Recovered、崩溃恢复或生产保护的通过。当前 `a732_wfp_guest_approval_manifest.json` 仍 `authorization.state=NOT_GRANTED`；直接对现有清单与门禁要求作静态对照，仍有 **18 项必需事实/计划证据缺失**，包括测试 stub/候选 writer 的核验身份、精确对象 GUID、按场景证据、基线与恢复状态等。**未经用户针对具体 WFP 写入范围明确授权，绝不修改该授权字段，也不得使用 A.7.50F PASS 代替授权。**
+
+后续静态审查发现不同候选 `CNG-WfpLab-FIX11-PostIoDeadlineGate-NotRun.cpp` 固定旧 Probe SHA256 `CC4EEAFACCE5BAF68C19EE40F30CF79F256F033E08C7F5EBB9136244350F061E`，与 A.7.50F 新 Probe 文件哈希不一致，且两者预期 Probe 所在路径不同；**不得直接复用新二进制运行 FIX11，更不可绕过哈希检查。** 见 [A.7.50G 审查](A750G-POSTBUILD-SAFETY-GATE-REVIEW-2026-10-29.md)。
+
+仅回环无 WFP 的 L1 baseline 可以另行提出明确范围与测试/清理计划，但目前在新 Guest 仍 **NOT_RUN**。完整 writer / `--lab-apply` 仍 **NOT_APPROVED**；真实 Claude/Clash/WSL 与宿主机网络仍不改动，生产 **NO-GO**。
