@@ -1,0 +1,58 @@
+# A.7.50N — WFP active-filter test design review after actual L1 + AppID identity PASS
+
+**2026-10-29 JST. STATIC REVIEW ONLY. No WFP writer compiled/run, no filter/provider/sublayer writes, no audit/netevents changes, no VM/host mutation. A.7.32 authorization remains `NOT_GRANTED`; production NO-GO.**
+
+## 1. Verified evidence now available
+
+- A.7.50H target synthetic loopback baseline: five local TCP/UDP IPv4/IPv6 cases passed, test server stopped and test ports released.
+- A.7.50L independently compiled non-target synthetic executable: five local TCP/UDP IPv4/IPv6 baseline cases passed; Guest physical NIC=0; original target EXE hash unchanged; listener stopped and ports released; HOST exact VM/checkpoint isolation guard passed.
+- A.7.50M actual WFP AppID readback: target AppID SHA256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802` (184 bytes); non-target AppID SHA256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2` (196 bytes). Hashes are distinct. No filter enumeration, filter write, or network probe in this stage.
+- A.7.50I/I2 read-only WFP layer counts and final isolation guard passed: V4 50 readable entries (8 BLOCK / 40 PERMIT / 2 OTHER), V6 74 (8 BLOCK / 64 PERMIT / 2 OTHER). These are count snapshots, not full state hashes or filter attribution.
+
+Evidence links: [A.7.50L actual test](A750L-NONTARGET-LOOPBACK-L1-SCOPE-AND-EVIDENCE-2026-10-29.md), [A.7.50M actual AppID readback](A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md), [A.7.50I/I2 actual read-only inventory](A750I-GUEST-WFP-ALE-READONLY-BASELINE-PREPARED-2026-10-29.md).
+
+## 2. Existing FIX11 candidate cannot be executed as-is
+
+Reviewed source `wfp_lab/CNG-WfpLab-FIX11-PostIoDeadlineGate-NotRun.cpp`, Git blob `d555ac96a2cd4238267ff9ebbc0f75210f44a167`, source-only. It remains a prototype, not a reviewed or approved writer candidate.
+
+1. **Target hash mismatch:** FIX11 hard-pins `CC4EEAFACCE5BAF68C19EE40F30CF79F256F033E08C7F5EBB9136244350F061E`; the actual tested target EXE is `9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF`. It must fail closed; do not change the pin without a separately frozen/reviewed candidate.
+2. **Target path mismatch:** FIX11 expects `%TEMP%\CNG-Lab\CNG-LabProbe.exe`; the actual pinned target is `%LOCALAPPDATA%\CNG-A750-ReadOnlyBuild\CNG-LabProbe.exe`. The WFP AppID depends on the executable path. If a future candidate uses another path, recompute/read back its AppID fingerprint and hash-pin the exact file there.
+3. **Target address rule is not exercised by current Probe:** FIX11 has a BLOCK condition for IPv4 remote address other than `127.0.0.1`, but current `CNG-LabProbe.cpp` rejects every address except exact `127.0.0.1` and `::1` before Winsock. Testing that rule would require a separately reviewed target stub and a loopback endpoint such as `127.0.0.2`; this expands the earlier exact L1 scope (`127.0.0.1` and `::1`) and requires a new explicit scope decision. Do not silently add it.
+4. **Listener missing during RuleActive:** FIX11 itself does not start the synthetic server. The earlier L1 test server is stopped at the end of A.7.50H/L. Without active listeners on all tested local endpoints, a failed connection could be caused by no listener rather than WFP. A future test harness must keep an independent synthetic listener alive at each test endpoint for the entire active/recovery matrix and close it in `finally`.
+5. **No active non-target matrix:** FIX11 only launches the target Probe during RuleActive. The non-target baseline from A.7.50L is valuable, but it must also run against the same live endpoints while the target-only filters are active, and again after dynamic-session close.
+6. **No independent classify event attribution:** FIX11's own source says connection failure alone is not WFP attribution. It reads its four filters back, but the current manifest requires `independently_correlated_filter_event_evidence`. The manifest freezes `netevents_or_capture_option_changes_allowed=false`. No WFP diagnostic capture, global netevents setting, or audit change is authorized. Resolve this design mismatch before an experiment: either separately request/approve a specific event-observation scope, or explicitly limit the experiment's claim and separately review a new gate/schema. Do not change WFP options implicitly.
+7. **Object identity / manifest mismatch:** the prototype generates a sublayer GUID with `UuidCreate`, lets BFE assign filter GUIDs (it records numeric filter IDs), and creates a sublayer but no provider. The A.7.32 object manifest expects provider, sublayer, and filter GUIDs in advance. A new candidate needs a reviewed exact object schema (including whether a provider is in scope), deterministic unique GUIDs and preflight collision checks, or a separately reviewed schema revision. Do not invent post-execution IDs in preflight fields.
+8. **No before/after WFP state hash yet:** A.7.50I is only per-layer count output. It cannot satisfy `baseline_guest_wfp_state_hash` or `recovery_guest_wfp_state_hash`. A read-only state snapshot stability test is needed before any writer run. Preserve both snapshots within the disposable Guest and export only hashes/counts after manual privacy review.
+
+## 3. Test matrix that a future candidate must support
+
+The intended narrow behavior in the current FIX11 source is four temporary app-ID-specific BLOCK filters: (a) IPv4 address not equal to `127.0.0.1`, (b) IPv4 port not equal to `7898`, (c) IPv4 protocol not TCP, and (d) all IPv6 for the target AppID. Within each filter, conditions are ANDed. This is source design, not tested WFP behavior.
+
+| Synthetic target, while filters active | Expected | Required control |
+|---|---|---|
+| TCP4 `127.0.0.1:7898` | ALLOW | A live independent TCP listener at that endpoint |
+| TCP4 `127.0.0.1:7899` | BLOCK | Live listener, so baseline connection would succeed |
+| UDP4 `127.0.0.1:7898` | BLOCK | Live UDP listener, so baseline datagram response is available |
+| TCP6 `[::1]:7898` | BLOCK | Live IPv6 TCP listener |
+| UDP6 `[::1]:7898` | BLOCK | Live IPv6 UDP listener |
+| TCP4 `127.0.0.2:7898` | BLOCK under address rule | Requires new target Probe and separate explicit permission to extend beyond exact `127.0.0.1`/`::1` L1 scope |
+
+| Independent non-target synthetic Probe, while filters active | Expected |
+|---|---|
+| All same endpoints for which the listener is live | ALLOW, because its AppID differs |
+
+After the dynamic session closes: both target and non-target must return to their measured baseline on the same live endpoints; listener must then stop; no test ports remain bound; Guest stays zero-NIC; original VM and checkpoint remain unchanged. An independently correlated WFP event is required if the project continues to claim direct WFP block attribution.
+
+## 4. A.7.32 gate status — intentionally unchanged
+
+The current manifest is still blob `177720f9a90addf2fb973d5d5367cced16152df7` with `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`. The current pure-stdlib gate is blob `da8e7887c4ee7e1a99ec1a42e79fd169be49f4c3`; even a complete fact pack only yields `MANUAL_REVIEW_REQUIRED` and never authorizes execution.
+
+On the manifest as currently stored, the gate still reports 18 missing facts: 12 pre-write facts and 6 genuinely post-write facts. Some pre-write evidence now exists in A.7.50H/L/M records, but the manifest has intentionally not been modified. A clean design should split the present all-in-one evidence checklist into: **(P0) pre-write facts and exact scope approval**, then **(P1) post-write filter IDs/event correlation/recovery proof**. Do not fabricate future facts to satisfy P0.
+
+## 5. Remaining safe work and the next human decision
+
+Safe work before any WFP mutation: record A.7.50M actual AppID fingerprints; prepare a read-only WFP state snapshot/stability check; write a separate pre-write review packet and identify the exact candidate source changes. Do not compile the writer branch, invoke `--lab-apply`, add/remove any WFP object, change global WFP diagnostics, alter the VM/network, or touch the original lab.
+
+**A future active-filter experiment is a new explicit authorization boundary.** It must name the exact writer source/hash, exact target path/hash/AppID, fixed object schema, target and non-target cases, any expanded loopback address, event evidence policy, state-hash/recovery method, 60-second maximum dynamic session, and abort/cleanup rules. Silence or prior approval for A.7.50L is not approval for WFP writes.
+
+**Current status:** `A750L_L1_TARGET_AND_NONTARGET_BASELINES_PASS=True`; `A750M_TARGET_NON_TARGET_APPID_DISTINCT=True`; `A750N_STATIC_REVIEW_COMPLETE=True`; `WFP_WRITER_CANDIDATE_NOT_READY=True`; `WFP_MUTATION_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
