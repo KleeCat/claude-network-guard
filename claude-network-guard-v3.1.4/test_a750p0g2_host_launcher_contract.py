@@ -25,9 +25,9 @@ class A750P0G2HostLauncherContractTests(unittest.TestCase):
 
     def test_exact_artifact_and_guest_identity_are_pinned(self):
         for token in (
-            "$runId = 40875507111",
+            "$runId = 40875904119",
             "$artifactName = 'p0g2-readonly-observer'",
-            "FF6846CF2FB8DF3C1232475FB69619BB62C18A2C5F548EF27E2C68EFECA127C9",
+            "C2F303C81983AB58722B6D1AADD2502EC4D05DBA321EF507370D90AF8FF72551",
             "866B34B81FA12F9B6F699C2C709BEC75D4C4227F18E551892561D04D064F44C9",
             "4fd64c9b-5e10-401a-a834-d3996200e315",
             "DESKTOP-PKUS0NG",
