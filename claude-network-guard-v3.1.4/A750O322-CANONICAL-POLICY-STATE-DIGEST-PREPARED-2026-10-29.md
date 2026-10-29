@@ -1,6 +1,14 @@
+# A.7.50O322 actual PASS — canonical aggregate digest recorded
+
+The O322 script was subsequently executed by the user. All six collection counts and canonical item-hash multisets passed, each per-section digest matched across snapshots, and the aggregate digest matched across both snapshots: `5AFC384A8E43B97DD2CBF4B437E5B46EC35575F782EF76AE5ACC5B1A872B2473`. `netevents` fingerprint matched O2; zero WFP writes/options writes/network probes; raw values remained Guest-local; final HOST guard passed. Full evidence and per-section hashes: [O322 actual result](A750O322-CANONICAL-POLICY-STATE-DIGEST-RESULT-2026-10-29.md).
+
+The digest is only a canonical fingerprint of six policy-object collections plus the current read-only `netevents` option fingerprint. It is not a hash of every WFP runtime component. The approval manifest remains unchanged; do not populate `rollback.baseline_guest_wfp_state_hash` until the schema owner approves this meaning.
+
+---
+
 # A.7.50O322 — Canonical policy-object baseline digest from existing snapshots
 
-**2026-10-29 JST. PREPARED / NOT RUN.** O321 passed the six-collection canonical item-multiset comparison. O322 derives reproducible per-section and aggregate SHA-256 fingerprints from those same two existing Guest-local snapshots, plus the currently read-only `netevents` option fingerprint. It does not capture a new WFP state snapshot.
+**Historical preparation note; superseded by the actual PASS above.** O321 passed the six-collection canonical item-multiset comparison. O322 derives reproducible per-section and aggregate SHA-256 fingerprints from those same two existing Guest-local snapshots, plus the currently read-only `netevents` option fingerprint. It does not capture a new WFP state snapshot.
 
 ## 1. Why this step exists
 
@@ -44,4 +52,4 @@ A750O322_ANALYSIS_COMPLETED=True
 A750O322_PRODUCTION_NO_GO=True
 ```
 
-**Status:** `A750O321_POLICY_OBJECT_MULTISETS_EQUAL=True`; `A750O322_SCRIPT_PINNED=True`; `A750O322_WINDOWS_EXECUTION_NOT_RUN=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `A750O321_POLICY_OBJECT_MULTISETS_EQUAL=True`; `A750O322_SCRIPT_PINNED=True`; `A750O322_CANONICAL_POLICY_STATE_DIGESTS_EQUAL=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `P0_PREWRITE_REVIEW_PACKET_PREPARED=True`; `PRODUCTION_NO_GO=True`.
