@@ -1,3 +1,47 @@
+# A.7.50O321 — ACTUAL PASS: canonical per-object comparison of existing WFP snapshots
+
+**2026-10-29 JST. ACTUAL USER-RUN COMPLETED.** The pinned script was executed in the disposable offline Guest. Expected collection counts matched, all six canonical item-hash multisets matched, and the final HOST/Guest isolation guard passed. This closes the two-snapshot read-only policy-object consistency check; it does not authorize or prove active-filter behavior.
+
+## Actual O321 readback
+
+- Guest Windows build: `26300`; Guest physical NICs: `0`.
+- Snapshot 1 SHA-256: `291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579`.
+- Snapshot 2 SHA-256: `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`.
+- Both snapshots: `1,782,883` bytes; lengths equal.
+
+| Collection | Snapshot 1 | Snapshot 2 | Changed item-hash occurrences | Result |
+|---|---:|---:|---:|---|
+| `filters` | 498 | 498 | 0 | PASS |
+| `providers` | 13 | 13 | 0 | PASS |
+| `providercontexts` | 335 | 335 | 0 | PASS |
+| `layers` | 99 | 99 | 0 | PASS |
+| `callouts` | 90 | 90 | 0 | PASS |
+| `sublayers` | 22 | 22 | 0 | PASS |
+
+- `ExpectedCollectionCountsMatchA750O3=True`; `AllPolicyCollectionItemMultisetsEqual=True`.
+- Current `netevents` option fingerprint: `4DB168AFF90D8EA7F980CC6A2F267B458B98009A73E57FC937D63AA5B6B71E25`; matches O2.
+- Original A.7.50O failure directory exists; raw XML and item values were not exported; WFP policy writes=0; WFP option writes=0; network probes=0.
+- `A750O321_HOST_GUEST_ISOLATION_UNCHANGED=True`; `A750O321_FINAL_HOST_GUARD_PASSED=True`.
+
+## Interpretation and boundary
+
+The canonical content-hash multisets of the six listed policy-object collections are identical between these two snapshots. Combined with O31, the raw snapshot hash difference is localized to the sessions collection's `processid`/`sessionkey` values and the root timestamp. This is strong evidence that the observed difference between these two captures is runtime session/capture metadata rather than a change in the six compared policy-object collections.
+
+This is not evidence that a filter has been installed, that a target connection was blocked by WFP, that a non-target was allowed under active filters, that recovery succeeded after a dynamic session, or that production traffic cannot leak. No WFP writer has been compiled or run as part of O321.
+
+## Pinned script identity
+
+- Script: [`wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1`](wfp_lab/A750O321-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)
+- Git blob SHA-1: `c3f51341070ae2c1d4894c44a0f0c0e3490138b6`
+- SHA-256: `CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`
+- Size: `13,750` bytes.
+
+**Actual status:** `A750O321_EXPECTED_COLLECTION_COUNTS_MATCH=True`; `A750O321_POLICY_OBJECT_MULTISETS_EQUAL=True`; `A750O321_NO_WFP_POLICY_OR_OPTION_WRITES=True`; `A750O321_NO_NETWORK_PROBES=True`; `A750O321_FINAL_HOST_GUARD_PASSED=True`; `READONLY_TWO_SNAPSHOT_POLICY_OBJECT_CONSISTENCY=PASS`; `WFP_WRITER_NOT_APPROVED=True`; `PRODUCTION_NO_GO=True`.
+
+---
+
+## Historical preparation notes
+
 # A.7.50O32 failure and A.7.50O321 recovery
 
 **Actual A.7.50O32 execution failed closed.** Do not interpret it as a policy-object equality pass.
