@@ -26,7 +26,7 @@ O3/O31 已实际完成；差异仅定位于 `wfpstate/sessions/item/processid`�
 
 原 A.7.50O 在 HOST 预检后因 WFP 状态 XML 多根元素而中止，第二份快照和最终 HOST guard 未完成。保留 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability`，不得重跑原脚本。
 
-A.7.50O2 在独立目录中生成两份快照并通过最终 HOST 隔离复核，但旧计数逻辑导致整体验收中止。后续 O3/O31 已完成现有快照差异分析，下一步为 O321 逐对象比较。完整历史见 [恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md)。授权仍 `NOT_GRANTED`，生产 NO-GO。
+A.7.50O2 在独立目录中生成两份快照并通过最终 HOST 隔离复核，但旧计数逻辑导致整体验收中止。后续 O3/O31 完成现有快照差异分析，O321 已实际通过六类策略对象内容多重集比较。当前下一步为 O322 聚合摘要与 P0 预写审查包。完整历史见 [恢复记录](../A750O2-READONLY-WFP-STATE-STABILITY-RECOVERY-2026-10-29.md)。授权仍 `NOT_GRANTED`，生产 NO-GO。
 ## A.7.50M 实测通过：独立合成程序的 WFP AppID 身份已区分
 
 实际 A.7.50M PowerShell Direct 只读结果：目标 AppID SHA256 `B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802`（184 字节）；非目标 AppID SHA256 `8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2`（196 字节）；两者不同。零 Guest 物理网卡，WFP filter writes / enum / network probes 均为 0，Host/Guest isolation pass。详见 [A.7.50M 实测记录](../A750M-READONLY-DUAL-APPID-FINGERPRINT-PREPARED-2026-10-29.md)。
