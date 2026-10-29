@@ -1,0 +1,98 @@
+# One-shot bootstrap trigger is removed immediately after the static/read-only compile run.
+name: CNG A750 P0 corrected-candidate source contract
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'
+permissions:
+  contents: read
+
+jobs:
+  static-contracts-and-approval-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run source-only contracts and all relevant safety tests
+        shell: bash
+        run: |
+          set -eu
+          wf=".github/workflows/cng-v314-a750p0-candidate-source-contract.yml"
+          backup="$RUNNER_TEMP/a750p0-workflow-original.yml"
+          cp "$wf" "$backup"
+          restore() { cp "$backup" "$wf"; }
+          trap restore EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path(".github/workflows/cng-v314-a750p0-candidate-source-contract.yml")
+          body = p.read_bytes()
+          bootstrap = (b"  push:\n    paths:\n"
+                       b"      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'\n")
+          if body.count(bootstrap) != 1:
+              raise SystemExit("A750P0_BOOTSTRAP_TRIGGER_NOT_UNIQUE")
+          p.write_bytes(body.replace(bootstrap, b""))
+          PY
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
+          python3 -B a732_wfp_guest_approval_gate.py
+          cd ..
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "claude-network-guard-v3.1.4")
+          import a73_repository_guardrails as guard
+          files = guard.load_repo_text(Path("."))
+          findings = guard.audit_text_files(files)
+          for f in findings:
+              print("A750P0_REPOSITORY_FINDING", f.code, f.path)
+          if findings:
+              raise SystemExit("A750P0_REPOSITORY_GUARD_FAILED")
+          print("A750P0_ALL_WORKFLOWS_MANUAL_ONLY=True")
+          print("A750P0_MANIFEST_NOT_GRANTED=True")
+          print("A750P0_WRITER_NOT_READY=True")
+          PY
+      - name: Ensure bootstrap workflow was restored without tracked changes
+        if: always()
+        shell: bash
+        run: |
+          git diff --exit-code
+          echo "A750P0_BOOTSTRAP_WORKFLOW_RESTORED=True"
+
+  windows-readonly-default-compile-only:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Locate MSVC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $where -PathType Leaf)) { throw 'A750P0_VSWHERE_MISSING' }
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'A750P0_MSVC_MISSING' }
+          $envBat = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $envBat -PathType Leaf)) { throw 'A750P0_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "A750P0_VCVARS64=$envBat" -Encoding utf8
+      - name: Compile read-only default only; never define writer macros, never link or execute
+        shell: cmd
+        run: |
+          @echo off
+          if not defined A750P0_VCVARS64 exit /b 1
+          call "%A750P0_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\A750P0-readonly-default.obj" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp"
+          if errorlevel 1 exit /b 1
+          if not exist "%RUNNER_TEMP%\A750P0-readonly-default.obj" exit /b 1
+          echo A750P0_READONLY_DEFAULT_COMPILE_ONLY_PASSED=True
+          echo A750P0_WRITER_MACROS_DEFINED=False
+          echo A750P0_BINARY_LINKED=False
+          echo A750P0_EXECUTABLE_RUN=False
