@@ -1,6 +1,6 @@
 # A.7.32 — 独立 GUEST WFP 归因验收的 Scope / Rollback / Evidence 审批前置包
 
-**2026-10-29 JST；A.7 隔离环境准备完成；Windows 11 Pro Guest 的干净 Standard checkpoint 与标记文件恢复演练已实测 PASS；WFP writer 仍 NOT APPROVED / NOT EXECUTED；PRODUCTION NO-GO。**
+**2026-10-29 JST；Windows 11 Pro Guest 的干净 Standard checkpoint 与端到端标记文件恢复演练实测 PASS；WFP writer 仍 NOT APPROVED / NOT EXECUTED；PRODUCTION NO-GO。**
 
 本材料将 [A.7 隔离验证总计划](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md) 的 Scope/Rollback/Evidence 三联单具体化为 **A7-01 仅回环、虚构 AppID 与 WFP filter-id 事件归因**的审批前置文件，补充此前 [A.7.7 A7-09/A7-11 失效审查卡](A77-ISOLATED-FAILURE-EXPERIMENT-CARDS-2026-10-28.md)。
 
