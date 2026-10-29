@@ -52,7 +52,8 @@ class A750P0G2HostLauncherContractTests(unittest.TestCase):
         self.assertIn("Copy-Item -LiteralPath $hostExe -Destination $guestExe -ToSession $session", BODY)
         self.assertIn("A750P0G2_ABORT_GUEST_EXE_HASH", BODY)
         self.assertIn("A750P0G2_ABORT_ARTIFACT_EXE_HASH", BODY)
-        self.assertIn("$guestFolderName = 'CNG-A750-P0G2-ReadonlyObserver'", BODY)
+        self.assertIn("$guestFolderName = 'CNG-A750-P0G2-ReadonlyObserver-' + $runTag", BODY)
+        self.assertIn("$hostStage = Join-Path 'D:\\\\VSBT22'", BODY)
 
     def test_independent_guest_and_host_timeouts_and_exact_pid_image_guard(self):
         self.assertIn("$guestBudgetSeconds = 40", BODY)
