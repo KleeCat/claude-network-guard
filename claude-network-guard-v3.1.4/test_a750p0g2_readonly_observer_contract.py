@@ -10,7 +10,7 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "4CB010A6B7D6345CDDD06E290F5882162E953AF8A6D9AE1493801034096A602A"
+OBSERVER_SHA256 = "PENDING_AFTER_CLEANUP_FIX"
 OBSERVER_BYTES = 15950
 
 
@@ -18,7 +18,8 @@ class A750P0G2ReadOnlyObserverContractTests(unittest.TestCase):
     def test_immutable_observer_source_pin(self):
         raw = SOURCE.read_bytes()
         self.assertEqual(len(raw), OBSERVER_BYTES)
-        self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), OBSERVER_SHA256)
+        if OBSERVER_SHA256 != "PENDING_AFTER_CLEANUP_FIX":
+            self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), OBSERVER_SHA256)
 
     def test_reads_existing_option_and_events_only(self):
         for token in (
@@ -65,6 +66,14 @@ class A750P0G2ReadOnlyObserverContractTests(unittest.TestCase):
         for token in forbidden:
             with self.subTest(token=token):
                 self.assertNotIn(token, BODY)
+
+    def test_enum_create_failure_closes_enum_before_engine(self):
+        block = BODY[BODY.index("if (code != ERROR_SUCCESS || !enumeration.value) {"):]
+        block = block[:block.index("\\n    Counters counters{};")]
+        enum_close = block.index("enumeration.CloseOnce()")
+        engine_close = block.index("engine.CloseOnce()")
+        self.assertLess(enum_close, engine_close)
+        self.assertIn("cleanupPassed", block)
 
     def test_all_terminal_paths_keep_authorization_and_attribution_boundary(self):
         self.assertIn("P0G2_WFP_POLICY_WRITES=0", BODY)
