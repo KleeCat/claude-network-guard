@@ -58,6 +58,15 @@ jobs:
           git diff --exit-code
           echo "A750P0_SOURCE_TREE_UNCHANGED=True"
 
+
+  windows-readonly-default-compile-only:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Locate MSVC
         shell: pwsh
         run: |
