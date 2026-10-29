@@ -238,7 +238,7 @@ int wmain() {
         const DWORD closeCode = engine.CloseOnce();
         PrintSummary("UNAVAILABLE_OR_INCONCLUSIVE",
                      closeCode == ERROR_SUCCESS ? "CLOCK_WINDOW_UNDERFLOW" : "API_CLEANUP_FAILED",
-                     true, keywordMask, empty, false, closeCode == ERROR_SUCCESS);
+                     "true", std::to_string(keywordMask).c_str(), empty, false, closeCode == ERROR_SUCCESS);
         return 3;
     }
     startTicks.QuadPart -= windowTicks;
