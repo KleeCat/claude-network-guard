@@ -1,3 +1,10 @@
+## A.7.50O3 actual PASS — stable structure, volatile leaf-tag values
+
+Actual O3 output: both snapshots are 1,782,883 bytes; raw hashes differ, but structure hash matches `BCCE78889F7A88DF80747D432CBB0849D2E7BDCEFA3962C7E178B800019C7D10`, with 37,201 total elements and identical section counts (filters 498; providers 13; providercontexts 335; layers 99; callouts 90; sublayers 22). The tag-only comparison reports changes only for `processid`, `sessionkey`, and `timestamp` (two changed occurrences each); attribute values did not change. The netevents option fingerprint matched O2. Guest NICs=0; no WFP writes or probes; final HOST guard passed.
+
+This supports—but does not prove—that raw hash differences are volatile runtime metadata. Tag-only grouping does not attribute values to an object. A.7.50O31 is prepared to compare the same snapshots by XML element-name ancestor paths, outputting only paths and counts. See [O31 plan](A750O31-READONLY-SNAPSHOT-PATH-DIFF-PREPARED-2026-10-29.md) and [O31 script](wfp_lab/A750O31-HOST-READONLY-SNAPSHOT-PATH-DIFF.ps1). No WFP mutation authorization; production NO-GO.
+
+---
 ## A.7.50O2 actual result and A.7.50O3 read-only diff prepared
 
 Actual A.7.50O2 completed two state captures and the final HOST/Guest isolation guard. The raw hashes differ (`291968CDA9DA82C67A7CB56E8DED0DF3818B0D62C397CFE5FA6EB834DA7D2579` and `34CAED4ADD9C93C0893482377C98EA98C0A1E32C8482EFC72B3769A288C20D48`), while the XML fragment scan succeeds. The old counters incorrectly searched for literal `filter/provider/sublayer/callout` element names and returned 0; this does not mean the WFP state has no filters. The `netevents` option fingerprint stayed stable, Guest physical NICs=0, and no WFP writes or network probes occurred.
