@@ -37,6 +37,15 @@ function Assert-A750O3HostGuard {
     }
 }
 
+Assert-A750O3HostGuard
+Write-Host 'A750O3_HOST_PREFLIGHT_PASSED=True'
+$credential=Get-Credential -Message 'Disposable offline Guest local administrator (read-only existing snapshot analysis)'
+$session=$null
+try {
+    $session=New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
+    $result=Invoke-Command -Session $session -ErrorAction Stop -ScriptBlock {
+        Set-StrictMode -Version Latest
+        $ErrorActionPreference='Stop'
 function Get-A750O3StringHash([string]$value) {
     $alg=[Security.Cryptography.SHA256]::Create()
     try {
@@ -201,15 +210,6 @@ function Compare-A750O3ElementCounts($leftMap,$rightMap) {
     @($changes | Sort-Object -Property @{Expression={ [math]::Abs($_.SnapshotOneCount-$_.SnapshotTwoCount) };Descending=$true},Name | Select-Object -First 20)
 }
 
-Assert-A750O3HostGuard
-Write-Host 'A750O3_HOST_PREFLIGHT_PASSED=True'
-$credential=Get-Credential -Message 'Disposable offline Guest local administrator (read-only existing snapshot analysis)'
-$session=$null
-try {
-    $session=New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
-    $result=Invoke-Command -Session $session -ErrorAction Stop -ScriptBlock {
-        Set-StrictMode -Version Latest
-        $ErrorActionPreference='Stop'
         $cs=Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
         $os=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
         $stage=Join-Path $env:LOCALAPPDATA 'CNG-A750O2-WfpStateStability-20261029'
