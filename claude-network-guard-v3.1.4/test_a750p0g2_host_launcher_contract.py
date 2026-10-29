@@ -8,9 +8,21 @@ import unittest
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G2-HOST-READONLY-EVENT-AVAILABILITY-PREFLIGHT.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
+LAUNCHER_SHA256 = "PENDING_FINAL_LAUNCHER_PIN"
+LAUNCHER_BYTES = 0
 
 
 class A750P0G2HostLauncherContractTests(unittest.TestCase):
+    def test_immutable_host_launcher_source_pin(self):
+        import hashlib
+        raw = SOURCE.read_bytes()
+        if LAUNCHER_BYTES:
+            self.assertEqual(len(raw), LAUNCHER_BYTES)
+        else:
+            self.assertGreater(len(raw), 0)
+        if LAUNCHER_SHA256 != "PENDING_FINAL_LAUNCHER_PIN":
+            self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), LAUNCHER_SHA256)
+
     def test_exact_artifact_and_guest_identity_are_pinned(self):
         for token in (
             "$runId = 40865893508",
