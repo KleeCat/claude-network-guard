@@ -1,3 +1,10 @@
+## 2026-10-29 A.7.50L 已实际执行：独立非目标合成程序 L1 基线 5/5 PASS
+
+**用户实际 HOST 管理员 PowerShell 回传**表明 A.7.50L 在新建零网卡可丢弃 Guest 成功：独立非目标 C++ 程序 MSVC 编译退出码 `0`，`A750L_NO_WFP_IMPORTS_IN_NON_TARGET_BINARY=True`，程序 SHA-256 `E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE`（289792 字节），与原目标 Probe `9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF` 分开。TCP4 7898/7899、UDP4 7898、TCP6 7898、UDP6 7898 五个 `127.0.0.1` / `::1` 固定案例均 `EXIT=0;SUCCESS=True`，脚本退出码 `0`，测试监听器结束且端口释放 `A750L_TEST_PORTS_STILL_BOUND=0`；Guest 物理网卡=0，HOST 后置 VM/原实验机/检查点隔离复核通过。
+
+这是**没有新实验 WFP 规则的独立非目标 L1 baseline**，并非 WFP RuleActive 时非目标放行、filter/事件归因、故障恢复或生产防泄漏证据。完整证据见 [A.7.50L 实测记录](../A750L-NONTARGET-LOOPBACK-L1-SCOPE-AND-EVIDENCE-2026-10-29.md)。本次授权范围只包括合成回环基线；`a732_wfp_guest_approval_manifest.json` 的 `authorization.state=NOT_GRANTED` 未变，WFP writer / `--lab-apply` 未执行，生产 **NO-GO**。后续保留的 A.7.50L `PREPARED_NOT_RUN` 文本只是历史准备记录。
+
+---
 ## A.7.50L：独立非目标程序的零网卡 L1 回环测试（已授权范围，脚本未执行）
 
 用户明确同意 **仅针对 `127.0.0.1` / `::1` 的独立非目标合成测试程序 L1 TCP/UDP 回环基线**。已提交固定 GitHub blob + SHA-256 的 [A.7.50L 范围、实现与验收卡](../A750L-NONTARGET-LOOPBACK-L1-SCOPE-AND-EVIDENCE-2026-10-29.md)，包括独立 `.cpp`、Guest 编译/五场景测试/清理脚本、HOST 精确 VM UUID/零网卡守卫和 PowerShell Direct 传输入口。静态比较确认新非目标 C++ 程序的连接逻辑与 A.7.50H 已实测的 Probe 完全一致，区别仅为独立程序名、来源及输出标记；监听服务与 A.7.50H 代码一致（除类型名）。
