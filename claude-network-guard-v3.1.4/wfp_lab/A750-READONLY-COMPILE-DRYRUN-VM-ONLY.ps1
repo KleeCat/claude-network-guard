@@ -87,9 +87,13 @@ $commands = @(
 )
 [IO.File]::WriteAllLines($cmd, [string[]]$commands, [Text.Encoding]::ASCII)
 Write-Host 'A750_READONLY_COMPILE_STARTED=True'
-$p = Start-Process -FilePath $env:ComSpec -ArgumentList ('/D /C "{0}"' -f $cmd) -Wait -PassThru -NoNewWindow -ErrorAction Stop
-Write-Host ('A750_COMPILER_EXIT_CODE=' + $p.ExitCode)
-if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $wfpExe -PathType Leaf) -or
+# Direct native invocation is synchronous and avoids the Start-Process -Wait
+# process-tree wait anomaly observed during A.7.50 smoke in PowerShell Direct.
+# This runs only the freshly staged, fixed-content Guest build-readonly.cmd.
+& $env:ComSpec /D /C $cmd
+$buildExit = $LASTEXITCODE
+Write-Host ('A750_COMPILER_EXIT_CODE=' + $buildExit)
+if ($buildExit -ne 0 -or -not (Test-Path -LiteralPath $wfpExe -PathType Leaf) -or
     -not (Test-Path -LiteralPath $probeExe -PathType Leaf) -or
     -not (Test-Path -LiteralPath $importsLog -PathType Leaf)) {
     throw 'A750_ABORT_READONLY_COMPILE_FAILED'
