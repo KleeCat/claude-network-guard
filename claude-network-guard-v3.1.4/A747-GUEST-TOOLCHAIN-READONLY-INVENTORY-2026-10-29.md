@@ -54,3 +54,20 @@ User executed the read-only host inventory. Actual result:
 Neither the host nor Guest currently has the compiler/SDK. Host D: has ample space for a partial official Build Tools offline layout; host C: is much tighter, so layout must be placed on D:. Before copying/installing, check Guest C: free space through PowerShell Direct. Do not install Visual Studio/Build Tools onto the HOST. Proposed next workflow: download official VS 2022 Build Tools bootstrapper from `https://aka.ms/vs/17/release/vs_buildtools.exe`, verify Authenticode signature, create a minimal local layout under `D:\VSBT22` using `Microsoft.VisualStudio.Workload.VCTools`, `--includeRecommended`, `--lang en-US`; then transfer the layout into the disconnected Guest through PowerShell Direct file copy, install with `--noWeb`, verify compiler/SDK, and run the repo's `BUILD-AND-DRYRUN-VM-ONLY.ps1`. No `--lab-apply`; no WFP writer execution; Guest stays zero-NIC. This workflow requires a read-only Guest free-space gate first and should not run if available space is insufficient.
 
 Microsoft references: `https://learn.microsoft.com/en-us/visualstudio/install/create-an-offline-installation-of-visual-studio`; `https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools`; Build Tools 2022 evergreen bootstrapper is `https://aka.ms/vs/17/release/vs_buildtools.exe`.
+
+## A.7.47B — Guest C: free-space readback (actual HOST result)
+
+User's actual read-only HOST/PowerShell Direct output:
+
+```json
+{
+  "WindowsEdition": "Microsoft Windows 11 专业版",
+  "BuildNumber": "26300",
+  "GuestCDriveSizeGiB": 62.85,
+  "GuestCDriveFreeGiB": 39.02,
+  "GuestPhysicalAdapterCount": 0,
+  "HostDFreeGiB": 340.92
+}
+```
+
+Both host and Guest lack MSVC/Windows SDK. Space is adequate for a minimal VS 2022 Build Tools layout on host D: and a later guest-side offline installation, but exact layout size must be measured before transfer. Host bootstrapper must be Authenticode-verified (Status Valid and Microsoft Corporation signer) before execution. Use only the official VS 2022 Build Tools bootstrapper `https://aka.ms/vs/17/release/vs_buildtools.exe`; create a partial layout on D: with `Microsoft.VisualStudio.Workload.VCTools`, `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, `Microsoft.VisualStudio.Component.Windows11SDK.26100`, `--lang en-US`, no optional components. The guest stays zero-NIC. Do not install tools on the HOST, and do not run any WFP writer or `--lab-apply`.
