@@ -6,9 +6,9 @@ $ErrorActionPreference = 'Stop'
 Import-Module Hyper-V -ErrorAction Stop
 
 $repo = 'KleeCat/claude-network-guard'
-$runId = 40873436580
+$runId = 40874132642
 $artifactName = 'p0g2-readonly-observer'
-$expectedExeSha256 = 'F4DF5D4FB637F05EBD4512820473DD66CD58CD5164A8FDECF9852479F82F0A3F'
+$expectedExeSha256 = 'A66C10F9E35D1F594E083F8623B5B471DE316C4AF0862CEC917D7C8C7BD8234B'
 $expectedExeBytes = 289792
 $expectedSourceSha256 = '201E3FDD0BED505D8D40BBD107C57FC265B51AA38487F2F6510D0D4080530711'
 $expectedSourceBytes = 16693
