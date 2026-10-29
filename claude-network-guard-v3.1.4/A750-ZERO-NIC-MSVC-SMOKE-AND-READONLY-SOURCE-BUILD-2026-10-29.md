@@ -146,3 +146,9 @@ Sources of compiled files: `claude-network-guard-v3.1.4/wfp_lab/CNG-WfpLab.cpp` 
 **A.7.50 final state:** `COMPILER_SMOKE_PASS=True`; `PINNED_SOURCE_TRANSFER_PASS=True`; `READONLY_DEFAULT_BUILD_PASS=True`; `DEFAULT_DRYRUN_PASS=True`; `LOOPBACK_PROBE_HELP_ONLY_PASS=True`; `WFP_API_WRITER_NOT_BUILT_OR_RUN=True`; `PRODUCTION_NO_GO=True`.
 
 **Next:** project can proceed with further strictly offline, read-only evidence audit/document consolidation without any host action. Any WFP filter-writing behavior or `--lab-apply` requires a separately explicit scope grant, not implied by this PASS. If a future Guest-only static inspection requires a new HOST PowerShell Direct command, prepare it only after completing all available repo-side work.
+
+## Post-closure handoff (PREPARED ONLY, not a new PASS)
+
+- [A.7.50G post-build static safety/approval audit](A750G-POSTBUILD-SAFETY-GATE-REVIEW-2026-10-29.md) confirms the default build has no WFP writer and explicitly flags the FIX11 old Probe hash mismatch; the manual WFP approval gate remains `NOT_GRANTED` (18 missing facts on static comparison).
+- [A.7.50H proposed L1 loopback baseline](A750H-LOOPBACK-ONLY-L1-BASELINE-SCOPE-PREPARED-2026-10-29.md) documents exact five **Guest-local-only** TCP/UDP loopback expectations and an explicitly bounded cleanup design. Both Guest-only and HOST orchestration scripts were authored and SHA/blob pinned, but are **PREPARED / UNEXECUTED**. Execution would be a new local socket test stage beyond completed compile+dry-run and requires operator review/action; it is not permission to write WFP filters.
+- The authoritative completed stage is still **A.7.50F PASS**; no additional HOST/GUEST test has been run by these documentation updates, no WFP action has been authorized, and production remains NO-GO.
