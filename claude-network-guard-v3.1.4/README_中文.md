@@ -4,7 +4,7 @@
 
 实际证据：[A.7.50O321 结果记录](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md)。固定脚本 SHA-256：`CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`。这证明两份快照的六类策略对象内容一致，不证明活动过滤器的真实拦截行为或生产防泄漏。
 
-下一安全步骤是生成可复用的规范化策略对象状态摘要，并整理 P0 预写审查包。A.7.32 授权仍 `NOT_GRANTED`，生产保持 NO-GO。
+下一安全步骤已准备为 [A.7.50O322 规范化状态摘要](A750O322-CANONICAL-POLICY-STATE-DIGEST-PREPARED-2026-10-29.md) 和 [A.7.32 P0 预写审查包](A750P0-PREWRITE-REVIEW-PACKET-2026-10-29.md)。O322 只读现有快照，生成六类策略对象及 netevents 指纹的可复用聚合摘要；不代表全量 WFP 运行状态。A.7.32 授权仍 `NOT_GRANTED`，生产保持 NO-GO。
 
 ---
 ## A.7.50O31 实测完成：差异已定位到会话元数据与采集时间
