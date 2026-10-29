@@ -120,7 +120,6 @@ try{
                 $calloutCount=0
             }finally{
                 if($null -ne $reader){$reader.Close()}
-                $settings.Dispose()
             }
             [pscustomobject]@{
                 FileName=[IO.Path]::GetFileName($file)
@@ -190,6 +189,8 @@ try{
        -not $r.NetEventsOptionReadSucceeded -or
        -not $r.NetEventsOptionFingerprintUnchanged -or
        -not $r.FragmentScansSucceeded -or
+       $r.SnapshotOne.FilterElementCount -le 0 -or
+       $r.SnapshotTwo.FilterElementCount -le 0 -or
        $r.WfpPolicyWritesByThisScript -ne 0 -or
        $r.WfpOptionWritesByThisScript -ne 0 -or
        $r.NetworkProbesByThisScript -ne 0){
