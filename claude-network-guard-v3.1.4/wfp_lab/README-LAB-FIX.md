@@ -1,3 +1,12 @@
+## 2026-10-29 A.7.50F 已验证状态（优先于下方历史文档）
+
+已在**新建零网卡** Hyper-V Guest `CNG-A7-Disposable-Offline-20261028`（VM UUID `4fd64c9b-5e10-401a-a834-d3996200e315`）中，完成官方 MSVC 14.44.35207 / Windows SDK 10.0.26100.0 离线安装、编译器冒烟测试、GitHub 私有仓库中三个固定源码文件经 PowerShell Direct 的 SHA-256 校验传输，以及**默认只读** C++ 构建与 dry-run。实际回传标记：`A750_COMPILER_EXIT_CODE=0`、`A750_DEFAULT_DRYRUN_PASSED=True`、`A750_PROBE_HELP_ONLY_PASSED=True`、`A750F_BUILD_EXIT_CODE=0`、`A750F_PINNED_READONLY_BUILD_VERIFIED=True`。构建过程中没有定义 WFP 写入宏、没有生成 writer `.obj`，也未运行 `--lab-apply`；Guest 与宿主机验证的 VM 网络适配器均为 0，原 `CNG-WFP-Lab` 与基线检查点不变。
+
+实际 Guest 产物 SHA-256：只读 `CNG-WfpLab-READONLY.exe` 为 `0521E54C01251C91BB7A77C1DE7582FFB448A5E004702DF4B6FCF3243B0A686A`；回环 `CNG-LabProbe.exe` 为 `9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF`。Probe 只运行了 `--help`，没有执行连接测试。**没有在这个新 Guest 中实际添加、读取、命中过或撤销 WFP filter；当前编译与 dry-run PASS 不构成真实拦截验证、生产许可或防直连证明。生产仍为 NO-GO。**
+
+权威最新证据：[A.7.50 完整实测记录](../A750-ZERO-NIC-MSVC-SMOKE-AND-READONLY-SOURCE-BUILD-2026-10-29.md)；新只读构建入口：[`A750-READONLY-COMPILE-DRYRUN-VM-ONLY.ps1`](A750-READONLY-COMPILE-DRYRUN-VM-ONLY.ps1)。**禁止按下方历史命令直接运行 `BUILD-AND-DRYRUN-VM-ONLY.ps1`**：旧脚本包含未经本阶段批准的 WFP writer 对象编译分支，且与目前源码的双重编译标志不一致。下一项涉及任何 WFP filter 写入或 `--lab-apply` 时，必须另行完成 Scope/Rollback/Evidence 审查并取得本次明确授权；此记录不能自动授权。
+
+---
 # Claude Network Guard v3.1.4 — WFP isolated lab FIX1
 
 **SOURCE ONLY. Not Windows-compiled or WFP-runtime-validated in this package.**
