@@ -6,12 +6,12 @@ $ErrorActionPreference = 'Stop'
 Import-Module Hyper-V -ErrorAction Stop
 
 $repo = 'KleeCat/claude-network-guard'
-$runId = 40865893508
+$runId = 40873436580
 $artifactName = 'p0g2-readonly-observer'
-$expectedExeSha256 = '392ED03872EF5B8A210AD482B0A95B98D5AC9B6DBEF9B8638E05B5B7C00CB516'
-$expectedExeBytes = 287232
-$expectedSourceSha256 = '4F971A3A05BBE077F59D739AF16F1A69AFD364756430A2DCCF8C90AC6B27BC12'
-$expectedSourceBytes = 16321
+$expectedExeSha256 = 'F4DF5D4FB637F05EBD4512820473DD66CD58CD5164A8FDECF9852479F82F0A3F'
+$expectedExeBytes = 289792
+$expectedSourceSha256 = '201E3FDD0BED505D8D40BBD107C57FC265B51AA38487F2F6510D0D4080530711'
+$expectedSourceBytes = 16693
 $vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
 $disk = 'D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx'
 $baselineCheckpointId = 'b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f'
@@ -83,6 +83,7 @@ if ($manifest -cnotcontains ('SHA256=' + $expectedExeSha256) -or
     $manifest -cnotcontains ('BYTES=' + $expectedExeBytes) -or
     $manifest -cnotcontains ('SOURCE_SHA256=' + $expectedSourceSha256) -or
     $manifest -cnotcontains ('SOURCE_BYTES=' + $expectedSourceBytes) -or
+    $manifest -cnotcontains ('RUN_ID=' + $runId) -or
     $manifest -cnotcontains 'LINKED_NOT_RUN=True' -or
     $manifest -cnotcontains 'WFP_WRITES=0' -or
     $manifest -cnotcontains 'OPTION_WRITES=0' -or
