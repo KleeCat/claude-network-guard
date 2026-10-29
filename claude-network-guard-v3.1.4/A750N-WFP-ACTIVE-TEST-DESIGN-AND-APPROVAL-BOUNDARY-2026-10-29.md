@@ -18,11 +18,11 @@ Actual operator transcript: HOST preflight passed; original A.7.50O stopped at `
 A.7.50O2 was subsequently executed: both pinned snapshots were captured and the final isolation guard passed, but literal element counters returned zero and the overall diagnostic aborted. Prepared [A.7.50O3 analysis record](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) and [pinned script](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1) to analyze the existing XML without another capture. No WFP mutation is involved; A.7.32 authorization remains `NOT_GRANTED`, production NO-GO.
 
 ---
-## A.7.50O2：修正多根 XML 解析并保留首次失败现场（待执行）
+## Historical record: A.7.50O2 XML fragment recovery (executed; overall diagnostic stopped on old counter logic)
 
 原 A.7.50O 实际运行已通过 HOST 预检，但 `XmlDocument.Load` 因 WFP 状态文件含多个根元素而失败；第二份快照和最终 HOST guard 未完成。原 Guest 证据目录 `%LOCALAPPDATA%\CNG-A750O-WfpStateStability` 保留，原脚本不得重跑。
 
-A.7.50O2 已实际生成两份快照并通过最终隔离复核，但字面元素计数器返回 0，整体诊断中止。已准备 [A.7.50O3 分析记录](A750O3-READONLY-SNAPSHOT-DIFF-ANALYSIS-PREPARED-2026-10-29.md) 和 [固定哈希脚本](wfp_lab/A750O3-HOST-READONLY-SNAPSHOT-DIFF-ANALYSIS.ps1)，只分析现有 XML，不重新采集。WFP writer 仍未授权，生产 NO-GO。
+A.7.50O2 在独立目录中生成两份快照并通过最终隔离复核，但旧字面元素计数器返回 0，整体验收中止。O3 和 O31 随后已实际完成现有快照差异分析；当前下一步为 [A.7.50O32 逐对象内容比较](A750O32-POLICY-OBJECT-MULTISET-DIFF-PREPARED-2026-10-29.md) 与 [固定哈希脚本](wfp_lab/A750O32-HOST-READONLY-POLICY-OBJECT-DIFF.ps1)。WFP writer 仍未授权，生产 NO-GO。
 # A.7.50N — WFP active-filter test design review after actual L1 + AppID identity PASS
 
 **2026-10-29 JST. STATIC REVIEW ONLY. No WFP writer compiled/run, no filter/provider/sublayer writes, no audit/netevents changes, no VM/host mutation. A.7.32 authorization remains `NOT_GRANTED`; production NO-GO.**
