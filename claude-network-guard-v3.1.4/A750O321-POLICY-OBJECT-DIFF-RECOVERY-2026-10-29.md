@@ -1,3 +1,9 @@
+# Latest follow-up: O322 actual aggregate digest PASS
+
+O322 was subsequently executed against the same two snapshots. All six per-section canonical digests matched, and the aggregate digest matched across both snapshots: `5AFC384A8E43B97DD2CBF4B437E5B46EC35575F782EF76AE5ACC5B1A872B2473`. Full evidence: [O322 actual result](A750O322-CANONICAL-POLICY-STATE-DIGEST-RESULT-2026-10-29.md). The digest is a six-policy-collection-plus-netevents fingerprint, not a full WFP-state hash. The approval manifest remains `NOT_GRANTED`; next safe action is [P0G1 read-only GUID collision preflight](wfp_lab/A750P0G1-HOST-READONLY-GUID-COLLISION-PREFLIGHT.ps1), with the case-scope draft at [P0 scope/schema draft](A750P0-CASE-SCOPE-AND-OBJECT-SCHEMA-DRAFT-2026-10-29.md).
+
+---
+
 # A.7.50O321 — ACTUAL PASS: canonical per-object comparison of existing WFP snapshots
 
 **2026-10-29 JST. ACTUAL USER-RUN COMPLETED.** The pinned script was executed in the disposable offline Guest. Expected collection counts matched, all six canonical item-hash multisets matched, and the final HOST/Guest isolation guard passed. This closes the two-snapshot read-only policy-object consistency check; it does not authorize or prove active-filter behavior.
