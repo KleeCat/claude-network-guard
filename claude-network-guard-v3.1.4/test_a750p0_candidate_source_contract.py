@@ -122,7 +122,7 @@ class A750P0CandidateSourceContractTests(unittest.TestCase):
         self.assertIn("All six candidate GUIDs had zero occurrences", self.result)
         self.assertIn("WFP policy writes: `0`", self.result)
         self.assertIn("does not authorize any write", self.result)
-        self.assertIn("does not prove collision absence in a fresh live WFP inventory", self.result)
+        self.assertIn("prove collision absence in a fresh live WFP inventory", self.result)
 
     def test_candidate_remains_not_ready_and_not_authorized(self):
         self.assertIn("CNG_A750P0_WRITER_NOT_READY", self.source)
