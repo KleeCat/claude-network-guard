@@ -48,3 +48,44 @@ A749_ABORT_INSTALL_EXIT_NONZERO_INSPECT_BEFORE_RETRY
 Do not rerun A.7.49 blindly, add networking to Guest, modify the layout, delete partial installed files or restore the snapshot. Next is read-only Guest inventory of VS installer files, vswhere instance status, relevant local layout bootstrap/installer payloads, latest dd_bootstrapper/dd_client/dd_setup logs, and current zero NIC/VM/checkpoint/original Lab. Avoid uploading raw logs without checking for sensitive paths, account names, or tokens; present only diagnostic redacted lines. Investigate why the bootstrapper required an installer download offline and design a separately gated remediation if warranted.
 
 State: `A749_PREFLIGHT_PASS=True`; `A749_INSTALLER_EXIT_CODE=5003`; `A749_INSTALL_STATUS=UNKNOWN_PARTIAL_OR_FAILED`; `A749_POSTINSTALL_NOT_RUN`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
+
+## A.7.49D actual read-only Guest diagnosis — trust-chain failure identified
+
+Actual Guest HOST PowerShell Direct inventory confirmed identity/zero NIC/checkpoint/original-Lab guard before querying installer state:
+
+```text
+A749D_HOST_PREFLIGHT_PASSED=True
+GuestPhysicalAdapterCount: 0
+GuestFreeGiB: 36.68
+LayoutExists: true
+LayoutOpcFiles: [vs_installer.opc]
+InstallerDirectoryExists: false
+InstallerSetupExists: false
+VswhereExists: false
+BuildToolsInstallDirectoryExists: false
+VisualStudioInstances: []
+CompilerPaths: []
+SDKIncludeVersions: []
+SDKLibVersions: []
+InstallerRelatedProcesses: []
+```
+
+The sole relevant `dd_bootstrapper_20261029100637.log`, at 2026-10-29 10:06:38 (machine local), reported:
+
+```text
+NoWeb or OfflineFilePath specified, skipping latest installer feed check.
+Existing client is unsupported: C:\Program Files (x86)\Microsoft Visual Studio\Installer\setup.exe does not exist.
+Using Offline package: [USER_PROFILE]\AppData\Local\CNG-A748-VSBT22\vs_installer.opc
+Certificate is invalid: [USER_PROFILE]\AppData\Local\CNG-A748-VSBT22\vs_installer.opc
+Error: Unable to verify the certificate: InvalidCertificate
+Error 0x80131509: Signature verification failed. Error: Unable to verify the integrity of the installation files: the certificate could not be verified.
+Bootstrapper failed with known error.
+```
+
+**Root-cause class confirmed:** offline installer certificate/signature validation failed for the local `vs_installer.opc`. The log does not show a missing C++ compiler package or an actual fetch attempt; instead it explicitly skipped the feed, selected the local OPC, and rejected its certificate. The VS installer is not yet installed and there is no partially installed MSVC or SDK.
+
+**Official Microsoft remediation guidance**: [Install certificates required for Visual Studio offline installation](https://learn.microsoft.com/en-us/visualstudio/install/install-certificates-for-visual-studio-offline?view=visualstudio) states offline Windows machines may lack up-to-date Microsoft root/intermediate trust. A Visual Studio layout has `certificates` containing `manifestRootCertificate.cer` (Microsoft Root Certificate Authority 2011), `manifestCounterSignRootCertificate.cer` and `vs_installer_opc.RootCertificate.cer` (Microsoft Root Certificate Authority 2010); supported offline setup can import vetted layout certificates into LocalMachine Root, using e.g. `certutil -addstore -f Root <file>`. This changes the **Guest machine-wide root trust store**, so DO NOT blindly import until confirming the Guest clock, exact certificates' issuer/subject/thumbprints, validity dates and which roots are missing, plus the layout copy's integrity. No certificate import has been executed.
+
+Next is a read-only PowerShell Direct compare of Guest wall/UTC clock, the `certificates` folder cert metadata, Guest machine Root and CA trust-store membership by exact thumbprint, the original `vs_installer.opc` presence, and zero Guest/HOST VM NIC/unchanged checkpoint and original Lab. Avoid disabling certificate signature checks, broad trust-store edits, Guest networking, repeated installers or snapshot restore. If root trust is missing, present an explicitly scoped and verifiable Guest-only import plan for only official layout roots; then independently recheck trust and only later retry the guest installer with preflight.
+
+Current: `A749_CERT_INVALID_OFFLINE_OPC=True`; `A749_TOOLCHAIN_NOT_INSTALLED`; `A749D_READONLY_PASS`; `WFP_NOT_RUN`; `PRODUCTION_NO_GO`.
