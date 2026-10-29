@@ -202,7 +202,16 @@ finally {
     $stopped = $server.Stop()
     Write-Host ('A750H_TEST_SERVER_STOPPED=' + $stopped)
 }
+$tcpLeft = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object {
+    ($_.LocalAddress -eq '127.0.0.1' -or $_.LocalAddress -eq '::1') -and
+    ($_.LocalPort -eq 7898 -or $_.LocalPort -eq 7899)
+})
+$udpLeft = @(Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object {
+    ($_.LocalAddress -eq '127.0.0.1' -or $_.LocalAddress -eq '::1') -and $_.LocalPort -eq 7898
+})
+Write-Host ('A750H_TEST_PORTS_STILL_BOUND=' + ($tcpLeft.Count + $udpLeft.Count))
 if (-not $stopped -or $server.Errors.Count -ne 0 -or $all.Count -ne 5 -or
+    ($tcpLeft.Count + $udpLeft.Count) -ne 0 -or
     @(Get-NetAdapter -Physical -ErrorAction Stop).Count -ne 0) {
     throw 'A750H_ABORT_POSTCHECK'
 }
