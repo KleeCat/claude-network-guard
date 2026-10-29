@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set -eu
-          wf=".github/workflows/cng-v314-a750p0-candidate-source-contract.yml"
+          wf="$GITHUB_WORKSPACE/.github/workflows/cng-v314-a750p0-candidate-source-contract.yml"
           backup="$RUNNER_TEMP/a750p0-workflow-original.yml"
           cp "$wf" "$backup"
           restore() { cp "$backup" "$wf"; }
