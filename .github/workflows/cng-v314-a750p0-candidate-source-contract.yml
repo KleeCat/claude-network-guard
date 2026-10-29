@@ -1,4 +1,4 @@
-# One-shot bootstrap trigger is removed immediately after the static/read-only compile run.
+# One-shot bootstrap trigger is removed immediately after the static/read-only compile run; no writer build is allowed.
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
