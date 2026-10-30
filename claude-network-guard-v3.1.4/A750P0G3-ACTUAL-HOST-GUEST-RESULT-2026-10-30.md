@@ -10,3 +10,12 @@ WFP writer: NOT RUN. Audit policy changes: NONE AUTHORIZED. Current authorizatio
 ## 2026-10-30T08:03Z operator rerun — diagnostic gap
 
 The operator reran the HASH-PINNED, READ-ONLY P0G3 launcher. HOST/Guest integrity, identity and final isolation checks all passed; Guest physical NIC count remained zero. Result was `UNAVAILABLE_OR_INCONCLUSIVE / READ_ONLY_QUERY_FAILED` with `FAILURE_STAGE=CONNECTION_AUDITPOL` and `QUERY_ERROR_CODE=NONE`. This last marker is a diagnostic defect, not proof of an empty Security log: metadata/event queries never ran. The next revision supplies a non-NONE fallback error code, safe exception kind/source line and Windows PowerShell 5.1/7 synthetic behavior regression; until its CI completes, no further HOST/Guest execution should occur. WFP writer remains NOT AUTHORIZED.
+
+
+### Post-failure diagnostic regression and CI — 2026-10-30
+
+After the operator's 08:03Z read-only run, the diagnostic fallback was corrected: `P0G3_QUERY_ERROR_CODE` cannot remain `NONE` after an exception. The observer now reports fixed-enum `P0G3_ERROR_KIND` and bounded `P0G3_FAILURE_SOURCE_LINE` without raw exception text, file paths, invocation arguments, or event data. The HOST validates those fields and refuses contradictory summaries.
+
+CI [41024461588](https://github.com/KleeCat/claude-network-guard/actions/runs/41024461588) **PASSED**: 196 Ubuntu unit/source/approval/guardrail tests, Windows PowerShell 5.1 and PowerShell 7 synthetic behavior regression, PowerShell parser checks, read-only MSVC compile/link/import inspection, and P0G2 artifact provenance checks. The synthetic tests do not access the Guest or real auditpol/Security-log contents, so the original Guest-side cause is *still unknown*. The workflow trigger was immediately restored to `workflow_dispatch` only; PR #1 remains Draft. The tested HOST source was SHA-256 `FD1D5FAF9945E0FFE14D487BDD80E91A75AEB88A34402E878965EE1860B03E1F` (15,460 bytes, Git blob `0aa549cdb6c446012a533582c85aa0e7481d59a6`); observer SHA-256 `212715CEF52E6678074D5A04EF52FB58F9D048AF960754FA710D7B8F96E4A792` (16,181 bytes, Git blob `9e7b27de920876ab5bae5a61cea8630e860d8895`). No WFP writer, audit-policy mutation, WFP option changes or Guest-network activity has been authorized.
+
+Next operator interaction is one paste-only, in-memory, immutable-source-pinned PowerShell launcher with local Guest credential entry. Do not ask the operator to download or save a separate .ps1 file.
