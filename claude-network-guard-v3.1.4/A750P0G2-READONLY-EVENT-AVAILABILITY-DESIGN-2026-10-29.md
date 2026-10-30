@@ -72,7 +72,7 @@ The operator ran the exact pinned launcher and it completed successfully. See [t
 - Terminal classification: `NO_USABLE_EXISTING_EVENTS`; no classify-drop/allow events, no correlatable target/non-target events, and no attribution claim.
 - API cleanup, final Guest guard and final HOST isolation guard all passed. WFP policy writes, WFP option writes and network probes were all zero.
 
-This proves only that the read-only net-event enumerator returned no records for that bounded window. It does not prove that all WFP telemetry sources are unavailable, nor does it justify changing the audit policy or event-collection options. A separate read-only review of already-existing Security-log WFP audit events is a possible next repository-only design; if existing audit settings are disabled or logs have no records, the correct result remains unavailable/inconclusive. No audit policy changes are authorized.
+This proves only that the read-only net-event enumerator returned no records for that bounded window. It does not prove that all WFP telemetry sources are unavailable, nor does it justify changing the audit policy or event-collection options. A separate [P0G3 read-only review of already-existing Security-log WFP audit events](A750P0G3-SECURITY-AUDIT-AVAILABILITY-DESIGN-2026-10-30.md) is now designed and source-pinned. It inspects existing audit subcategory states and Security events 5152/5153/5156/5157 without changing audit policy; if settings are disabled or logs have no records, the correct result remains unavailable/inconclusive. No audit policy changes are authorized.
 
 ## Required sequence
 
