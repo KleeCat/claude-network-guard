@@ -32,6 +32,42 @@ $h='"Machine Name","Policy Target","Subcategory","Subcategory GUID","Inclusion S
 $r='"VM","System","Filtering Platform Connection","{0CCE9226-69AE-11D9-BED3-505054503030}","Success and Failure","No Auditing"'
 $script:csv=[string[]]@($h,$r)
 Assert-Equal (ConvertFrom-AuditPolicyReport -Lines $script:csv -Guid $guid) 'SUCCESS_AND_FAILURE' 'INCLUSION'
+# Read-only native Windows auditpol smoke on the disposable CI runner.
+# No Security log events are accessed and no policy is changed.
+try {
+    $nativeState = Get-AuditSubcategoryState -Guid $guid
+    if ($nativeState -cnotin @('NONE','SUCCESS','FAILURE','SUCCESS_AND_FAILURE','UNKNOWN')) {
+        throw 'P0G3_SYNTH_BAD_NATIVE_STATE'
+    }
+    Write-Host 'P0G3_NATIVE_CI_AUDITPOL_READONLY=PASSED'
+} catch {
+    $kind = [string]$_.Exception.GetType().Name
+    if ($kind -match '^ParameterBinding') { throw 'P0G3_NATIVE_CI_BINDING_FAILURE' }
+    $code = [string]$_.Exception.Message
+    if ($code -notmatch '^P0G3_[A-Z0-9_]+$') { throw 'P0G3_NATIVE_CI_UNCLASSIFIED_FAILURE' }
+    Write-Host ('P0G3_NATIVE_CI_AUDITPOL_READONLY_UNAVAILABLE=' + $code)
+}
+# Empty native output can never reach the mandatory CSV parser as a null value.
+function Invoke-P0G3AuditpolQuery {
+    param([string]$Guid)
+    [pscustomobject]@{ ExitCode=0; Lines=$null }
+}
+try {
+    $null=Get-AuditSubcategoryState -Guid $guid
+    throw 'P0G3_SYNTH_NULL_NOT_REJECTED'
+} catch {
+    if ([string]$_.Exception.Message -cne 'P0G3_AUDITPOL_OUTPUT_MISSING') { throw }
+}
+function Invoke-P0G3AuditpolQuery {
+    param([string]$Guid)
+    [pscustomobject]@{ ExitCode=0; Lines=[string[]]@() }
+}
+try {
+    $null=Get-AuditSubcategoryState -Guid $guid
+    throw 'P0G3_SYNTH_EMPTY_NOT_REJECTED'
+} catch {
+    if ([string]$_.Exception.Message -cne 'P0G3_AUDITPOL_OUTPUT_MISSING') { throw }
+}
 function Invoke-P0G3AuditpolQuery {
     param([string]$Guid)
     [pscustomobject]@{ ExitCode=0; Lines=[string[]]$script:csv }
@@ -45,6 +81,7 @@ $m=As-Map -Items @(Invoke-P0G3Observation)
 Assert-Equal $m['P0G3_REASON'] 'READ_ONLY_QUERY_FAILED' 'FAILURE_REASON'
 Assert-Equal $m['P0G3_FAILURE_STAGE'] 'CONNECTION_AUDITPOL' 'FAILURE_STAGE'
 Assert-Equal $m['P0G3_QUERY_ERROR_CODE'] 'UNCLASSIFIED' 'UNKNOWN_CODE'
+Assert-Equal $m['P0G3_ERROR_PARAMETER'] 'OTHER' 'FALLBACK_PARAMETER'
 if ($m['P0G3_ERROR_KIND'] -ceq 'NONE') { throw 'P0G3_SYNTH_MISSING_ERROR_KIND' }
 Assert-Equal $m['P0G3_SECURITY_LOG_ENABLED'] 'UNKNOWN' 'UNOBSERVED_METADATA'
 Assert-Equal $m['P0G3_EVENT_QUERY_COMPLETED'] 'false' 'EVENT_QUERY_NOT_EXECUTED'
@@ -71,4 +108,5 @@ Assert-Equal $m['P0G3_CLASSIFICATION'] 'NO_USABLE_EXISTING_AUDIT_EVENTS' 'EMPTY_
 Assert-Equal $m['P0G3_SECURITY_LOG_ENABLED'] 'true' 'LOG_IS_ENABLED'
 Assert-Equal $m['P0G3_EVENT_QUERY_COMPLETED'] 'true' 'COMPLETED_QUERY'
 Assert-Equal $m['P0G3_QUERY_ERROR_CODE'] 'NONE' 'SUCCESS_CODE'
+Assert-Equal $m['P0G3_ERROR_PARAMETER'] 'NONE' 'SUCCESS_PARAMETER'
 Write-Host 'P0G3_WINPS_SYNTHETIC_BEHAVIOR_PASSED=True'

@@ -10,8 +10,8 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "212715CEF52E6678074D5A04EF52FB58F9D048AF960754FA710D7B8F96E4A792"
-OBSERVER_BYTES = 16181
+OBSERVER_SHA256 = "E988E9C4D04B928B4E4B439FA9AC6397979BFB762A6E5ADB93BA7C98DFEED50E"
+OBSERVER_BYTES = 17242
 
 
 class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
@@ -74,6 +74,9 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertIn("$queryErrorCode = 'UNCLASSIFIED'", BODY)
         self.assertIn("P0G3_ERROR_KIND=", BODY)
         self.assertIn("P0G3_FAILURE_SOURCE_LINE=", BODY)
+        self.assertIn("P0G3_ERROR_PARAMETER=", BODY)
+        self.assertIn("P0G3_AUDITPOL_OUTPUT_MISSING", BODY)
+        self.assertIn("if ($null -eq $result.Lines)", BODY)
 
     def test_reads_only_security_log_wfp_event_ids(self):
         self.assertIn("Get-WinEvent -ListLog 'Security'", BODY)
