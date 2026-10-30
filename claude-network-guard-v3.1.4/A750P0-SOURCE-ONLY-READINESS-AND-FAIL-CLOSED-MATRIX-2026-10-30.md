@@ -58,6 +58,10 @@ P0G2 passive WFP net-events and P0G3 passive Security-audit events did **not** d
 
 The existing [A732 manifest](a732_wfp_guest_approval_manifest.json) remains `NOT_GRANTED`; no `--lab-apply`, writer-enabled compilation, WFP object/option writes, Guest network changes or production promotion is authorized. The [P0G3 evidence decision packet](A750P0G3-EVIDENCE-DECISION-GATE-2026-10-30.md) records the permitted alternatives.
 
+## Failure-injection source contract (proposed, not executed)
+
+The [26-case failure-injection specification](a750p0_source_only_failure_injection_contract.json) and its [pure-Python regression suite](test_a750p0_source_only_failure_injection_contract.py) pin the exact immutable candidate, A732 approval manifest and 30-case phase plan. They classify prewrite failures, transaction failures, active-case mismatches, independent close/absence failures, recovery mismatches and unavailable independent Security audit evidence. Every row is `NOT_RUN`; the contract forbids launching new probes after the first mismatch, preserves primary and secondary cleanup errors separately, requires a new independent six-key absence read and never infers a hard deadline, event attribution or production readiness. No guest command, writer, audit setting, network probe or WFP mutation is created by these source-only files.
+
 ## Next repository-only work
 
 1. Define immutable listener ownership/health and typed output/WSA contracts for all 30 proposed matrix cells, without running them.
