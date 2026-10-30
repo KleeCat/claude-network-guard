@@ -45,6 +45,8 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertIn("$maxEvents = 128", BODY)
         self.assertIn("$fetchLimit = $maxEvents + 1", BODY)
         self.assertIn("EVENT_CAP_REACHED", BODY)
+        self.assertIn("AUDIT_POLICY_STATE_UNKNOWN", BODY)
+        self.assertIn("READ_ONLY_QUERY_FAILED", BODY)
         self.assertIn("$truncated = $true", BODY)
 
     def test_required_typed_fields_and_filter_layer_ids_are_checked(self):
@@ -56,6 +58,7 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
                 self.assertIn("'" + field + "'", BODY)
         self.assertIn("P0G3_DROP_EVENTS_WITH_NONZERO_FILTER_AND_LAYER", BODY)
         self.assertIn("Test-NonZeroUInt64", BODY)
+        self.assertIn("$null -ne $event.TimeCreated -and $null -ne $event.RecordId", BODY)
 
     def test_no_policy_or_wfp_mutation_or_network_probe_apis(self):
         forbidden = (
