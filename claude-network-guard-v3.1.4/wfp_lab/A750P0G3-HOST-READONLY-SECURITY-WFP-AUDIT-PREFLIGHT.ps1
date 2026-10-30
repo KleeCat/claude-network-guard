@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 Import-Module Hyper-V -ErrorAction Stop
 
 $repo = 'KleeCat/claude-network-guard'
-$observerRef = 'fa608e7b28d2cc2adc44f777ac1ba8f1faa1daba'
+$observerRef = 'b2db0a53843d029cc3232045c619eaf4e54d4072'
 $observerPath = 'claude-network-guard-v3.1.4/wfp_lab/A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1'
 $expectedObserverBlob = 'ce83b06d269e077903c3248fd57ee21596f93320'
 $expectedObserverBytes = 8686
