@@ -20,46 +20,106 @@ function ConvertFrom-AuditPolicyReport {
     # The ordinal layout is stable: GUID is column 4, inclusion is column 5.
     # Re-apply neutral headers so localized header names never become parser keys.
     $headerLine = [string]$csvLines[0]
-    $columnCount = 1
-    $insideQuotes = $false
-    for ($i = 0; $i -lt $headerLine.Length; $i++) {
-        if ($headerLine[$i] -eq '"') {
-            if ($insideQuotes -and $i + 1 -lt $headerLine.Length -and $headerLine[$i + 1] -eq '"') {
-                ++$i
-            } else {
-                $insideQuotes = -not $insideQuotes
-            }
-        } elseif ($headerLine[$i] -eq ',' -and -not $insideQuotes) {
-            ++$columnCount
-        }
-    }
-    $script:P0G3AuditpolColumnCount = [string]$columnCount
     $dataLines = [string[]]@($csvLines | Select-Object -Skip 1)
     $script:P0G3AuditpolDataRows = [string]$dataLines.Length
-    if ($insideQuotes) { throw 'P0G3_AUDITPOL_CSV_PARSE_FAILED' }
-    if ($columnCount -lt 5 -or $columnCount -gt 7) {
-        throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID'
-    }
+    $firstDataLine = [string]$dataLines[0]
+    $script:P0G3AuditpolHeaderLength = [string]$headerLine.Length
+    $script:P0G3AuditpolFirstDataLength = [string]$firstDataLine.Length
+    $script:P0G3AuditpolHeaderHasNul = $headerLine.Contains([char]0).ToString().ToLowerInvariant()
+    $script:P0G3AuditpolDataHasNul = $firstDataLine.Contains([char]0).ToString().ToLowerInvariant()
+    $script:P0G3AuditpolFirstDataHasGuid = (
+        $firstDataLine.IndexOf($requested.ToString('D'),[StringComparison]::OrdinalIgnoreCase) -ge 0
+    ).ToString().ToLowerInvariant()
+    $script:P0G3AuditpolHeaderDelimiter = 'NONE'
+    $script:P0G3AuditpolDataDelimiter = 'NONE'
+    $script:P0G3AuditpolColumnCount = '1'
+    $script:P0G3AuditpolFirstDataColumns = '1'
     if ($dataLines.Length -lt 1) { throw 'P0G3_AUDITPOL_CSV_EMPTY' }
 
-    foreach ($dataLine in $dataLines) {
-        $rowColumns = 1
-        $rowInsideQuotes = $false
-        for ($i = 0; $i -lt $dataLine.Length; $i++) {
-            if ($dataLine[$i] -eq '"') {
-                if ($rowInsideQuotes -and $i + 1 -lt $dataLine.Length -and $dataLine[$i + 1] -eq '"') {
-                    ++$i
-                } else {
-                    $rowInsideQuotes = -not $rowInsideQuotes
-                }
-            } elseif ($dataLine[$i] -eq ',' -and -not $rowInsideQuotes) {
-                ++$rowColumns
+    # This observer must never export raw CSV, hostnames, subcategory names,
+    # or native stderr. Only enum/count/boolean shape diagnostics are output.
+    $delimiterCandidates = @(
+        [pscustomobject]@{ Label='COMMA'; Character=[char]',' }
+        [pscustomobject]@{ Label='SEMICOLON'; Character=[char]';' }
+        [pscustomobject]@{ Label='TAB'; Character=[char]9 }
+        [pscustomobject]@{ Label='FULLWIDTH_COMMA'; Character=[char]0xFF0C }
+    )
+    $validCandidates = @()
+    $bestHeaderColumns = 1
+    $bestFirstDataColumns = 1
+    foreach ($candidate in $delimiterCandidates) {
+        $separator = [char]$candidate.Character
+        $headerColumns = 1
+        $headerQuoted = $false
+        for ($i = 0; $i -lt $headerLine.Length; $i++) {
+            if ($headerLine[$i] -eq '"') {
+                if ($headerQuoted -and $i + 1 -lt $headerLine.Length -and
+                    $headerLine[$i + 1] -eq '"') { ++$i }
+                else { $headerQuoted = -not $headerQuoted }
+            } elseif ($headerLine[$i] -eq $separator -and -not $headerQuoted) {
+                ++$headerColumns
             }
         }
-        if ($rowInsideQuotes -or $rowColumns -ne $columnCount) {
-            throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID'
+        if ($headerColumns -gt $bestHeaderColumns) {
+            $bestHeaderColumns = $headerColumns
+            $script:P0G3AuditpolHeaderDelimiter = [string]$candidate.Label
+        }
+        $firstDataColumns = 1
+        $firstDataQuoted = $false
+        for ($i = 0; $i -lt $firstDataLine.Length; $i++) {
+            if ($firstDataLine[$i] -eq '"') {
+                if ($firstDataQuoted -and $i + 1 -lt $firstDataLine.Length -and
+                    $firstDataLine[$i + 1] -eq '"') { ++$i }
+                else { $firstDataQuoted = -not $firstDataQuoted }
+            } elseif ($firstDataLine[$i] -eq $separator -and -not $firstDataQuoted) {
+                ++$firstDataColumns
+            }
+        }
+        if ($firstDataColumns -gt $bestFirstDataColumns) {
+            $bestFirstDataColumns = $firstDataColumns
+            $script:P0G3AuditpolDataDelimiter = [string]$candidate.Label
+        }
+        if ($headerQuoted -or $firstDataQuoted -or
+            $headerColumns -lt 5 -or $headerColumns -gt 7 -or
+            $headerColumns -ne $firstDataColumns) { continue }
+        $allRowsValid = $true
+        foreach ($dataLine in $dataLines) {
+            $rowColumns = 1
+            $rowQuoted = $false
+            for ($i = 0; $i -lt $dataLine.Length; $i++) {
+                if ($dataLine[$i] -eq '"') {
+                    if ($rowQuoted -and $i + 1 -lt $dataLine.Length -and
+                        $dataLine[$i + 1] -eq '"') { ++$i }
+                    else { $rowQuoted = -not $rowQuoted }
+                } elseif ($dataLine[$i] -eq $separator -and -not $rowQuoted) {
+                    ++$rowColumns
+                }
+            }
+            if ($rowQuoted -or $rowColumns -ne $headerColumns) {
+                $allRowsValid = $false
+                break
+            }
+        }
+        if ($allRowsValid) {
+            $validCandidates += [pscustomobject]@{
+                Label=[string]$candidate.Label
+                Character=$separator
+                Columns=$headerColumns
+            }
         }
     }
+    $script:P0G3AuditpolColumnCount = [string]$bestHeaderColumns
+    $script:P0G3AuditpolFirstDataColumns = [string]$bestFirstDataColumns
+    if ($validCandidates.Count -ne 1) {
+        throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID'
+    }
+    $selected = $validCandidates[0]
+    $script:P0G3AuditpolColumnCount = [string]$selected.Columns
+    $script:P0G3AuditpolFirstDataColumns = [string]$selected.Columns
+    $script:P0G3AuditpolHeaderDelimiter = [string]$selected.Label
+    $script:P0G3AuditpolDataDelimiter = [string]$selected.Label
+    $columnCount = [int]$selected.Columns
+    $delimiter = [char]$selected.Character
 
     $knownHeaders = @(
         'Machine Name','Policy Target','Subcategory','Subcategory GUID',
@@ -67,7 +127,7 @@ function ConvertFrom-AuditPolicyReport {
     )
     $headers = [string[]]@($knownHeaders[0..($columnCount - 1)])
     try {
-        $rows = @($dataLines | ConvertFrom-Csv -Header $headers -ErrorAction Stop -WarningAction Stop)
+        $rows = @($dataLines | ConvertFrom-Csv -Header $headers -Delimiter $delimiter -ErrorAction Stop -WarningAction Stop)
     } catch { throw 'P0G3_AUDITPOL_CSV_PARSE_FAILED' }
     if ($rows.Count -lt 1) { throw 'P0G3_AUDITPOL_CSV_EMPTY' }
     $matched = @()
@@ -183,6 +243,14 @@ $errorParameter = 'NONE'
 $failureSourceLine = 0
 $script:P0G3AuditpolColumnCount = 'UNKNOWN'
 $script:P0G3AuditpolDataRows = 'UNKNOWN'
+$script:P0G3AuditpolHeaderDelimiter = 'UNKNOWN'
+$script:P0G3AuditpolDataDelimiter = 'UNKNOWN'
+$script:P0G3AuditpolFirstDataColumns = 'UNKNOWN'
+$script:P0G3AuditpolHeaderLength = 'UNKNOWN'
+$script:P0G3AuditpolFirstDataLength = 'UNKNOWN'
+$script:P0G3AuditpolHeaderHasNul = 'UNKNOWN'
+$script:P0G3AuditpolDataHasNul = 'UNKNOWN'
+$script:P0G3AuditpolFirstDataHasGuid = 'UNKNOWN'
 $classification = 'UNAVAILABLE_OR_INCONCLUSIVE'
 $reason = 'NOT_COMPLETED'
 
@@ -389,6 +457,14 @@ Write-Output ('P0G3_ERROR_PARAMETER=' + $errorParameter)
 Write-Output ('P0G3_FAILURE_SOURCE_LINE=' + $failureSourceLine)
 Write-Output ('P0G3_AUDITPOL_COLUMN_COUNT=' + $script:P0G3AuditpolColumnCount)
 Write-Output ('P0G3_AUDITPOL_DATA_ROWS=' + $script:P0G3AuditpolDataRows)
+Write-Output ('P0G3_AUDITPOL_HEADER_DELIMITER=' + $script:P0G3AuditpolHeaderDelimiter)
+Write-Output ('P0G3_AUDITPOL_DATA_DELIMITER=' + $script:P0G3AuditpolDataDelimiter)
+Write-Output ('P0G3_AUDITPOL_FIRST_DATA_COLUMNS=' + $script:P0G3AuditpolFirstDataColumns)
+Write-Output ('P0G3_AUDITPOL_HEADER_LENGTH=' + $script:P0G3AuditpolHeaderLength)
+Write-Output ('P0G3_AUDITPOL_FIRST_DATA_LENGTH=' + $script:P0G3AuditpolFirstDataLength)
+Write-Output ('P0G3_AUDITPOL_HEADER_HAS_NUL=' + $script:P0G3AuditpolHeaderHasNul)
+Write-Output ('P0G3_AUDITPOL_DATA_HAS_NUL=' + $script:P0G3AuditpolDataHasNul)
+Write-Output ('P0G3_AUDITPOL_FIRST_DATA_HAS_GUID=' + $script:P0G3AuditpolFirstDataHasGuid)
 Write-Output ('P0G3_SECURITY_LOG_METADATA_READ=' + $securityLogMetadataRead.ToString().ToLowerInvariant())
 Write-Output ('P0G3_EVENT_QUERY_COMPLETED=' + $eventQueryCompleted.ToString().ToLowerInvariant())
 Write-Output ('P0G3_WINDOW_SECONDS=' + $windowSeconds)
