@@ -123,6 +123,41 @@ try {
     if ([string]$_.Exception.Message -cne 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID') { throw }
 }
 $script:csv = [string[]]@($h,$r)
+
+# Alternate delimiters must pass strict row-width, GUID and inclusion checks.
+$semiHeader = $h.Replace(',', ';')
+$semiRow = $r.Replace(',', ';')
+$script:csv = [string[]]@($semiHeader,$semiRow)
+Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'SEMICOLON_CSV'
+Assert-Equal $script:P0G3AuditpolHeaderDelimiter 'SEMICOLON' 'SEMICOLON_HINT'
+Assert-Equal $script:P0G3AuditpolDataDelimiter 'SEMICOLON' 'SEMICOLON_DATA_HINT'
+
+$tabHeader = $h.Replace(',',[string][char]9)
+$tabRow = $r.Replace(',',[string][char]9)
+$script:csv = [string[]]@($tabHeader,$tabRow)
+Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'TAB_CSV'
+Assert-Equal $script:P0G3AuditpolHeaderDelimiter 'TAB' 'TAB_HINT'
+
+$fullwidthHeader = $h.Replace(',', [string][char]0xFF0C)
+$fullwidthRow = $r.Replace(',', [string][char]0xFF0C)
+$script:csv = [string[]]@($fullwidthHeader,$fullwidthRow)
+Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'FULLWIDTH_COMMA_CSV'
+Assert-Equal $script:P0G3AuditpolHeaderDelimiter 'FULLWIDTH_COMMA' 'FULLWIDTH_HINT'
+
+$script:csv = [string[]]@('not-a-csv-header', 'not-a-csv-row')
+try {
+    $null = Get-AuditSubcategoryState -Guid $guid
+    throw 'P0G3_SYNTH_UNRECOGNIZED_FORMAT_ACCEPTED'
+} catch {
+    if ([string]$_.Exception.Message -cne 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID') { throw }
+}
+Assert-Equal $script:P0G3AuditpolHeaderDelimiter 'NONE' 'UNRECOGNIZED_HEADER_HINT'
+Assert-Equal $script:P0G3AuditpolDataDelimiter 'NONE' 'UNRECOGNIZED_DATA_HINT'
+Assert-Equal $script:P0G3AuditpolColumnCount '1' 'UNRECOGNIZED_HEADER_COLUMNS'
+Assert-Equal $script:P0G3AuditpolFirstDataColumns '1' 'UNRECOGNIZED_DATA_COLUMNS'
+Assert-Equal $script:P0G3AuditpolFirstDataHasGuid 'false' 'UNRECOGNIZED_GUID_ABSENT'
+Assert-Equal $script:P0G3AuditpolHeaderHasNul 'false' 'UNRECOGNIZED_NO_NUL'
+$script:csv = [string[]]@($h,$r)
 function Get-AuditSubcategoryState {
     param([string]$Guid)
     throw 'synthetic failure'
@@ -136,6 +171,9 @@ if ($m['P0G3_ERROR_KIND'] -ceq 'NONE') { throw 'P0G3_SYNTH_MISSING_ERROR_KIND' }
 Assert-Equal $m['P0G3_SECURITY_LOG_ENABLED'] 'UNKNOWN' 'UNOBSERVED_METADATA'
 Assert-Equal $m['P0G3_AUDITPOL_COLUMN_COUNT'] 'UNKNOWN' 'NO_HEADER_ON_QUERY_FAILURE'
 Assert-Equal $m['P0G3_AUDITPOL_DATA_ROWS'] 'UNKNOWN' 'NO_ROWS_ON_QUERY_FAILURE'
+Assert-Equal $m['P0G3_AUDITPOL_HEADER_DELIMITER'] 'UNKNOWN' 'NO_HEADER_ON_QUERY_FAILURE'
+Assert-Equal $m['P0G3_AUDITPOL_DATA_DELIMITER'] 'UNKNOWN' 'NO_DATA_DELIMITER_ON_QUERY_FAILURE'
+Assert-Equal $m['P0G3_AUDITPOL_FIRST_DATA_HAS_GUID'] 'UNKNOWN' 'NO_GUID_SCAN_ON_QUERY_FAILURE'
 Assert-Equal $m['P0G3_EVENT_QUERY_COMPLETED'] 'false' 'EVENT_QUERY_NOT_EXECUTED'
 Assert-Equal $m['P0G3_RAW_EVENT_FIELDS_EXPORTED'] 'false' 'REDACTION'
 function Get-AuditSubcategoryState {

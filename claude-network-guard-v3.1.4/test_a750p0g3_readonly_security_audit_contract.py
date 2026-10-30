@@ -10,8 +10,8 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "760D555C4DAA2720A1032FD032C957DC4D31FEEF21E9B6C3F412187A7DCF1FAE"
-OBSERVER_BYTES = 19978
+OBSERVER_SHA256 = "0A8CBA016D3554BC0AB16F27D9F9DAB3802D32EA8BC07B42143262D19823CB7E"
+OBSERVER_BYTES = 24199
 
 
 class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
@@ -42,7 +42,12 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
     def test_auditpol_csv_parser_is_line_based_and_handles_guest_locale(self):
         self.assertIn("function ConvertFrom-AuditPolicyReport", BODY)
         self.assertIn("$dataLines | ConvertFrom-Csv -Header $headers", BODY)
-        self.assertIn("$columnCount -lt 5 -or $columnCount -gt 7", BODY)
+        self.assertIn("$headerColumns -lt 5 -or $headerColumns -gt 7", BODY)
+        self.assertIn("P0G3AuditpolHeaderDelimiter", BODY)
+        self.assertIn("P0G3AuditpolDataDelimiter", BODY)
+        self.assertIn("P0G3AuditpolFirstDataHasGuid", BODY)
+        self.assertIn("P0G3AuditpolHeaderHasNul", BODY)
+        self.assertIn("P0G3AuditpolFirstDataLength", BODY)
         self.assertIn("$script:P0G3AuditpolColumnCount", BODY)
         self.assertIn("'无审核' { return 'NONE' }", BODY)
         self.assertIn("'成功' { return 'SUCCESS' }", BODY)
@@ -86,6 +91,14 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertIn("if ($null -eq $result.Lines)", BODY)
         self.assertIn("P0G3_AUDITPOL_COLUMN_COUNT=", BODY)
         self.assertIn("P0G3_AUDITPOL_DATA_ROWS=", BODY)
+        self.assertIn("P0G3_AUDITPOL_HEADER_DELIMITER=", BODY)
+        self.assertIn("P0G3_AUDITPOL_DATA_DELIMITER=", BODY)
+        self.assertIn("P0G3_AUDITPOL_FIRST_DATA_COLUMNS=", BODY)
+        self.assertIn("P0G3_AUDITPOL_HEADER_LENGTH=", BODY)
+        self.assertIn("P0G3_AUDITPOL_FIRST_DATA_LENGTH=", BODY)
+        self.assertIn("P0G3_AUDITPOL_HEADER_HAS_NUL=", BODY)
+        self.assertIn("P0G3_AUDITPOL_DATA_HAS_NUL=", BODY)
+        self.assertIn("P0G3_AUDITPOL_FIRST_DATA_HAS_GUID=", BODY)
 
     def test_reads_only_security_log_wfp_event_ids(self):
         self.assertIn("Get-WinEvent -ListLog 'Security'", BODY)
