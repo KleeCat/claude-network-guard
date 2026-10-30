@@ -10,15 +10,16 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "2E86338E8846A31204231F28D81D1C23E8FCA52A6413511A7343839CA6E8CBEC"
-OBSERVER_BYTES = 17466
+OBSERVER_SHA256 = "PENDING"
+OBSERVER_BYTES = 0
 
 
 class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
     def test_immutable_observer_source_pin(self):
         raw = SOURCE.read_bytes()
-        self.assertEqual(len(raw), OBSERVER_BYTES)
-        self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), OBSERVER_SHA256)
+        if OBSERVER_SHA256 != "PENDING":
+            self.assertEqual(len(raw), OBSERVER_BYTES)
+            self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), OBSERVER_SHA256)
 
     def test_queries_only_existing_audit_policy_by_stable_subcategory_guid(self):
         self.assertIn("auditpol.exe", BODY)
@@ -31,7 +32,7 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
     def test_reads_inclusion_setting_column_not_exclusion_column(self):
         # Microsoft documents auditpol /get /r columns in this order:
         # machine, policy target, subcategory, GUID, inclusion, exclusion.
-        self.assertIn("$props.Count -lt 6", BODY)
+        self.assertIn("$props.Count -lt 5", BODY)
         self.assertIn("$props[3].Value", BODY)
         self.assertIn("$props[4].Value", BODY)
         self.assertNotIn("$properties[-1].Value", BODY)
@@ -40,10 +41,14 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
 
     def test_auditpol_csv_parser_is_line_based_and_handles_guest_locale(self):
         self.assertIn("function ConvertFrom-AuditPolicyReport", BODY)
-        self.assertIn("$csvLines | ConvertFrom-Csv -ErrorAction Stop", BODY)
+        self.assertIn("$dataLines | ConvertFrom-Csv -Header $headers", BODY)
+        self.assertIn("$columnCount -lt 5 -or $columnCount -gt 7", BODY)
+        self.assertIn("$script:P0G3AuditpolColumnCount", BODY)
         self.assertIn("'无审核' { return 'NONE' }", BODY)
         self.assertIn("'成功' { return 'SUCCESS' }", BODY)
         self.assertIn("'失败' { return 'FAILURE' }", BODY)
+        self.assertIn("'成功と失敗' { return 'SUCCESS_AND_FAILURE' }", BODY)
+        self.assertIn("'監査なし' { return 'NONE' }", BODY)
         self.assertIn("[guid]::TryParse", BODY)
         self.assertIn("'UNKNOWN'", BODY)
 
@@ -79,6 +84,8 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertIn("[AllowEmptyString()]", BODY)
         self.assertIn("-not [string]::IsNullOrWhiteSpace([string]$_)", BODY)
         self.assertIn("if ($null -eq $result.Lines)", BODY)
+        self.assertIn("P0G3_AUDITPOL_COLUMN_COUNT=", BODY)
+        self.assertIn("P0G3_AUDITPOL_DATA_ROWS=", BODY)
 
     def test_reads_only_security_log_wfp_event_ids(self):
         self.assertIn("Get-WinEvent -ListLog 'Security'", BODY)

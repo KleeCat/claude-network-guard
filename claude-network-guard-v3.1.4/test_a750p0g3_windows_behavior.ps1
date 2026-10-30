@@ -98,6 +98,31 @@ Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'QUER
 $script:csv = [string[]]@('', $h, '', $r, '')
 Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'BLANK_CSV_FILTER'
 $script:csv = [string[]]@($h,$r)
+
+# Localized header names do not affect ordinal GUID/inclusion parsing.
+$header5 = '"机器名","策略目标","子类别","子类别 GUID","包含设置"'
+$row5 = '"VM","System","Filtering Platform Connection","{0CCE9226-69AE-11D9-BED3-505054503030}","Success and Failure"'
+$script:csv = [string[]]@($header5,$row5)
+Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'FIVE_COLUMN_LOCALIZED_HEADER'
+
+$header7 = '"Nom de machine","Cible","Sous-categorie","GUID","Inclusion","Exclusion","Valeur"'
+$row7 = '"VM","System","Filtering Platform Connection","{0CCE9226-69AE-11D9-BED3-505054503030}","Success and Failure","No Auditing","3"'
+$script:csv = [string[]]@($header7,$row7)
+Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'SEVEN_COLUMN_LOCALIZED_HEADER'
+
+$header6 = '"Machine Name","Policy Target","Subcategory","Subcategory GUID","Inclusion Setting","Exclusion Setting"'
+$rowJapanese = '"VM","System","Filtering Platform Connection","{0CCE9226-69AE-11D9-BED3-505054503030}","成功と失敗","監査なし"'
+$script:csv = [string[]]@($header6,$rowJapanese)
+Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'JAPANESE_SETTING'
+
+$script:csv = [string[]]@($header5,$row7)
+try {
+    $null = Get-AuditSubcategoryState -Guid $guid
+    throw 'P0G3_SYNTH_MISMATCHED_COLUMN_COUNT_NOT_REJECTED'
+} catch {
+    if ([string]$_.Exception.Message -cne 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID') { throw }
+}
+$script:csv = [string[]]@($h,$r)
 function Get-AuditSubcategoryState {
     param([string]$Guid)
     throw 'synthetic failure'
@@ -109,6 +134,8 @@ Assert-Equal $m['P0G3_QUERY_ERROR_CODE'] 'UNCLASSIFIED' 'UNKNOWN_CODE'
 Assert-Equal $m['P0G3_ERROR_PARAMETER'] 'OTHER' 'FALLBACK_PARAMETER'
 if ($m['P0G3_ERROR_KIND'] -ceq 'NONE') { throw 'P0G3_SYNTH_MISSING_ERROR_KIND' }
 Assert-Equal $m['P0G3_SECURITY_LOG_ENABLED'] 'UNKNOWN' 'UNOBSERVED_METADATA'
+Assert-Equal $m['P0G3_AUDITPOL_COLUMN_COUNT'] 'UNKNOWN' 'NO_HEADER_ON_QUERY_FAILURE'
+Assert-Equal $m['P0G3_AUDITPOL_DATA_ROWS'] 'UNKNOWN' 'NO_ROWS_ON_QUERY_FAILURE'
 Assert-Equal $m['P0G3_EVENT_QUERY_COMPLETED'] 'false' 'EVENT_QUERY_NOT_EXECUTED'
 Assert-Equal $m['P0G3_RAW_EVENT_FIELDS_EXPORTED'] 'false' 'REDACTION'
 function Get-AuditSubcategoryState {
