@@ -61,8 +61,8 @@ The observer currently enumerates existing net events and classifies the two cla
 
 ## Next safe work
 
-1. Keep the current result immutable and link it from the P0G2 design and pre-write packet.
-2. Review the observer's event-kind coverage and the precise semantics of the keyword option. Any expanded observer must remain read-only, bounded, separately versioned, source-pinned, statically tested, and compile/link/import-audited before any new HOST run.
+1. Keep this result immutable and link it from the P0G2 design and pre-write packet.
+2. The separate [P0G3 Security-log audit availability observer](A750P0G3-SECURITY-AUDIT-AVAILABILITY-DESIGN-2026-10-30.md) and HOST launcher are now source-pinned and validated. The next human action is one guarded read-only P0G3 HOST run; it will not change audit policy, Security log settings, WFP, or generate traffic.
 3. Continue writer-only source review in a separate not-ready branch of work. Do not remove the compile barrier, compile/link/run writer mode, change diagnostics, generate traffic, or edit the approval manifest.
 4. The approval manifest remains `authorization.state=NOT_GRANTED`; this result does not authorize an active WFP experiment.
 
