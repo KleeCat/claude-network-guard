@@ -2,9 +2,6 @@
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'
 permissions:
   contents: read
 
