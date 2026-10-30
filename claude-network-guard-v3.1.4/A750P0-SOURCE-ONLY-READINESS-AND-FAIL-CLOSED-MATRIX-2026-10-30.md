@@ -98,3 +98,7 @@ The [P0G4 change-scope packet](A750P0G4-AUDIT-EVIDENCE-APPROVAL-BOUNDARY-2026-10
 ## Current verification, 2026-10-30
 
 The [proposed P0G4 two-GUID audit-only approval boundary](A750P0G4-AUDIT-EVIDENCE-APPROVAL-BOUNDARY-2026-10-30.md) has a machine-checked static scope. CI [#41036397260](https://github.com/KleeCat/claude-network-guard/actions/runs/41036397260) **passed 253 Python tests and Windows read-only checks**. The C++ writer source remains intentionally compile-blocked, with the A732 manifest unchanged. All simulation/model/30-cell checks are *not runtime evidence*; no audit change or WFP action was executed.
+
+## Pure loopback listener ownership/health eligibility contract
+
+[a750p0_source_only_listener_health_oracle.py](a750p0_source_only_listener_health_oracle.py) and [synthetic unit tests](test_a750p0_source_only_listener_health_oracle.py) require five exact IPv4/IPv6 TCP/UDP listener endpoints in **each** of three phases; a pinned independent simulated owner, matching probe UDP PING/ACK bytes, no duplicate/nonloopback bindings, and explicit per-endpoint health. A healthy simulated fixture is **not actual listener-health proof** or WFP attribution. In particular, any missing/unhealthy TCP 127.0.0.1:7899 listener makes apparent active connection failure unusable as blocking evidence. The code is pure Python; no socket, process, VM or WFP access occurs.
