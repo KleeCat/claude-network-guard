@@ -42,6 +42,8 @@ The P0G2 and P0G3 availability checks are now **complete**. Neither passive chan
 - No `FwpmEngineSetOption` or other WFP diagnostic-option write without a separate grant; no `--lab-apply`, WFP object add/remove, guest adapter change, network probe, or writer-enabled build.
 - The independent 60-second active-state supervisor, first-mismatch abort, dynamic session close, object-absence readback, recovery and target/non-target case matrix remain incomplete. Their success must not be invented. O322's canonical policy-object digest is narrower than a full WFP state hash and its manifest semantics remain an open review question.
 
-**Next work queue:** complete the P0 source-only readiness review and a concrete, safely scoped evidence decision. No further Guest command is needed to close P0G3. Stop before any active, mutating or evidence-claim-changing step and obtain the human's explicit case-specific decision.
+**Next work queue:** complete the P0 source-only readiness review and a concrete, safely scoped evidence decision. No further Guest command is needed to close P0G3.
+
+Source-level coverage, gap and failure-state mapping: [Source-only readiness review](A750P0-SOURCE-ONLY-READINESS-AND-FAIL-CLOSED-MATRIX-2026-10-30.md). This new review does not change the writer or any authorization. Stop before any active, mutating or evidence-claim-changing step and obtain the human's explicit case-specific decision.
 
 Status: `P0G3_READONLY_COMPLETE=True`; `SECURITY_AUDIT_CONNECTION=NONE`; `SECURITY_AUDIT_PACKET_DROP=NONE`; `SECURITY_LOG_ENABLED=True`; `SECURITY_LOG_TOTAL_RECORDS=3206`; `WFP_AUDIT_EVENTS_IN_WINDOW=0`; `P0G2_NETEVENT_EVIDENCE=NO_USABLE_EVENTS`; `INDEPENDENT_ATTRIBUTION_PROVED=False`; `A732_APPROVAL_NOT_GRANTED=True`; `ACTIVE_WRITER_BLOCKED=True`; `PRODUCTION_NO_GO=True`.
