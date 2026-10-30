@@ -79,6 +79,9 @@ $enumerated = 0
 $counts = @{ '5152'=0; '5153'=0; '5156'=0; '5157'=0 }
 $completeTyped = 0
 $dropWithFilterAndLayer = 0
+$dropWithFilterOrigin = 0
+$dropWithInterfaceIndex = 0
+$dropWithOriginAndIds = 0
 $malformed = 0
 $truncated = $false
 $queryError = $null
@@ -152,6 +155,19 @@ try {
                         (Test-NonZeroUInt64 -Value ([string]$data['LayerRTID']))) {
                         ++$dropWithFilterAndLayer
                     }
+                    if ($id -in @('5152','5157')) {
+                        $hasOrigin = $data.ContainsKey('FilterOrigin') -and
+                            -not [string]::IsNullOrWhiteSpace([string]$data['FilterOrigin'])
+                        $hasInterface = $data.ContainsKey('InterfaceIndex') -and
+                            -not [string]::IsNullOrWhiteSpace([string]$data['InterfaceIndex'])
+                        if ($hasOrigin) { ++$dropWithFilterOrigin }
+                        if ($hasInterface) { ++$dropWithInterfaceIndex }
+                        if ($hasOrigin -and $hasInterface -and
+                            (Test-NonZeroUInt64 -Value ([string]$data['FilterRTID'])) -and
+                            (Test-NonZeroUInt64 -Value ([string]$data['LayerRTID']))) {
+                            ++$dropWithOriginAndIds
+                        }
+                    }
                 } else {
                     ++$malformed
                 }
@@ -203,6 +219,9 @@ Write-Output ('P0G3_EVENT_5156_COUNT=' + $counts['5156'])
 Write-Output ('P0G3_EVENT_5157_COUNT=' + $counts['5157'])
 Write-Output ('P0G3_COMPLETE_TYPED_EVENTS=' + $completeTyped)
 Write-Output ('P0G3_DROP_EVENTS_WITH_NONZERO_FILTER_AND_LAYER=' + $dropWithFilterAndLayer)
+Write-Output ('P0G3_DROP_EVENTS_WITH_FILTER_ORIGIN=' + $dropWithFilterOrigin)
+Write-Output ('P0G3_DROP_EVENTS_WITH_INTERFACE_INDEX=' + $dropWithInterfaceIndex)
+Write-Output ('P0G3_DROP_EVENTS_WITH_ORIGIN_AND_IDS=' + $dropWithOriginAndIds)
 Write-Output ('P0G3_MALFORMED_OR_INCOMPLETE_EVENTS=' + $malformed)
 Write-Output ('P0G3_ENUMERATION_TRUNCATED=' + $truncated.ToString().ToLowerInvariant())
 Write-Output 'P0G3_RAW_EVENT_FIELDS_EXPORTED=false'
