@@ -41,10 +41,10 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
                 self.assertIn(token, BODY)
 
     def test_observer_source_is_pinned_and_verified_before_remote_execution(self):
-        self.assertIn("b2db0a53843d029cc3232045c619eaf4e54d4072", BODY)
-        self.assertIn("ce83b06d269e077903c3248fd57ee21596f93320", BODY)
-        self.assertIn("$expectedObserverBytes = 8686", BODY)
-        self.assertIn("32783B26B4E71266786BEB7B41E22A2F3AFD3490582CF8398F61D4882B03DD0F", BODY)
+        self.assertIn("4bca835b8e076d4d2ed2466bab95da894bae1a2c", BODY)
+        self.assertIn("deb99b7fb83e3817ffc413f01025bb2c14d058fc", BODY)
+        self.assertIn("$expectedObserverBytes = 9885", BODY)
+        self.assertIn("PENDING_P0G3_OBSERVER_SHA256", BODY)
         self.assertIn("A750P0G3_ABORT_GITHUB_BLOB", BODY)
         self.assertIn("A750P0G3_ABORT_OBSERVER_SHA256", BODY)
         self.assertIn("Get-A750P0G3Sha256 $hostObserver", BODY)
@@ -60,6 +60,8 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
     def test_only_redacted_allowlisted_summary_is_forwarded(self):
         self.assertIn("P0G3_CLASSIFICATION", BODY)
         self.assertIn("P0G3_ATTRIBUTION_PROVED", BODY)
+        self.assertIn("P0G3_DROP_EVENTS_WITH_FILTER_ORIGIN", BODY)
+        self.assertIn("P0G3_DROP_EVENTS_WITH_INTERFACE_INDEX", BODY)
         self.assertIn("A750P0G3_ABORT_UNEXPECTED_OUTPUT_SHAPE", BODY)
         self.assertIn("P0G3_FINAL_GUEST_GUARD_PASSED=True", BODY)
         self.assertIn("P0G3_FINAL_HOST_GUARD_PASSED=True", BODY)
