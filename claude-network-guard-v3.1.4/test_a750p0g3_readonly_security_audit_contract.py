@@ -10,8 +10,8 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "FF79171E7AE7F9BBF9C67A8F9D877B02B85AA3A995C6696358F1CC3CE6651CA3"
-OBSERVER_BYTES = 10286
+OBSERVER_SHA256 = "B660C0BB9472DB18D78342B78BF3400A4A0E08A0E6FA499E3BCF0367C4520218"
+OBSERVER_BYTES = 29399
 
 
 class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
@@ -37,6 +37,30 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertNotIn("$properties[-1].Value", BODY)
         self.assertIn("P0G3_AUDITPOL_REPORT_SCHEMA_INVALID", BODY)
         self.assertIn("P0G3_AUDITPOL_SUBCATEGORY_GUID_MISMATCH", BODY)
+
+    def test_auditpol_csv_parser_is_line_based_and_handles_guest_locale(self):
+        self.assertIn("$csvLines = @($lines | ForEach-Object { [string]$_ })", BODY)
+        self.assertIn("$csvLines | ConvertFrom-Csv -ErrorAction Stop", BODY)
+        self.assertIn("P0G3_AUDITPOL_CSV_PARSE_FAILED", BODY)
+        self.assertIn("无审核|无审计|未审核", BODY)
+        self.assertIn("Success|成功", BODY)
+        self.assertIn("Failure|失败", BODY)
+        self.assertIn("Trim([char[]]'{}')", BODY)
+
+    def test_read_only_failure_reports_only_allowlisted_stage_and_error_code(self):
+        for token in (
+            "$queryStage = 'CONNECTION_AUDITPOL'",
+            "$queryStage = 'PACKET_DROP_AUDITPOL'",
+            "$queryStage = 'SECURITY_LOG_METADATA'",
+            "$queryStage = 'SECURITY_EVENT_ENUMERATION'",
+            "P0G3_FAILURE_STAGE=",
+            "P0G3_QUERY_ERROR_CODE=",
+            "'UNCLASSIFIED'",
+            "'AUDITPOL_CSV_PARSE_FAILED'",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, BODY)
+        self.assertNotIn("Write-Output ('P0G3_RAW_ERROR=", BODY)
 
     def test_reads_only_security_log_wfp_event_ids(self):
         self.assertIn("Get-WinEvent -ListLog 'Security'", BODY)

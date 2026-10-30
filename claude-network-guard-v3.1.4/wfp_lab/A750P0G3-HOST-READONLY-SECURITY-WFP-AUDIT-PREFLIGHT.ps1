@@ -5,11 +5,11 @@ $ErrorActionPreference = 'Stop'
 Import-Module Hyper-V -ErrorAction Stop
 
 $repo = 'KleeCat/claude-network-guard'
-$observerRef = '07fac00461d5ee31fcb5c4767f2830577a4b3252'
+$observerRef = '5d9cedf33589032f92ab7caa195aa32cb5346d95'
 $observerPath = 'claude-network-guard-v3.1.4/wfp_lab/A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1'
-$expectedObserverBlob = '174c190deed618af8daa18eb333996c7a6397833'
-$expectedObserverBytes = 10286
-$expectedObserverSha256 = 'FF79171E7AE7F9BBF9C67A8F9D877B02B85AA3A995C6696358F1CC3CE6651CA3'
+$expectedObserverBlob = '19eee6b5cb73a27be23c2dfc254216518054a96c'
+$expectedObserverBytes = 29399
+$expectedObserverSha256 = 'B660C0BB9472DB18D78342B78BF3400A4A0E08A0E6FA499E3BCF0367C4520218'
 $vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
 $disk = 'D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx'
 $baselineCheckpointId = 'b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f'
@@ -131,7 +131,8 @@ try {
     $received = @(Receive-Job -Job $job -ErrorAction Stop)
     if ($received.Count -lt 1) { throw 'A750P0G3_ABORT_EMPTY_OBSERVER_OUTPUT' }
     $allowed = @(
-        'P0G3_CLASSIFICATION','P0G3_REASON','P0G3_WINDOW_SECONDS','P0G3_WINDOW_START_UTC','P0G3_WINDOW_END_UTC',
+        'P0G3_CLASSIFICATION','P0G3_REASON','P0G3_FAILURE_STAGE','P0G3_QUERY_ERROR_CODE',
+        'P0G3_WINDOW_SECONDS','P0G3_WINDOW_START_UTC','P0G3_WINDOW_END_UTC',
         'P0G3_CONNECTION_AUDIT','P0G3_PACKET_DROP_AUDIT','P0G3_SECURITY_LOG_ENABLED',
         'P0G3_SECURITY_LOG_RECORD_COUNT','P0G3_EVENTS_ENUMERATED','P0G3_EVENT_5152_COUNT',
         'P0G3_EVENT_5153_COUNT','P0G3_EVENT_5156_COUNT','P0G3_EVENT_5157_COUNT',
@@ -155,7 +156,8 @@ try {
         if ($map.ContainsKey($pair[0])) { throw 'A750P0G3_ABORT_DUPLICATE_OUTPUT_KEY' }
         $map[$pair[0]] = $pair[1]
     }
-    foreach ($key in @('P0G3_CLASSIFICATION','P0G3_AUDIT_POLICY_CHANGED','P0G3_SECURITY_LOG_WRITES',
+    foreach ($key in @('P0G3_CLASSIFICATION','P0G3_FAILURE_STAGE','P0G3_QUERY_ERROR_CODE',
+        'P0G3_AUDIT_POLICY_CHANGED','P0G3_SECURITY_LOG_WRITES',
         'P0G3_WFP_POLICY_WRITES','P0G3_WFP_OPTION_WRITES','P0G3_NETWORK_PROBES',
         'P0G3_ATTRIBUTION_PROVED','P0G3_COMPLETED')) {
         if (-not $map.ContainsKey($key)) { throw ('A750P0G3_ABORT_REQUIRED_OUTPUT_' + $key) }
