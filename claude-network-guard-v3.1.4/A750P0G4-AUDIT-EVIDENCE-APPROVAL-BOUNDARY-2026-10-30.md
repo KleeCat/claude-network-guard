@@ -1,0 +1,34 @@
+# A750 P0G4 — Proposed precise Security audit scope and approval boundary
+
+**2026-10-30 JST — review document only. DOES NOT GRANT PERMISSION. DOES NOT APPLY AUDITPOL SETTINGS.**
+
+P0G3 successfully established that the disposable offline Guest has the Security log enabled but both relevant Filtering Platform audit subcategories were disabled: Connection=`NONE`; Packet Drop=`NONE`. Its completed 30-minute query returned zero event IDs 5152/5153/5156/5157, despite 3,206 total Security log records. This **availability observation is complete** but does not provide independent attribution.
+
+This source-only P0G4 draft exists to make an eventual request *specific*. It is **not runnable**, contains no administrator credentials, no `auditpol /set` script, and does not alter the A732 authorization manifest. The reviewer can independently inspect the exact machine, GUIDs, settings, time window, privacy risks and restoration obligations.
+
+## Proposed audit-only scope — NOT APPROVED
+
+| Setting | P0G3 actually observed | Proposed temporary mode for a future approval | Restore source of truth |
+|---|---|---|---|
+| Filtering Platform Connection, GUID `{0CCE9226-69AE-11D9-BED3-505054503030}` | `NONE` | `SUCCESS_AND_FAILURE` | **Freshly captured exact prechange value**, not a hard-coded assumption |
+| Filtering Platform Packet Drop, GUID `{0CCE9225-69AE-11D9-BED3-505054503030}` | `NONE` | `FAILURE` | **Freshly captured exact prechange value**, not a hard-coded assumption |
+
+Proposed maximum time in changed state: **180 seconds**. This limit is only a *design target*, **not an implemented or verified watchdog guarantee**. The independently supervised rollback required before use does not yet exist and was not tested. A future audit-only approval would authorize **neither WFP writer nor traffic generation** and would not by itself yield any filter-specific events.
+
+## Preconditions before ANY change
+
+- Exact disposable Guest ID `4fd64c9b-5e10-401a-a834-d3996200e315`; zero HOST VM adapters, zero Guest physical NICs, no external egress, independent local rescue console. Do not affect the original `CNG-WFP-Lab` or its checkpoint.
+- Fresh **read-only** `auditpol /get` on both GUIDs and a fresh Security-log health read. Require exact GUID matches and verify the actual inclusion value, not translated header text or exclusion setting. If either differs from the last reviewed `NONE`, **stop and re-review**; do not override external changes.
+- Capture exact two **fresh** prechange values. Enforce human case-specific permission and a separately tested independently scheduled rollback supervisor that can restore the original two settings even after the main command exits or times out. No hard deadline is proved from a PowerShell `finally` block alone.
+- Scope writes to the two subcategories *only*. Avoid broad `auditpol /set /category` changes. No global Security logging reset, event log clearing, WFP option changes, network probes, writer compilation, or VM network reconfiguration.
+- Validate both new values with a fresh read-only auditpol query. In the approved window, **do not** run any traffic-generating WFP test without another separate authorization.
+- On exit, failure, timeout or isolation change: restore the **recorded actual prechange values** on these two GUIDs, independently verify restored inclusion values and final HOST/Guest guards. Preserve primary and rollback error codes separately; if rollback is uncertain, report **RECOVERY_UNVERIFIED**, never silently claim success or trigger automatic VM checkpoint restore.
+- Enabling connection success auditing can rapidly increase Security log volume; account for log retention, privacy, event export redaction and storage pressure. The proposal cannot guarantee no OS Security-log writes *if a future human approves enabling auditing*.
+
+## Why audit-only enablement is not the next automatic action
+
+There is no authorized writer, no independent 60-second active-state supervisor and no validated three-phase runtime test today. Enabling audit modes alone would change future observability without proving what filter would have blocked or allowed a connection. It will not reconstruct missing past events. The existing independent event-evidence requirement remains unsatisfied. This draft identifies a potential controlled future measurement, **not the instruction to execute it**.
+
+Machine-checkable review scope: [a750p0g4_proposed_audit_change_scope.json](a750p0g4_proposed_audit_change_scope.json); [pure static tests](test_a750p0g4_proposed_audit_change_scope.py). Related evidence: [P0G3 actual result](A750P0G3-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md), [30-case matrix](a750p0_source_only_30_case_plan.json), [26 unexecuted fail-closed cases](a750p0_source_only_failure_injection_contract.json).
+
+**Current state:** `P0G4_AUDIT_CHANGE_EXECUTED=False`; `P0G4_AUDIT_CHANGE_AUTHORIZED=False`; `ROLLBACK_SUPERVISOR_READY=False`; `P0G3_PASSIVE_OBSERVATION_COMPLETE=True`; `A732_AUTHORIZATION=NOT_GRANTED`; `WFP_WRITER_BLOCKED=True`; `PRODUCTION_NO_GO=True`.

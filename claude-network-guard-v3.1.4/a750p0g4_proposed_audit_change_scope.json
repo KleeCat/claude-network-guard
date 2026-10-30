@@ -1,0 +1,97 @@
+{
+  "schema": "CNG_A750P0G4_AUDIT_CHANGE_REVIEW_SCOPE_V1",
+  "source_type": "SOURCE_ONLY_UNEXECUTED_APPROVAL_PROPOSAL",
+  "date_jst": "2026-10-30",
+  "authorization_state": "NOT_GRANTED",
+  "active_change_allowed": false,
+  "producer_mode": "NONE_NO_TRAFFIC_NO_WRITER_NO_WFP_WRITES",
+  "production": "NO_GO",
+  "guest": {
+    "id": "4fd64c9b-5e10-401a-a834-d3996200e315",
+    "type": "EXISTING_DISPOSABLE_OFFLINE_GUEST_ONLY",
+    "host_vm_network_adapters_required": 0,
+    "guest_physical_nics_required": 0,
+    "external_network_egress_allowed": false,
+    "original_vm_or_checkpoint_mutation_allowed": false
+  },
+  "actual_readonly_evidence": {
+    "run_tag": "20261030T090746Z",
+    "guest_utc": "2026-10-30T09:07:50.1600662Z",
+    "connection_audit": "NONE",
+    "packet_drop_audit": "NONE",
+    "security_log_enabled": true,
+    "security_log_record_count_total": 3206,
+    "security_event_ids": [
+      5152,
+      5153,
+      5156,
+      5157
+    ],
+    "bounded_seconds": 1800,
+    "matching_events": 0,
+    "query_completed": true,
+    "independent_filter_attribution": false
+  },
+  "proposed_subcategories": [
+    {
+      "role": "FILTERING_PLATFORM_CONNECTION",
+      "guid": "{0CCE9226-69AE-11D9-BED3-505054503030}",
+      "observed_p0g3": "NONE",
+      "proposed_temp_mode": "SUCCESS_AND_FAILURE",
+      "restore_to": "EXACT_SAVED_FRESH_PRECHANGE_STATE"
+    },
+    {
+      "role": "FILTERING_PLATFORM_PACKET_DROP",
+      "guid": "{0CCE9225-69AE-11D9-BED3-505054503030}",
+      "observed_p0g3": "NONE",
+      "proposed_temp_mode": "FAILURE",
+      "restore_to": "EXACT_SAVED_FRESH_PRECHANGE_STATE"
+    }
+  ],
+  "proposed_window_seconds": 180,
+  "preconditions": [
+    "EXPLICIT_CASE_SPECIFIC_HUMAN_APPROVAL_FOR_AUDIT_POLICY_CHANGE",
+    "INDEPENDENT_ROLLBACK_SUPERVISOR_IMPLEMENTED_AND_TESTED",
+    "FRESH_GUEST_AND_HOST_ISOLATION_CHECKS",
+    "FRESH_READ_ONLY_AUDITPOL_SUBCATEGORY_GUID_AND_SETTING_READBACK",
+    "ABORT_IF_FRESH_BEFORE_STATE_DIFFERS_FROM_REVIEWED_NONE",
+    "RECORD_EXACT_TWO_PRECHANGE_SETTINGS_BEFORE_MUTATION",
+    "VERIFY_SECURITY_LOG_AVAILABILITY_WITH_NO_RAW_EXPORT",
+    "NO_ACTIVE_WRITER_OR_SYNTHETIC_TRAFFIC_WITH_AUDIT_ONLY_PERMISSION"
+  ],
+  "proposed_sequence": [
+    "READ_ONLY_PINNED_SOURCE_AND_IDENTITY_PREFLIGHT",
+    "READ_ONLY_FRESH_AUDITPOL_SNAPSHOT_AND_GUID_CHECK",
+    "WAIT_FOR_EXACT_HUMAN_APPROVAL_AND_INDEPENDENT_ROLLBACK_GUARD",
+    "IF_AND_ONLY_IF_SEPARATELY_APPROVED_APPLY_TWO_EXACT_SUBCATEGORY_SETTINGS",
+    "VERIFY_ONLY_THE_TWO_EXACT_SETTINGS",
+    "RESTORE_TWO_EXACT_PRECHANGE_SETTINGS_IN_FINALLY_OR_SEPARATE_WATCHDOG",
+    "INDEPENDENTLY_VERIFY_RESTORED_SETTINGS_AND_HOST_GUEST_GUARDS",
+    "FAIL_CLOSED_WITH_PRIMARY_AND_CLEANUP_ERRORS_SEPARATE"
+  ],
+  "safety": {
+    "rollback_ready": false,
+    "independent_rollback_supervisor_implemented": false,
+    "auditpol_set_allowed_now": false,
+    "wfp_writer_build_allowed": false,
+    "wfp_writer_execution_allowed": false,
+    "wfp_object_writes_allowed": false,
+    "wfp_option_writes_allowed": false,
+    "vm_network_changes_allowed": false,
+    "network_probes_allowed": false,
+    "checkpoint_auto_restore_allowed": false,
+    "raw_security_log_export_allowed": false,
+    "actual_audit_change_performed": false,
+    "actual_rollback_performed": false,
+    "independent_attribution_proved": false,
+    "hard_timing_guarantee_proved": false,
+    "success_events_could_increase_security_log_volume": true
+  },
+  "claim_boundaries": [
+    "AUDIT_ONLY_ENABLEMENT_CANNOT_RETROACTIVELY_CREATE_EVENTS",
+    "NO_NEW_FILTER_ATTRIBUTION_WITHOUT_APPROVED_ACTIVE_CASE_AND_MATCHING_INDEPENDENT_EVENT",
+    "NO_PRODUCTION_GO",
+    "AUDIT_SUBCATEGORY_PRECHANGE_VALUES_MUST_BE_CAPTURED_FRESH_AND_RESTORED_EXACTLY",
+    "NO_AUDIT_SETTING_WRITES_FROM_THIS_PROPOSAL"
+  ]
+}
