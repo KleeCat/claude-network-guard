@@ -94,6 +94,29 @@ class P0G4IndependentProcessSyntheticRehearsalTests(unittest.TestCase):
         self.assertFalse(r["synthetic_file_restore_observed"])
         self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.POST))
 
+    def test_watchdog_process_death_cannot_be_claimed_as_restored(self):
+        watcher = self.spawn("watch", 1800)
+        await_file(self.root / "ready.json")
+        watchdog.fixed_write(self.root / "current.json", watchdog.encode(watchdog.POST))
+        watcher.kill()
+        self.assertNotEqual(watcher.wait(timeout=5), 0)
+        self.assertFalse((self.root / "result.json").exists())
+        self.assertEqual((self.root / "current.json").read_bytes(),
+                         watchdog.encode(watchdog.POST))
+        # Deliberately no restoration claim: a watchdog process can also fail.
+
+    def test_marker_tampering_after_ready_refuses_to_touch_fake_state(self):
+        watcher = self.spawn("watch", 550)
+        await_file(self.root / "ready.json")
+        watchdog.fixed_write(self.root / "current.json", watchdog.encode(watchdog.POST))
+        (self.root / "marker.txt").write_bytes(b"INVALID_MARKER\n")
+        self.assertEqual(watcher.wait(timeout=5), 0)
+        result = self.result()
+        self.assertEqual(result["code"], "SIM_CONFLICT_UNVERIFIED")
+        self.assertFalse(result["synthetic_file_restore_observed"])
+        self.assertEqual((self.root / "current.json").read_bytes(),
+                         watchdog.encode(watchdog.POST))
+
     def test_unmarked_dir_and_wrong_token_abort_before_touch(self):
         self.assertRaises(ValueError, watchdog.validate, str(self.root), "0" * 32)
         with tempfile.TemporaryDirectory(prefix="not-cng-") as other:
