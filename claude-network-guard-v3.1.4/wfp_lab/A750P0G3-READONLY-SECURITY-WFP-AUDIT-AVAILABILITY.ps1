@@ -137,7 +137,7 @@ try {
                     'ProcessId','Application','Direction','SourceAddress','SourcePort',
                     'DestAddress','DestPort','Protocol','FilterRTID','LayerName','LayerRTID'
                 )
-                $complete = $true
+                $complete = ($null -ne $event.TimeCreated -and $null -ne $event.RecordId)
                 foreach ($field in $required) {
                     if (-not $data.ContainsKey($field) -or
                         [string]::IsNullOrWhiteSpace([string]$data[$field])) {
@@ -163,6 +163,9 @@ try {
         if ($truncated) {
             $classification = 'UNAVAILABLE_OR_INCONCLUSIVE'
             $reason = 'EVENT_CAP_REACHED'
+        } elseif ($connectionAudit -eq 'UNKNOWN' -or $packetDropAudit -eq 'UNKNOWN') {
+            $classification = 'UNAVAILABLE_OR_INCONCLUSIVE'
+            $reason = 'AUDIT_POLICY_STATE_UNKNOWN'
         } elseif ($enumerated -eq 0) {
             $classification = 'NO_USABLE_EXISTING_AUDIT_EVENTS'
             if ($connectionAudit -eq 'NONE' -and $packetDropAudit -eq 'NONE') {
@@ -179,7 +182,7 @@ try {
         }
     }
 } catch {
-    $queryError = $_.Exception.Message
+    $queryError = 'READ_ONLY_QUERY_FAILED'
     $classification = 'UNAVAILABLE_OR_INCONCLUSIVE'
     $reason = $queryError
 }
