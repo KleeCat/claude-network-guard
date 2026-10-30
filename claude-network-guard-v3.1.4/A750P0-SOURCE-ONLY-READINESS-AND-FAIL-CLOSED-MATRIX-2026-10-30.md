@@ -67,3 +67,10 @@ The existing [A732 manifest](a732_wfp_guest_approval_manifest.json) remains `NOT
 5. Only after source-only readiness is complete, request an explicit choice of event-evidence method and exact active case scope. Do not ask for a blanket authorization now.
 
 **Status:** `P0G3_READONLY_COMPLETE=True`; `SOURCE_ONLY_REVIEW_COMPLETE=True`; `WRITER_MODE_COMPILED=False`; `WRITER_EXECUTED=False`; `THREE_PHASE_30_CASES_OBSERVED=False`; `FAILURE_PATH_RECOVERY_PROVED=False`; `HARD_DEADLINE_PROVED=False`; `INDEPENDENT_ATTRIBUTION_PROVED=False`; `AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+
+
+## Static source-plan validation — 2026-10-30
+
+The exact proposed 30-case matrix is frozen in [a750p0_source_only_30_case_plan.json](a750p0_source_only_30_case_plan.json) and checked by [test_a750p0_source_only_30_case_plan.py](test_a750p0_source_only_30_case_plan.py). GitHub Actions [41031866507](https://github.com/KleeCat/claude-network-guard/actions/runs/41031866507) completed **SUCCESS**: **203 Python tests** (up from 196), approval/repository guards, Windows PowerShell 5.1/7 synthetic read-only checks, and Windows default read-only compile/link/import inspections. The self-workflow-only one-shot `push` trigger was removed immediately; manual-only workflows verified. Exact unready C++ candidate and A732 manifest bytes remained unchanged (manifest Git blob `177720f9a90addf2fb973d5d5367cced16152df7`). These tests check the **proposed and unexecuted** case matrix and source barriers; they do not validate runtime WFP enforcement, independent event attribution, exception cleanup or hard 60-second wall-clock object absence.
+
+`MATRIX_SPEC_RECORDED=True`; `MATRIX_ACTUALLY_RUN=False`; `WRITER_COMPILED=False`; `WRITER_EXECUTED=False`; `A732_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
