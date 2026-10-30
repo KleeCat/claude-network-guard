@@ -41,7 +41,27 @@ try {
     }
     Write-Host 'P0G3_NATIVE_CI_AUDITPOL_READONLY=PASSED'
 } catch {
-    $kind = [string]$_.Exception.GetType().Name
+    $nativeError = $_
+    $kind = [string]$nativeError.Exception.GetType().Name
+    $parameter = 'OTHER'
+    if ($null -ne $nativeError.Exception.PSObject.Properties['ParameterName']) {
+        $candidate = [string]$nativeError.Exception.ParameterName
+        if ($candidate -cin @('Lines','Guid','Path','LiteralPath','InputObject')) {
+            $parameter = $candidate.ToUpperInvariant()
+        }
+    }
+    $command = 'OTHER'
+    $candidateCommand = [string]$nativeError.InvocationInfo.MyCommand.Name
+    if ($candidateCommand -cin @('Get-AuditSubcategoryState','Invoke-P0G3AuditpolQuery',
+          'ConvertFrom-AuditPolicyReport','Join-Path','Test-Path','ConvertFrom-Csv')) {
+        $command = $candidateCommand.ToUpperInvariant()
+    }
+    $line = [int]$nativeError.InvocationInfo.ScriptLineNumber
+    if ($line -lt 0 -or $line -gt 20000) { $line = 0 }
+    Write-Host ('P0G3_CI_BINDING_EXCEPTION_KIND=' + $(if ($kind -match '^ParameterBinding') {'PARAMETER_BINDING'} else {'OTHER'}))
+    Write-Host ('P0G3_CI_BINDING_PARAMETER=' + $parameter)
+    Write-Host ('P0G3_CI_BINDING_COMMAND=' + $command)
+    Write-Host ('P0G3_CI_BINDING_SCRIPT_LINE=' + $line)
     if ($kind -match '^ParameterBinding') { throw 'P0G3_NATIVE_CI_BINDING_FAILURE' }
     $code = [string]$_.Exception.Message
     if ($code -notmatch '^P0G3_[A-Z0-9_]+$') { throw 'P0G3_NATIVE_CI_UNCLASSIFIED_FAILURE' }
