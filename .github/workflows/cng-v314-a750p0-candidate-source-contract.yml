@@ -1,7 +1,10 @@
-# Manual-only source-contract and read-only compile checks. No writer build is allowed.
+# One-shot P0G3 syntax/static validation trigger; restore manual-only after CI. No writer build is allowed.
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cng-v314-a750p0-candidate-source-contract.yml'
 permissions:
   contents: read
 
@@ -18,7 +21,7 @@ jobs:
         run: |
           set -eu
           cd claude-network-guard-v3.1.4
-          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
+          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B a732_wfp_guest_approval_gate.py
           cd ..
           python3 - <<'PY'
@@ -117,6 +120,39 @@ jobs:
             throw 'P0G2_HOST_LAUNCHER_PARSE_FAILED'
           }
           Write-Host 'P0G2_HOST_LAUNCHER_PARSE_PASSED=True'
+      - name: Record P0G3 observer and HOST launcher source identities
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $observer = 'claude-network-guard-v3.1.4\wfp_lab\A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1'
+          $launcher = 'claude-network-guard-v3.1.4\wfp_lab\A750P0G3-HOST-READONLY-SECURITY-WFP-AUDIT-PREFLIGHT.ps1'
+          $oh = Get-FileHash -LiteralPath $observer -Algorithm SHA256
+          $on = (Get-Item -LiteralPath $observer).Length
+          $lh = Get-FileHash -LiteralPath $launcher -Algorithm SHA256
+          $ln = (Get-Item -LiteralPath $launcher).Length
+          Write-Host ('P0G3_OBSERVER_SOURCE_SHA256=' + $oh.Hash)
+          Write-Host ('P0G3_OBSERVER_SOURCE_BYTES=' + $on)
+          Write-Host ('P0G3_HOST_LAUNCHER_SHA256=' + $lh.Hash)
+          Write-Host ('P0G3_HOST_LAUNCHER_BYTES=' + $ln)
+      - name: Parse P0G3 observer and HOST launcher syntax without executing them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $paths = @(
+            'claude-network-guard-v3.1.4\wfp_lab\A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1',
+            'claude-network-guard-v3.1.4\wfp_lab\A750P0G3-HOST-READONLY-SECURITY-WFP-AUDIT-PREFLIGHT.ps1'
+          )
+          foreach ($p in $paths) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.Message }
+              throw ('P0G3_POWERSHELL_PARSE_FAILED: ' + $p)
+            }
+          }
+          Write-Host 'P0G3_OBSERVER_PARSE_PASSED=True'
+          Write-Host 'P0G3_HOST_LAUNCHER_PARSE_PASSED=True'
       - name: Compile read-only objects only; never define writer macros, link, or execute
         shell: cmd
         run: |
