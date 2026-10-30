@@ -102,3 +102,7 @@ The [proposed P0G4 two-GUID audit-only approval boundary](A750P0G4-AUDIT-EVIDENC
 ## Pure loopback listener ownership/health eligibility contract
 
 [a750p0_source_only_listener_health_oracle.py](a750p0_source_only_listener_health_oracle.py) and [synthetic unit tests](test_a750p0_source_only_listener_health_oracle.py) require five exact IPv4/IPv6 TCP/UDP listener endpoints in **each** of three phases; a pinned independent simulated owner, matching probe UDP PING/ACK bytes, no duplicate/nonloopback bindings, and explicit per-endpoint health. A healthy simulated fixture is **not actual listener-health proof** or WFP attribution. In particular, any missing/unhealthy TCP 127.0.0.1:7899 listener makes apparent active connection failure unusable as blocking evidence. The code is pure Python; no socket, process, VM or WFP access occurs.
+
+## Final P0G4 source-only integration check
+
+[CI #41038129148](https://github.com/KleeCat/claude-network-guard/actions/runs/41038129148) **passed 270 Python tests** and Windows read-only validation, including the synthetic independent-process rollback and failure-of-watchdog negative tests, plus a frozen five-endpoint listener-health contract across baseline/active/recovered. **No real listener, Guest audit-change rollback or active WFP attribution is proved.** All 30 planned cases remain NOT_RUN, real writer remains compile-blocked and A732 state NOT_GRANTED. The temporary CI-only trigger was removed and workflow_dispatch-only retained.
