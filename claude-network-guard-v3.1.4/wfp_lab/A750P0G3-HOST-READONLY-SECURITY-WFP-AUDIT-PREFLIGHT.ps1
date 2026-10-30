@@ -139,7 +139,7 @@ try {
         'P0G3_DROP_EVENTS_WITH_FILTER_ORIGIN','P0G3_DROP_EVENTS_WITH_INTERFACE_INDEX','P0G3_DROP_EVENTS_WITH_ORIGIN_AND_IDS',
         'P0G3_MALFORMED_OR_INCOMPLETE_EVENTS','P0G3_ENUMERATION_TRUNCATED',
         'P0G3_RAW_EVENT_FIELDS_EXPORTED','P0G3_AUDIT_POLICY_CHANGED','P0G3_SECURITY_LOG_WRITES',
-        'P0G3_WFP_POLICY_WRITES','P0G3_WFP_OPTION_WRITES','P0G3_NETWORK_PROBES',
+        'P0G3_RAW_EVENT_FIELDS_EXPORTED','P0G3_WFP_POLICY_WRITES','P0G3_WFP_OPTION_WRITES','P0G3_NETWORK_PROBES',
         'P0G3_ATTRIBUTION_PROVED','P0G3_COMPLETED'
     )
     foreach ($item in $received) {
@@ -166,7 +166,8 @@ try {
     }
     if ($map['P0G3_AUDIT_POLICY_CHANGED'] -cne 'false' -or $map['P0G3_SECURITY_LOG_WRITES'] -cne '0' -or
         $map['P0G3_WFP_POLICY_WRITES'] -cne '0' -or $map['P0G3_WFP_OPTION_WRITES'] -cne '0' -or
-        $map['P0G3_NETWORK_PROBES'] -cne '0' -or $map['P0G3_ATTRIBUTION_PROVED'] -cne 'false' -or
+        $map['P0G3_NETWORK_PROBES'] -cne '0' -or $map['P0G3_RAW_EVENT_FIELDS_EXPORTED'] -cne 'false' -or
+        $map['P0G3_ATTRIBUTION_PROVED'] -cne 'false' -or
         $map['P0G3_COMPLETED'] -cne 'true') {
         throw 'A750P0G3_ABORT_SAFETY_MARKER_MISMATCH'
     }
@@ -198,7 +199,8 @@ try {
                 }
             }
             if ($finalGuest.ComputerName -cne 'DESKTOP-PKUS0NG' -or [int]$finalGuest.Build -ne 26300 -or
-                [int]$finalGuest.PhysicalNICs -ne 0 -or $finalGuest.TimeZone -cne 'China Standard Time') {
+                [int]$finalGuest.PhysicalNICs -ne 0 -or -not [bool]$finalGuest.IsAdministrator -or
+                $finalGuest.TimeZone -cne 'China Standard Time') {
                 throw 'A750P0G3_ABORT_FINAL_GUEST_GUARD'
             }
             $finalGuestGuardPassed = $true
