@@ -44,7 +44,12 @@ function ConvertFrom-AuditPolicyReport {
         [pscustomobject]@{ Label='TAB'; Character=[char]9 }
         [pscustomobject]@{ Label='FULLWIDTH_COMMA'; Character=[char]0xFF0C }
     )
-    $validCandidates = @()
+    # On localized Windows, the header and data row may use different
+    # separators (for example FULLWIDTH_COMMA in header, COMMA in data).
+    # Independently validate the two delimiter candidates; never mix actual
+    # data columns or infer policy values from header names.
+    $headerCandidates = @()
+    $dataCandidates = @()
     $bestHeaderColumns = 1
     $bestFirstDataColumns = 1
     foreach ($candidate in $delimiterCandidates) {
@@ -64,6 +69,13 @@ function ConvertFrom-AuditPolicyReport {
             $bestHeaderColumns = $headerColumns
             $script:P0G3AuditpolHeaderDelimiter = [string]$candidate.Label
         }
+        if (-not $headerQuoted -and $headerColumns -ge 5 -and $headerColumns -le 7) {
+            $headerCandidates += [pscustomobject]@{
+                Label=[string]$candidate.Label
+                Columns=$headerColumns
+            }
+        }
+
         $firstDataColumns = 1
         $firstDataQuoted = $false
         for ($i = 0; $i -lt $firstDataLine.Length; $i++) {
@@ -79,9 +91,9 @@ function ConvertFrom-AuditPolicyReport {
             $bestFirstDataColumns = $firstDataColumns
             $script:P0G3AuditpolDataDelimiter = [string]$candidate.Label
         }
-        if ($headerQuoted -or $firstDataQuoted -or
-            $headerColumns -lt 5 -or $headerColumns -gt 7 -or
-            $headerColumns -ne $firstDataColumns) { continue }
+        if ($firstDataQuoted -or $firstDataColumns -lt 5 -or $firstDataColumns -gt 7) {
+            continue
+        }
         $allRowsValid = $true
         foreach ($dataLine in $dataLines) {
             $rowColumns = 1
@@ -95,29 +107,42 @@ function ConvertFrom-AuditPolicyReport {
                     ++$rowColumns
                 }
             }
-            if ($rowQuoted -or $rowColumns -ne $headerColumns) {
+            if ($rowQuoted -or $rowColumns -ne $firstDataColumns) {
                 $allRowsValid = $false
                 break
             }
         }
         if ($allRowsValid) {
-            $validCandidates += [pscustomobject]@{
+            $dataCandidates += [pscustomobject]@{
                 Label=[string]$candidate.Label
                 Character=$separator
-                Columns=$headerColumns
+                Columns=$firstDataColumns
             }
         }
     }
     $script:P0G3AuditpolColumnCount = [string]$bestHeaderColumns
     $script:P0G3AuditpolFirstDataColumns = [string]$bestFirstDataColumns
-    if ($validCandidates.Count -ne 1) {
+    $validPairs = @()
+    foreach ($headerCandidate in $headerCandidates) {
+        foreach ($dataCandidate in $dataCandidates) {
+            if ([int]$headerCandidate.Columns -eq [int]$dataCandidate.Columns) {
+                $validPairs += [pscustomobject]@{
+                    HeaderLabel=[string]$headerCandidate.Label
+                    DataLabel=[string]$dataCandidate.Label
+                    Character=[char]$dataCandidate.Character
+                    Columns=[int]$dataCandidate.Columns
+                }
+            }
+        }
+    }
+    if ($validPairs.Count -ne 1) {
         throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID'
     }
-    $selected = $validCandidates[0]
+    $selected = $validPairs[0]
     $script:P0G3AuditpolColumnCount = [string]$selected.Columns
     $script:P0G3AuditpolFirstDataColumns = [string]$selected.Columns
-    $script:P0G3AuditpolHeaderDelimiter = [string]$selected.Label
-    $script:P0G3AuditpolDataDelimiter = [string]$selected.Label
+    $script:P0G3AuditpolHeaderDelimiter = [string]$selected.HeaderLabel
+    $script:P0G3AuditpolDataDelimiter = [string]$selected.DataLabel
     $columnCount = [int]$selected.Columns
     $delimiter = [char]$selected.Character
 
