@@ -28,6 +28,16 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertNotIn("auditpol /set", BODY)
         self.assertNotIn("auditpol.exe /set", BODY)
 
+    def test_reads_inclusion_setting_column_not_exclusion_column(self):
+        # Microsoft documents auditpol /get /r columns in this order:
+        # machine, policy target, subcategory, GUID, inclusion, exclusion.
+        self.assertIn("$properties.Count -lt 6", BODY)
+        self.assertIn("$properties[3].Value", BODY)
+        self.assertIn("$properties[4].Value", BODY)
+        self.assertNotIn("$properties[-1].Value", BODY)
+        self.assertIn("P0G3_AUDITPOL_REPORT_SCHEMA_INVALID", BODY)
+        self.assertIn("P0G3_AUDITPOL_SUBCATEGORY_GUID_MISMATCH", BODY)
+
     def test_reads_only_security_log_wfp_event_ids(self):
         self.assertIn("Get-WinEvent -ListLog 'Security'", BODY)
         self.assertIn("LogName = 'Security'", BODY)

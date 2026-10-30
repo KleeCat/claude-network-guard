@@ -40,11 +40,18 @@ function Get-AuditSubcategoryState {
     if ($null -eq $row) {
         throw 'P0G3_AUDITPOL_SUBCATEGORY_NOT_FOUND'
     }
+    # auditpol /r CSV order: machine, policy target, subcategory,
+    # subcategory GUID, inclusion setting, exclusion setting. Headers are
+    # localized, so read the documented inclusion column by ordinal position.
     $properties = @($row.PSObject.Properties)
-    if ($properties.Count -lt 1) {
-        throw 'P0G3_AUDITPOL_SETTING_MISSING'
+    if ($properties.Count -lt 6) {
+        throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID'
     }
-    $setting = ([string]$properties[-1].Value).Trim()
+    $reportedGuid = ([string]$properties[3].Value).Trim().Trim('{}')
+    if ($reportedGuid -ine $Guid.Trim('{}')) {
+        throw 'P0G3_AUDITPOL_SUBCATEGORY_GUID_MISMATCH'
+    }
+    $setting = ([string]$properties[4].Value).Trim()
     if ($setting -match '^(?i:No Auditing)$') {
         return 'NONE'
     }
