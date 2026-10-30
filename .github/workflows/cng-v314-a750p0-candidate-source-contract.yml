@@ -18,7 +18,7 @@ jobs:
         run: |
           set -eu
           cd claude-network-guard-v3.1.4
-          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_failure_injection_contract test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
+          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750o322_reported_aggregate_contract test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B a732_wfp_guest_approval_gate.py
           cd ..
           python3 - <<'PY'

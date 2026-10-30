@@ -62,3 +62,7 @@ Do not authorize an audit-policy edit merely because this design packet exists. 
 | Production | **NO-GO** |
 
 **Decision boundary:** the team can continue repository-only reviews and create additional *non-executing* contracts. No audit-policy write, WFP option change, writer-enabled compilation, active Guest traffic or deployment follows from this packet. For any active next step, seek exact, case-specific human authorization after the test and rollback scope is fully defined.
+
+## Reported O322 aggregate serialization contract
+
+[Reported O322 fixture](a750o322_reported_aggregate_fixture.json) and [pure Python verifier](test_a750o322_reported_aggregate_contract.py) deterministically reconstruct the documented six ordered `section|count|SHA256` records plus the later single `netevents|SHA256` fingerprint joined with LF and SHA-256-hashed. Negative perturbations show that field, count, ordering or option changes alter the digest. This verifies the **reported serialization only**: it does not re-read the Guest XML, certify historical equality of option settings at capture time, prove complete WFP runtime equality, or authorize filling the A732 full-state rollback hash.
