@@ -1,5 +1,27 @@
 # A750 P0G3 actual HOST/Guest read-only result — 2026-10-30 JST
 
+
+## FINAL ACTUAL OBSERVATION — 2026-10-30 18:07 JST (09:07 UTC)
+
+**Status: P0G3 read-only measurement successfully completed. This section supersedes the earlier failed parser/diagnostic runs documented below; they are retained as a chronological audit trail.**
+
+- HOST launcher pinned to commit `024dbb9222c4c7620c9dd61f246cf541081dc4f5`; immutable HOST source blob `8f7bd5f2485dd2931b8b1a37fd2e9c2a913be7b4`, SHA-256 `23A310DE72CDFAD2BD9805CCD54AD3914F37CA28076016EDE3DC4EEA6B839988` (17,371 bytes). Bootstrap and HOST integrity passed.
+- Observer pinned to Git blob `9f7ce91ebae8858db8a8c71c7b086d07bd135aac`, SHA-256 `F765698A754B4126D5DBD3C8284A5064DF59BA840D0FAECEA8EE7EC2BFB0EF3C` (25,251 bytes). Source identity passed.
+- Run tag `20261030T090746Z`; Guest UTC `2026-10-30T09:07:50.1600662Z`; 1,800-second sampled interval `2026-10-30T08:37:50.2550558Z` to `2026-10-30T09:07:50.2591111Z`.
+- `P0G3_COMPLETED=true`; `P0G3_CLASSIFICATION=NO_USABLE_EXISTING_AUDIT_EVENTS`; `P0G3_REASON=NO_EVENTS_AND_BOTH_AUDIT_SUBCATEGORIES_DISABLED`; `P0G3_FAILURE_STAGE=NONE`, error code/kind/parameter `NONE`, source line `0`.
+- Audit states **observed**, not assumed: `P0G3_CONNECTION_AUDIT=NONE`; `P0G3_PACKET_DROP_AUDIT=NONE`. Both Filtering Platform Connection and Filtering Platform Packet Drop subcategories were disabled at measurement time. This is **not** a claim that the entire Security log is disabled.
+- `P0G3_SECURITY_LOG_ENABLED=true`; `P0G3_SECURITY_LOG_RECORD_COUNT=3206` (**all** current Security-log records, not WFP target-event records). Both `P0G3_SECURITY_LOG_METADATA_READ=true` and `P0G3_EVENT_QUERY_COMPLETED=true`.
+- For event IDs `5152`, `5153`, `5156` and `5157`: `P0G3_EVENTS_ENUMERATED=0`, each ID count 0, typed-event count 0, `P0G3_ENUMERATION_TRUNCATED=false`, within this bounded sampled window. These are genuine completed-query observations, **not** initialized defaults. This does not establish absence of all WFP activity or all historical events.
+- Actual localized CSV shape: 6 columns in both lines; header delimiter `FULLWIDTH_COMMA`, data delimiter `COMMA`, 1 data row; first data row contains requested GUID, no NUL bytes in header/data. CSV schema was successfully validated and inclusion columns, not exclusion columns, were read.
+- Guest physical NIC count `0`; HOST preflight, final Guest guard, final HOST guard and combined HOST/Guest guard all `True`. `P0G3_RAW_EVENT_FIELDS_EXPORTED=false`; `P0G3_AUDIT_POLICY_CHANGED=false`; Security-log, WFP policy, WFP option and network-probe writes/calls all `0`.
+- `P0G3_ATTRIBUTION_PROVED=false`; `P0G3_PRODUCTION_NO_GO=True`.
+
+**Evidence interpretation:** P0G2 separately observed WFP net-event collection enabled but zero relevant existing events during its bounded sample. This P0G3 run proves a distinct reason why the Security-log channel does not offer attribution now: the two relevant audit subcategories are disabled and no target Security events were found in its window. No active rule or counterfactual traffic was generated, so neither result supports filter attribution or a claim about an active future filter.
+
+**Next gate:** P0G3 is **complete as read-only capability assessment**. Do not repeat it merely to seek different event counts. Further attribution requires a separately reviewed evidence strategy; modifying audit settings, WFP options, VM or networking, generating traffic, or compiling/running a writer is **not authorized** by this result. See [P0G3 evidence decision packet](A750P0G3-EVIDENCE-DECISION-GATE-2026-10-30.md). Approval manifest remains `authorization.state=NOT_GRANTED` and production remains NO-GO.
+
+---
+
 Reported by operator: `P0G3_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE` and `P0G3_REASON=READ_ONLY_QUERY_FAILED`.
 
 This does not establish that Security logging was disabled or that the event count was zero. Existing false/zero defaults were not supported by completed queries. The previous script branch became corrupted by duplicate blocks; it must not be executed. This repair preserves fail-closed behavior and adds stage-specific diagnostics. Repeat only after a new Windows CI pass and exact source integrity validation. The operator must explicitly execute any future HOST launcher and provide the Guest administrator credential.

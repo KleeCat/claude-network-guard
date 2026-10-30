@@ -2,6 +2,14 @@
 
 **2026-10-29 JST. Repository-only proposal. NOT APPROVED; NOT RUN.**
 
+
+## 2026-10-30 actual P0G2/P0G3 passive evidence — current gate
+
+This is a **subsequent measurement** and supersedes the earlier statement below that WFP net-event or Security-audit availability was unknown. The offline disposable Guest's actual P0G2 observed zero existing WFP net events within its bounded read-only sample despite collection being enabled. On 2026-10-30 09:07:50 UTC the guarded P0G3 query completed successfully: Filtering Platform Connection audit=`NONE`, Packet Drop audit=`NONE`; the Security log remained enabled (`3206` total records), while a 30-minute query of 5152/5153/5156/5157 returned zero events. This is a successful *availability* measurement, **not event attribution** and not proof that WFP had no activity.
+
+The previously proposed independent event-evidence claim therefore remains **UNSATISFIED**. Source-only work on case design may continue; no audit enablement, WFP option changes, writer build/execution, or active traffic are authorized. A separately scoped approval/evidence-rule decision would be required for changing the observation environment or the claim. [Real evidence](A750P0G3-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md) · [Decision gate](A750P0G3-EVIDENCE-DECISION-GATE-2026-10-30.md). A732 authorization remains `NOT_GRANTED`, production **NO-GO**.
+
+
 This review makes the next experiment concrete without changing the existing authorization record, gate, or tested executables. It does not authorize a writer-enabled compilation, `--lab-apply`, WFP object or option changes, VM changes, or a new network test. The original manifest remains `NOT_GRANTED`; production remains **NO-GO**. Proposed observations and future results below are not reported as measurements.
 
 ## 1. Review conclusions and corrections

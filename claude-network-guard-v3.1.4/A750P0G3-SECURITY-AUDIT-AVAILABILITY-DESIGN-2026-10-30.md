@@ -1,5 +1,21 @@
 # A750 P0G3 — Read-only existing Security-log WFP audit availability
 
+
+## FINAL P0G3 outcome — 2026-10-30 18:07 JST
+
+**This section supersedes the older “HOST/GUEST OBSERVER HAS NOT RUN” statement below, which describes the earlier source-design phase.** The operator completed the immutable-source-pinned P0G3 read-only run at Guest UTC `2026-10-30T09:07:50.1600662Z` (run tag `20261030T090746Z`).
+
+- Filtering Platform Connection audit: `NONE`; Filtering Platform Packet Drop audit: `NONE` — both disabled.
+- Security log: `enabled=true`, total existing log records `3206`. Existing 5152/5153/5156/5157 events in the 1,800-second sampled window: `0`, with metadata and enumeration **completed**.
+- `NO_USABLE_EXISTING_AUDIT_EVENTS / NO_EVENTS_AND_BOTH_AUDIT_SUBCATEGORIES_DISABLED`; no usable independent filter attribution was established.
+- No audit-policy changes, Security-log writes, WFP object/option writes, network probes, or exported raw event fields. Guest physical NICs 0 and final HOST/Guest isolation guards passed.
+- This proves *current audit availability*, not absence of WFP activity. P0G3 read-only work is completed; do not run the same observer repeatedly.
+- Actual source/hash, field-level evidence and timing: [P0G3 actual result](A750P0G3-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md). Next disposition: [decision gate](A750P0G3-EVIDENCE-DECISION-GATE-2026-10-30.md).
+
+**Unchanged controls:** the A732 manifest says `NOT_GRANTED`, the active writer remains compile-blocked and not run, production is NO-GO. Future audit policy changes or event-evidence waivers require a separately scoped human authorization/review; this read-only result is not that authorization.
+
+---
+
 **2026-10-30 JST. CORRECTED-SOURCE CI PASSED (190 Ubuntu tests; Windows Server 2022 PowerShell parser checks; MSVC read-only compile/link/import audit). P0G3 HOST/GUEST OBSERVER HAS NOT RUN. No audit-policy, Security-log, WFP, VM or network changes have been made.**
 
 ## Why P0G3 follows P0G2

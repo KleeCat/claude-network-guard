@@ -2,6 +2,14 @@
 
 **Repository-only design artifact. No WFP writer has been compiled or run. No authorization is granted by this document.** The active experiment remains blocked until the immutable candidate is corrected, the schema is reviewed, baseline GUID collision preflight is clean, and explicit case-specific human approval is recorded.
 
+
+## Actual P0G3 result — P0 evidence gate resolved, attribution not resolved
+
+On 2026-10-30 at 09:07:50 UTC, the operator's immutable-source-pinned, read-only HOST/Guest P0G3 check **completed**. Auditpol confirmed Filtering Platform Connection=`NONE` and Packet Drop=`NONE`; Security log enabled with 3,206 total records, while the completed 30-minute 5152/5153/5156/5157 query enumerated zero target events. No Guest traffic/probe was generated, and no audit, WFP, host or VM state was changed. Guest physical NICs remained zero; final guards passed.
+
+This **supersedes the historical sentence below** saying that the P0G3 HOST run had not yet occurred. P0G3 passive availability is verified; independent event attribution remains unproven. Continue source-only matrix, cleanup and hard-deadline design, without modifying the unapproved authorization manifest or compiling/executing a writer. Record a separately scoped human decision before any audit-policy change, event-evidence waiver or active filter test. [Actual result](A750P0G3-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md) · [Decision gate](A750P0G3-EVIDENCE-DECISION-GATE-2026-10-30.md).
+
+
 ## 1. Exact disposable environment and prior evidence
 
 - Guest VM ID: `4fd64c9b-5e10-401a-a834-d3996200e315`; Windows 11 Pro build `26300.9457`; Guest physical NICs=0; HOST VM adapters=0; DVD ejected.

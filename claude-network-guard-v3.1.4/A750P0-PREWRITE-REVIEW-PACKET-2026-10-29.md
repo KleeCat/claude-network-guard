@@ -2,6 +2,16 @@
 
 **2026-10-30 JST. REVIEW ARTIFACT UPDATED AFTER ACTUAL P0G2 READ-ONLY RUN. No WFP writer compiled/run, no WFP objects changed, no VM/network mutation.** This packet separates evidence that exists before a future experiment from facts that can only exist after a writer has run. It does not modify `a732_wfp_guest_approval_manifest.json` and does not grant permission.
 
+
+## 2026-10-30 final P0G3 evidence disposition (supersedes historical “next P0G3 run” notes)
+
+The actual bounded P0G3 HOST/Guest **read-only run succeeded** (Guest 09:07:50 UTC, 18:07:50 JST). Both relevant Security audit subcategories were read as **`NONE`**, not `UNKNOWN`; the Security log is enabled with **3,206 total** records, but the fully completed 30-minute query returned **zero** events with IDs 5152/5153/5156/5157. HOST/Guest isolation passed (Guest physical NICs 0), audit policy unchanged and no WFP/network writes. P0G2 also found zero existing WFP net-events in its own bounded read. **Independent WFP filter attribution remains unavailable.**
+
+**Critical distinction:** the Security log being enabled does not imply either Filtering Platform audit subcategory is enabled; 3,206 is the log-wide count, not the number of relevant WFP events. Neither bounded zero count means there were no WFP actions elsewhere or historically. P0G3 closes the read-only *availability* task; it does not close the attribution requirement. Do not use these zero events to substitute for active filter readback or independent event correlation.
+
+Source-pinned [actual P0G3 evidence](A750P0G3-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md) and the [post-observation decision gate](A750P0G3-EVIDENCE-DECISION-GATE-2026-10-30.md) control the next step. No same-observer retry is needed. Existing SOURCE-ONLY review of the unready candidate, three-phase case matrix, cleanup state machine and independent 60-second supervisor can continue; changing audit settings/options, active WFP writes, new traffic or changing evidence claims requires separate review and explicit approval. A732 remains `NOT_GRANTED`, production **NO-GO**.
+
+
 ## 1. Current authorization invariant
 
 Manifest `a732_wfp_guest_approval_manifest.json` remains blob `177720f9a90addf2fb973d5d5367cced16152df7`, with `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`, and null decision token/scope digest/authorizing human. The pure-stdlib gate is designed to return `MANUAL_REVIEW_REQUIRED` at best; it never authorizes execution. Do not edit these authorization fields to make a test run.
