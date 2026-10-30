@@ -65,10 +65,16 @@ function Invoke-P0G3AuditpolQuery {
 function Get-AuditSubcategoryState {
     param([Parameter(Mandatory=$true)][string]$Guid)
     $result = Invoke-P0G3AuditpolQuery -Guid $Guid
-    if ([int]$result.ExitCode -ne 0 -or @($result.Lines).Count -eq 0) {
-        throw 'P0G3_AUDITPOL_QUERY_FAILED'
+    if ($null -eq $result) { throw 'P0G3_AUDITPOL_RESULT_MISSING' }
+    if ([int]$result.ExitCode -ne 0) { throw 'P0G3_AUDITPOL_QUERY_FAILED' }
+    # A null array is not an empty CSV result. Reject it before binding
+    # to the mandatory string[] parser parameter (Windows PowerShell 5.1).
+    if ($null -eq $result.Lines) { throw 'P0G3_AUDITPOL_OUTPUT_MISSING' }
+    $lines = [string[]]@($result.Lines | Where-Object { $null -ne $_ })
+    if ($null -eq $lines -or $lines.Length -eq 0) {
+        throw 'P0G3_AUDITPOL_OUTPUT_MISSING'
     }
-    ConvertFrom-AuditPolicyReport -Lines ([string[]]$result.Lines) -Guid $Guid
+    ConvertFrom-AuditPolicyReport -Lines $lines -Guid $Guid
 }
 
 function Test-NonZeroUInt64 {
@@ -113,6 +119,7 @@ $queryStage = 'CONNECTION_AUDITPOL'
 $failureStage = 'NONE'
 $queryErrorCode = 'NONE'
 $errorKind = 'NONE'
+$errorParameter = 'NONE'
 $failureSourceLine = 0
 $classification = 'UNAVAILABLE_OR_INCONCLUSIVE'
 $reason = 'NOT_COMPLETED'
@@ -268,6 +275,7 @@ try {
     $failureStage = $queryStage
     $queryErrorCode = 'UNCLASSIFIED'
     $errorKind = 'OTHER'
+    $errorParameter = 'OTHER'
     $failureSourceLine = 0
     $caught = $_
     $candidateError = 'UNCLASSIFIED'
@@ -279,9 +287,20 @@ try {
         'AUDITPOL_CSV_PARSE_FAILED','AUDITPOL_CSV_EMPTY','AUDITPOL_SUBCATEGORY_NOT_FOUND',
         'AUDITPOL_REPORT_SCHEMA_INVALID','AUDITPOL_SUBCATEGORY_GUID_MISMATCH',
         'AUDITPOL_DUPLICATE_SUBCATEGORY','AUDITPOL_REPORT_LIMIT_EXCEEDED',
+        'AUDITPOL_OUTPUT_MISSING','AUDITPOL_RESULT_MISSING',
         'SECURITY_LOG_METADATA_INVALID','SECURITY_EVENT_QUERY_FAILED'
     )
     if ($allowedErrors -ccontains $candidateError) { $queryErrorCode = $candidateError }
+    if ($null -ne $caught.Exception.PSObject.Properties['ParameterName']) {
+        $candidateParameter = [string]$caught.Exception.ParameterName
+        switch -CaseSensitive ($candidateParameter) {
+            'Lines' { $errorParameter = 'LINES' }
+            'Guid' { $errorParameter = 'GUID' }
+            'InputObject' { $errorParameter = 'INPUT_OBJECT' }
+            'Path' { $errorParameter = 'PATH' }
+            'LiteralPath' { $errorParameter = 'LITERAL_PATH' }
+        }
+    }
     $exceptionName = [string]$caught.Exception.GetType().Name
     if ($exceptionName -match '^ParameterBinding') { $errorKind = 'PARAMETER_BINDING' }
     elseif ($exceptionName -eq 'MethodInvocationException') { $errorKind = 'METHOD_INVOCATION' }
@@ -304,6 +323,7 @@ Write-Output ('P0G3_REASON=' + $reason)
 Write-Output ('P0G3_FAILURE_STAGE=' + $failureStage)
 Write-Output ('P0G3_QUERY_ERROR_CODE=' + $queryErrorCode)
 Write-Output ('P0G3_ERROR_KIND=' + $errorKind)
+Write-Output ('P0G3_ERROR_PARAMETER=' + $errorParameter)
 Write-Output ('P0G3_FAILURE_SOURCE_LINE=' + $failureSourceLine)
 Write-Output ('P0G3_SECURITY_LOG_METADATA_READ=' + $securityLogMetadataRead.ToString().ToLowerInvariant())
 Write-Output ('P0G3_EVENT_QUERY_COMPLETED=' + $eventQueryCompleted.ToString().ToLowerInvariant())
