@@ -42,8 +42,8 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
 
     def test_observer_source_is_pinned_and_verified_before_remote_execution(self):
         self.assertIn("fa608e7b28d2cc2adc44f777ac1ba8f1faa1daba", BODY)
-        self.assertIn("4290f3ddffdba6e23cbfe86551383fd61d37e780", BODY)
-        self.assertIn("$expectedObserverBytes = 8426", BODY)
+        self.assertIn("ce83b06d269e077903c3248fd57ee21596f93320", BODY)
+        self.assertIn("$expectedObserverBytes = 8684", BODY)
         self.assertIn("PENDING_P0G3_OBSERVER_SHA256", BODY)
         self.assertIn("A750P0G3_ABORT_GITHUB_BLOB", BODY)
         self.assertIn("A750P0G3_ABORT_OBSERVER_SHA256", BODY)
