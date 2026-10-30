@@ -1,0 +1,81 @@
+"""Static contracts for the read-only P0G3 Security-log WFP audit observer.
+
+These tests inspect source only. They do not query the Security log, change audit
+policy, access a Guest, generate network traffic, or mutate WFP.
+"""
+from pathlib import Path
+import unittest
+
+HERE = Path(__file__).parent
+SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
+BODY = SOURCE.read_text(encoding="utf-8")
+
+
+class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
+    def test_queries_only_existing_audit_policy_by_stable_subcategory_guid(self):
+        self.assertIn("auditpol.exe", BODY)
+        self.assertIn("/get /subcategory:$Guid /r", BODY)
+        self.assertIn("0CCE9226-69AE-11D9-BED3-505054503030", BODY)
+        self.assertIn("0CCE9225-69AE-11D9-BED3-505054503030", BODY)
+        self.assertNotIn("auditpol /set", BODY)
+        self.assertNotIn("auditpol.exe /set", BODY)
+
+    def test_reads_only_security_log_wfp_event_ids(self):
+        self.assertIn("Get-WinEvent -ListLog 'Security'", BODY)
+        self.assertIn("LogName = 'Security'", BODY)
+        self.assertIn("Id = $eventIds", BODY)
+        for event_id in ("5152", "5153", "5156", "5157"):
+            with self.subTest(event_id=event_id):
+                self.assertIn("'" + event_id + "'", BODY)
+
+    def test_bounded_window_and_conservative_event_cap(self):
+        self.assertIn("$windowSeconds = 1800", BODY)
+        self.assertIn("$maxEvents = 128", BODY)
+        self.assertIn("$fetchLimit = $maxEvents + 1", BODY)
+        self.assertIn("EVENT_CAP_REACHED", BODY)
+        self.assertIn("$truncated = $true", BODY)
+
+    def test_required_typed_fields_and_filter_layer_ids_are_checked(self):
+        for field in (
+            "ProcessId", "Application", "Direction", "SourceAddress", "SourcePort",
+            "DestAddress", "DestPort", "Protocol", "FilterRTID", "LayerName", "LayerRTID",
+        ):
+            with self.subTest(field=field):
+                self.assertIn("'" + field + "'", BODY)
+        self.assertIn("P0G3_DROP_EVENTS_WITH_NONZERO_FILTER_AND_LAYER", BODY)
+        self.assertIn("Test-NonZeroUInt64", BODY)
+
+    def test_no_policy_or_wfp_mutation_or_network_probe_apis(self):
+        forbidden = (
+            "auditpol /set", "auditpol.exe /set", "Set-Acl", "wevtutil sl",
+            "Clear-EventLog", "Remove-EventLog", "Set-WinEvent",
+            "FwpmEngineSetOption0", "FwpmProviderAdd0", "FwpmSubLayerAdd0",
+            "FwpmFilterAdd0", "FwpmFilterDeleteByKey0", "FwpmTransactionBegin0",
+            "WSAStartup", "WinHttpOpen", "InternetOpen", "Start-Process",
+        )
+        for token in forbidden:
+            with self.subTest(token=token):
+                self.assertNotIn(token, BODY)
+
+    def test_only_aggregate_redacted_output_and_no_attribution_claim(self):
+        for token in (
+            "P0G3_RAW_EVENT_FIELDS_EXPORTED=false",
+            "P0G3_AUDIT_POLICY_CHANGED=false",
+            "P0G3_SECURITY_LOG_WRITES=0",
+            "P0G3_WFP_POLICY_WRITES=0",
+            "P0G3_WFP_OPTION_WRITES=0",
+            "P0G3_NETWORK_PROBES=0",
+            "P0G3_ATTRIBUTION_PROVED=false",
+            "NO_USABLE_EXISTING_AUDIT_EVENTS",
+            "AVAILABLE_FOR_FUTURE_CASE_REVIEW",
+            "UNAVAILABLE_OR_INCONCLUSIVE",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, BODY)
+        self.assertNotIn("Write-Output ('P0G3_APPLICATION=", BODY)
+        self.assertNotIn("Write-Output ('P0G3_SOURCE_ADDRESS=", BODY)
+        self.assertNotIn("Write-Output ('P0G3_FILTER_RUNTIME_ID=", BODY)
+
+
+if __name__ == "__main__":
+    unittest.main()
