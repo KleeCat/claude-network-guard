@@ -106,3 +106,7 @@ The [proposed P0G4 two-GUID audit-only approval boundary](A750P0G4-AUDIT-EVIDENC
 ## Final P0G4 source-only integration check
 
 [CI #41038129148](https://github.com/KleeCat/claude-network-guard/actions/runs/41038129148) **passed 270 Python tests** and Windows read-only validation, including the synthetic independent-process rollback and failure-of-watchdog negative tests, plus a frozen five-endpoint listener-health contract across baseline/active/recovered. **No real listener, Guest audit-change rollback or active WFP attribution is proved.** All 30 planned cases remain NOT_RUN, real writer remains compile-blocked and A732 state NOT_GRANTED. The temporary CI-only trigger was removed and workflow_dispatch-only retained.
+
+## P0G4 two-GUID model regression
+
+The P0G4 [pure in-memory restoration model](a750p0g4_synthetic_audit_restoration_model.py) protects the exact two audit subcategory GUIDs, rejects stale `NONE/NONE` assumptions, models partial-change recovery, preserves primary/cleanup errors and reports `SIM_RECOVERY_UNVERIFIED` for any failed simulated restore or watchdog loss. All outcomes explicitly reject actual audit change/recovery/production claims. CI [#41038521954](https://github.com/KleeCat/claude-network-guard/actions/runs/41038521954) passed **278 Python tests** and Windows read-only checks. The proposed 30 active probes remain NOT_RUN and the writer compile barrier remains unchanged.
