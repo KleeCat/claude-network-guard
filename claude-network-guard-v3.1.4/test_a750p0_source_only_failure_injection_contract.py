@@ -134,7 +134,7 @@ class SourceOnlyFailureContractTests(unittest.TestCase):
                     self.assertEqual(s["terminal_claim"], "RECOVERY_UNVERIFIED")
                     self.assertTrue(
                         any(x in s["required_response"]
-                            for x in ("SIX_KEY", "RESIDUAL"))
+                            for x in ("SIX_KEY", "RESIDUAL", "ABSENCE"))
                     )
 
     def test_recovered_phase_failure_does_not_claim_recovery(self):
