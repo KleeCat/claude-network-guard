@@ -10,8 +10,8 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "0A8CBA016D3554BC0AB16F27D9F9DAB3802D32EA8BC07B42143262D19823CB7E"
-OBSERVER_BYTES = 24199
+OBSERVER_SHA256 = "F765698A754B4126D5DBD3C8284A5064DF59BA840D0FAECEA8EE7EC2BFB0EF3C"
+OBSERVER_BYTES = 25251
 
 
 class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
@@ -48,6 +48,12 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertIn("P0G3AuditpolFirstDataHasGuid", BODY)
         self.assertIn("P0G3AuditpolHeaderHasNul", BODY)
         self.assertIn("P0G3AuditpolFirstDataLength", BODY)
+        self.assertIn("$headerCandidates = @()", BODY)
+        self.assertIn("$dataCandidates = @()", BODY)
+        self.assertIn("$validPairs = @()", BODY)
+        self.assertIn("$selected.HeaderLabel", BODY)
+        self.assertIn("$selected.DataLabel", BODY)
+        self.assertIn("ConvertFrom-Csv -Header $headers -Delimiter $delimiter", BODY)
         self.assertIn("$script:P0G3AuditpolColumnCount", BODY)
         self.assertIn("'无审核' { return 'NONE' }", BODY)
         self.assertIn("'成功' { return 'SUCCESS' }", BODY)
