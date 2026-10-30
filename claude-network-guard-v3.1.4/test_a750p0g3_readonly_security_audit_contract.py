@@ -10,19 +10,15 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "PENDING_P0G3_OBSERVER_SHA256"
-OBSERVER_BYTES = 0
+OBSERVER_SHA256 = "32783B26B4E71266786BEB7B41E22A2F3AFD3490582CF8398F61D4882B03DD0F"
+OBSERVER_BYTES = 8686
 
 
 class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
     def test_immutable_observer_source_pin(self):
         raw = SOURCE.read_bytes()
-        if OBSERVER_BYTES:
-            self.assertEqual(len(raw), OBSERVER_BYTES)
-        else:
-            self.assertGreater(len(raw), 0)
-        if OBSERVER_SHA256 != "PENDING_P0G3_OBSERVER_SHA256":
-            self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), OBSERVER_SHA256)
+        self.assertEqual(len(raw), OBSERVER_BYTES)
+        self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), OBSERVER_SHA256)
 
     def test_queries_only_existing_audit_policy_by_stable_subcategory_guid(self):
         self.assertIn("auditpol.exe", BODY)
