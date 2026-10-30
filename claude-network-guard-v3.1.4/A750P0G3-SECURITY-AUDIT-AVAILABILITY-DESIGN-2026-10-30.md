@@ -1,6 +1,6 @@
 # A750 P0G3 — Read-only existing Security-log WFP audit availability
 
-**2026-10-30 JST. FOLLOW-UP REVIEW FOUND AND CORRECTED THE AUDITPOL CSV INCLUSION-COLUMN SELECTION BEFORE HOST EXECUTION. Corrected observer and launcher are source-pinned on a review branch; revalidation is pending. No audit-policy, Security-log, WFP, VM or network changes are permitted.**
+**2026-10-30 JST. CORRECTED-SOURCE CI PASSED (190 Ubuntu tests; Windows Server 2022 PowerShell parser checks; MSVC read-only compile/link/import audit). P0G3 HOST/GUEST OBSERVER HAS NOT RUN. No audit-policy, Security-log, WFP, VM or network changes have been made.**
 
 ## Why P0G3 follows P0G2
 
