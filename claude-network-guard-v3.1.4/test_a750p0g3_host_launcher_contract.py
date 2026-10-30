@@ -56,6 +56,8 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
     def test_only_redacted_allowlisted_summary_is_forwarded(self):
         self.assertIn("P0G3_CLASSIFICATION", BODY)
         self.assertIn("P0G3_ATTRIBUTION_PROVED", BODY)
+        self.assertIn("P0G3_RAW_EVENT_FIELDS_EXPORTED", BODY)
+        self.assertIn("finalGuest.IsAdministrator", BODY)
         self.assertIn("P0G3_DROP_EVENTS_WITH_FILTER_ORIGIN", BODY)
         self.assertIn("P0G3_DROP_EVENTS_WITH_INTERFACE_INDEX", BODY)
         self.assertIn("A750P0G3_ABORT_UNEXPECTED_OUTPUT_SHAPE", BODY)
