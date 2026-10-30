@@ -44,7 +44,7 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
         self.assertIn("4bca835b8e076d4d2ed2466bab95da894bae1a2c", BODY)
         self.assertIn("deb99b7fb83e3817ffc413f01025bb2c14d058fc", BODY)
         self.assertIn("$expectedObserverBytes = 9885", BODY)
-        self.assertIn("PENDING_P0G3_OBSERVER_SHA256", BODY)
+        self.assertIn("1033087B48C39527A7CAC89C70C2063D46A0D9E652738D6EF3774941CE02829E", BODY)
         self.assertIn("A750P0G3_ABORT_GITHUB_BLOB", BODY)
         self.assertIn("A750P0G3_ABORT_OBSERVER_SHA256", BODY)
         self.assertIn("Get-A750P0G3Sha256 $hostObserver", BODY)
