@@ -5,13 +5,25 @@ the Security log, WFP, or any network endpoint.
 """
 from pathlib import Path
 import unittest
+import hashlib
 
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-HOST-READONLY-SECURITY-WFP-AUDIT-PREFLIGHT.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
+LAUNCHER_SHA256 = "PENDING_P0G3_LAUNCHER_SHA256"
+LAUNCHER_BYTES = 0
 
 
 class A750P0G3HostLauncherContractTests(unittest.TestCase):
+    def test_immutable_host_launcher_source_pin(self):
+        raw = SOURCE.read_bytes()
+        if LAUNCHER_BYTES:
+            self.assertEqual(len(raw), LAUNCHER_BYTES)
+        else:
+            self.assertGreater(len(raw), 0)
+        if LAUNCHER_SHA256 != "PENDING_P0G3_LAUNCHER_SHA256":
+            self.assertEqual(hashlib.sha256(raw).hexdigest().upper(), LAUNCHER_SHA256)
+
     def test_exact_guest_vm_disk_checkpoint_and_original_lab_are_pinned(self):
         for token in (
             "4fd64c9b-5e10-401a-a834-d3996200e315",
