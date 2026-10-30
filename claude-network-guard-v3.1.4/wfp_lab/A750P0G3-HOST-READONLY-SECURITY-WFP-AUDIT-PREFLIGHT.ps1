@@ -191,10 +191,13 @@ try {
             $finalSession = New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
             $finalGuest = Invoke-Command -Session $finalSession -ErrorAction Stop -ScriptBlock {
                 $physical = @(Get-NetAdapter -Physical -ErrorAction Stop)
+                $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+                $principal = New-Object Security.Principal.WindowsPrincipal($identity)
                 [pscustomobject]@{
                     ComputerName=$env:COMPUTERNAME
                     Build=[Environment]::OSVersion.Version.Build
                     PhysicalNICs=$physical.Count
+                    IsAdministrator=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
                     TimeZone=[TimeZoneInfo]::Local.Id
                 }
             }
