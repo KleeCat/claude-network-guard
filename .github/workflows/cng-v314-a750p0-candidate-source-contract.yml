@@ -1,4 +1,4 @@
-# One-shot P0G3 revalidation after fail-closed audit-state and timestamp fixes; restore manual-only after CI. No writer build is allowed.
+# One-shot P0G3 immutable source-pin validation; restore manual-only after CI. No writer build is allowed.
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
