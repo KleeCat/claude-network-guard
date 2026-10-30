@@ -4,8 +4,12 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $p = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'wfp_lab\A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1'
 $t=$null; $e=$null
-$ast=[System.Management.Automation.Language.Parser]::ParseFile($p,[ref]$t,[ref]$e)
-if (@($e).Count -gt 0) { throw 'P0G3_SYNTH_PARSE_FAILED' }
+$sourceText = [System.IO.File]::ReadAllText($p,[System.Text.Encoding]::UTF8)
+$ast=[System.Management.Automation.Language.Parser]::ParseInput($sourceText,[ref]$t,[ref]$e)
+if (@($e).Count -gt 0) {
+    foreach ($parseError in $e) { Write-Host ('P0G3_SYNTH_PARSE_ERROR_ID=' + [string]$parseError.ErrorId) }
+    throw 'P0G3_SYNTH_PARSE_FAILED'
+}
 $functions=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst]},$true))
 if ($functions.Count -ne 5) { throw 'P0G3_SYNTH_FUNCTION_COUNT' }
 foreach($f in $functions) { . ([scriptblock]::Create($f.Extent.Text)) }
