@@ -15,13 +15,65 @@ function ConvertFrom-AuditPolicyReport {
     $csvLines = @($Lines | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     if ($csvLines.Count -lt 2) { throw 'P0G3_AUDITPOL_CSV_EMPTY' }
     $csvLines[0] = $csvLines[0].TrimStart([char]0xFEFF)
-    try { $rows = @($csvLines | ConvertFrom-Csv -ErrorAction Stop -WarningAction Stop) }
-    catch { throw 'P0G3_AUDITPOL_CSV_PARSE_FAILED' }
+
+    # auditpol /r headers are localized and can have 5, 6 or 7 columns.
+    # The ordinal layout is stable: GUID is column 4, inclusion is column 5.
+    # Re-apply neutral headers so localized header names never become parser keys.
+    $headerLine = [string]$csvLines[0]
+    $columnCount = 1
+    $insideQuotes = $false
+    for ($i = 0; $i -lt $headerLine.Length; $i++) {
+        if ($headerLine[$i] -eq '"') {
+            if ($insideQuotes -and $i + 1 -lt $headerLine.Length -and $headerLine[$i + 1] -eq '"') {
+                ++$i
+            } else {
+                $insideQuotes = -not $insideQuotes
+            }
+        } elseif ($headerLine[$i] -eq ',' -and -not $insideQuotes) {
+            ++$columnCount
+        }
+    }
+    $script:P0G3AuditpolColumnCount = [string]$columnCount
+    $dataLines = [string[]]@($csvLines | Select-Object -Skip 1)
+    $script:P0G3AuditpolDataRows = [string]$dataLines.Length
+    if ($insideQuotes) { throw 'P0G3_AUDITPOL_CSV_PARSE_FAILED' }
+    if ($columnCount -lt 5 -or $columnCount -gt 7) {
+        throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID'
+    }
+    if ($dataLines.Length -lt 1) { throw 'P0G3_AUDITPOL_CSV_EMPTY' }
+
+    foreach ($dataLine in $dataLines) {
+        $rowColumns = 1
+        $rowInsideQuotes = $false
+        for ($i = 0; $i -lt $dataLine.Length; $i++) {
+            if ($dataLine[$i] -eq '"') {
+                if ($rowInsideQuotes -and $i + 1 -lt $dataLine.Length -and $dataLine[$i + 1] -eq '"') {
+                    ++$i
+                } else {
+                    $rowInsideQuotes = -not $rowInsideQuotes
+                }
+            } elseif ($dataLine[$i] -eq ',' -and -not $rowInsideQuotes) {
+                ++$rowColumns
+            }
+        }
+        if ($rowInsideQuotes -or $rowColumns -ne $columnCount) {
+            throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID'
+        }
+    }
+
+    $knownHeaders = @(
+        'Machine Name','Policy Target','Subcategory','Subcategory GUID',
+        'Inclusion Setting','Exclusion Setting','Setting Value'
+    )
+    $headers = [string[]]@($knownHeaders[0..($columnCount - 1)])
+    try {
+        $rows = @($dataLines | ConvertFrom-Csv -Header $headers -ErrorAction Stop -WarningAction Stop)
+    } catch { throw 'P0G3_AUDITPOL_CSV_PARSE_FAILED' }
     if ($rows.Count -lt 1) { throw 'P0G3_AUDITPOL_CSV_EMPTY' }
     $matched = @()
     foreach ($row in $rows) {
         $props = @($row.PSObject.Properties)
-        if ($props.Count -lt 6) { throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID' }
+        if ($props.Count -lt 5) { throw 'P0G3_AUDITPOL_REPORT_SCHEMA_INVALID' }
         $reported = [guid]::Empty
         if (-not [guid]::TryParse(([string]$props[3].Value).Trim(),[ref]$reported)) {
             throw 'P0G3_AUDITPOL_SUBCATEGORY_GUID_MISMATCH'
@@ -30,7 +82,6 @@ function ConvertFrom-AuditPolicyReport {
     }
     if ($matched.Count -eq 0) { throw 'P0G3_AUDITPOL_SUBCATEGORY_NOT_FOUND' }
     if ($matched.Count -ne 1) { throw 'P0G3_AUDITPOL_DUPLICATE_SUBCATEGORY' }
-    # machine, target, subcategory, GUID, inclusion, exclusion.
     $props = @($matched[0].PSObject.Properties)
     $setting = ([string]$props[4].Value).Trim()
     $normalized = ($setting -replace '[\s,，、]+','').ToLowerInvariant()
@@ -39,6 +90,7 @@ function ConvertFrom-AuditPolicyReport {
         '无审核' { return 'NONE' }
         '无审计' { return 'NONE' }
         '未审核' { return 'NONE' }
+        '監査なし' { return 'NONE' }
         'success' { return 'SUCCESS' }
         '成功' { return 'SUCCESS' }
         'failure' { return 'FAILURE' }
@@ -49,9 +101,13 @@ function ConvertFrom-AuditPolicyReport {
         '成功及失败' { return 'SUCCESS_AND_FAILURE' }
         '成功与失败' { return 'SUCCESS_AND_FAILURE' }
         '成功失败' { return 'SUCCESS_AND_FAILURE' }
+        '成功と失敗' { return 'SUCCESS_AND_FAILURE' }
+        '成功および失敗' { return 'SUCCESS_AND_FAILURE' }
+        '成功及び失敗' { return 'SUCCESS_AND_FAILURE' }
         default { return 'UNKNOWN' }
     }
 }
+
 function Invoke-P0G3AuditpolQuery {
     param([Parameter(Mandatory=$true)][string]$Guid)
     $auditpol = Join-Path $env:WINDIR 'System32\auditpol.exe'
@@ -125,6 +181,8 @@ $queryErrorCode = 'NONE'
 $errorKind = 'NONE'
 $errorParameter = 'NONE'
 $failureSourceLine = 0
+$script:P0G3AuditpolColumnCount = 'UNKNOWN'
+$script:P0G3AuditpolDataRows = 'UNKNOWN'
 $classification = 'UNAVAILABLE_OR_INCONCLUSIVE'
 $reason = 'NOT_COMPLETED'
 
@@ -329,6 +387,8 @@ Write-Output ('P0G3_QUERY_ERROR_CODE=' + $queryErrorCode)
 Write-Output ('P0G3_ERROR_KIND=' + $errorKind)
 Write-Output ('P0G3_ERROR_PARAMETER=' + $errorParameter)
 Write-Output ('P0G3_FAILURE_SOURCE_LINE=' + $failureSourceLine)
+Write-Output ('P0G3_AUDITPOL_COLUMN_COUNT=' + $script:P0G3AuditpolColumnCount)
+Write-Output ('P0G3_AUDITPOL_DATA_ROWS=' + $script:P0G3AuditpolDataRows)
 Write-Output ('P0G3_SECURITY_LOG_METADATA_READ=' + $securityLogMetadataRead.ToString().ToLowerInvariant())
 Write-Output ('P0G3_EVENT_QUERY_COMPLETED=' + $eventQueryCompleted.ToString().ToLowerInvariant())
 Write-Output ('P0G3_WINDOW_SECONDS=' + $windowSeconds)
