@@ -15,6 +15,8 @@ The independent unready candidate is [CNG-WfpLab-A750P0-CorrectedCandidate-NotRe
 
 ## Concrete 30-call three-phase matrix — proposed, never executed
 
+The **machine-readable frozen proposal** is [a750p0_source_only_30_case_plan.json](a750p0_source_only_30_case_plan.json); the [pure-Python contract](test_a750p0_source_only_30_case_plan.py) checks its 30 exact expected cells, immutable candidate identity, ungranted authorization, offline loopback scope and unverified deadline without launching any probe. It is **not** a writer harness, a case result or an approval.
+
 Source inspection verified exactly **five** `ProbeCase` declarations and the call `RunPinnedProbe(path, test.arguments)`; `path` is the pinned target. It has no baseline application matrix, no active non-target call and no recovered application matrix. Success-path six-key absence is not a recovered application test.
 
 The review specification is **3 phases × 2 identities × 5 fixed loopback cases = 30 calls**. Each cell below is an **expected outcome, not an actual run**:
