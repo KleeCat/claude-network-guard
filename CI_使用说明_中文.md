@@ -25,3 +25,8 @@
 ## 验证前提和限制
 
 该工作流在当前 Linux 环境完成路径、源码 SHA 静态检查和 YAML 基本语法解析；**尚未在 GitHub Actions 真正运行**。CI 产生的 Windows 编译报错才是下阶段的有效反馈。
+
+
+## 2026-10-30 P0G3 post-failure repair (repository-only)
+
+The operator's actual read-only P0G3 result was `UNAVAILABLE_OR_INCONCLUSIVE / READ_ONLY_QUERY_FAILED`. The previous script initialized Security-log flags to false/zero, which cannot be treated as observations after auditpol fails. The subsequent branch tip also contained accidentally duplicated/incomplete script fragments and could not be trusted even though an earlier CI run passed. The repaired observer is pinned by a fresh commit and SHA-256; `UNKNOWN` now represents unobserved metadata, and diagnostic stage/error output is allowlisted. The HOST launcher checks classification/count consistency and does not infer event attribution. No audit policy, WFP, VM, or network write is authorized; `authorization.state=NOT_GRANTED`; production NO-GO. CI results must be attached separately after this commit is tested. Do not run the old pinned HOST launcher.

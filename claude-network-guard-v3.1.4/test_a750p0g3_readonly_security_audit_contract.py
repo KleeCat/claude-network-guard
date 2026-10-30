@@ -10,8 +10,8 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "B660C0BB9472DB18D78342B78BF3400A4A0E08A0E6FA499E3BCF0367C4520218"
-OBSERVER_BYTES = 29399
+OBSERVER_SHA256 = "22586F0CD625C512EF18CE56C1D6851F206614C1473F9B4A47C8EB25228FB4B9"
+OBSERVER_BYTES = 14752
 
 
 class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
@@ -39,13 +39,21 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertIn("P0G3_AUDITPOL_SUBCATEGORY_GUID_MISMATCH", BODY)
 
     def test_auditpol_csv_parser_is_line_based_and_handles_guest_locale(self):
-        self.assertIn("$csvLines = @($lines | ForEach-Object { [string]$_ })", BODY)
+        self.assertIn("function ConvertFrom-AuditPolicyReport", BODY)
         self.assertIn("$csvLines | ConvertFrom-Csv -ErrorAction Stop", BODY)
-        self.assertIn("P0G3_AUDITPOL_CSV_PARSE_FAILED", BODY)
-        self.assertIn("无审核|无审计|未审核", BODY)
-        self.assertIn("Success|成功", BODY)
-        self.assertIn("Failure|失败", BODY)
-        self.assertIn("Trim([char[]]'{}')", BODY)
+        self.assertIn("'无审核' { return 'NONE' }", BODY)
+        self.assertIn("'成功' { return 'SUCCESS' }", BODY)
+        self.assertIn("'失败' { return 'FAILURE' }", BODY)
+        self.assertIn("[guid]::TryParse", BODY)
+        self.assertIn("'UNKNOWN'", BODY)
+
+    def test_single_entry_no_duplicate_fns(self):
+        import re
+        names = re.findall(r"^function ([A-Za-z0-9-]+) \\{", BODY, re.M)
+        self.assertEqual(len(names), 5)
+        self.assertEqual(len(set(names)), 5)
+        self.assertEqual(BODY.count("P0G3_COMPLETED=true"), 1)
+        self.assertEqual(BODY.splitlines()[-1], "Invoke-P0G3Observation")
 
     def test_read_only_failure_reports_only_allowlisted_stage_and_error_code(self):
         for token in (
@@ -61,6 +69,8 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, BODY)
         self.assertNotIn("Write-Output ('P0G3_RAW_ERROR=", BODY)
+        self.assertIn("$securityLogEnabled = 'UNKNOWN'", BODY)
+        self.assertIn("P0G3_EVENT_QUERY_COMPLETED=", BODY)
 
     def test_reads_only_security_log_wfp_event_ids(self):
         self.assertIn("Get-WinEvent -ListLog 'Security'", BODY)
@@ -93,7 +103,7 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertIn("FilterOrigin", BODY)
         self.assertIn("InterfaceIndex", BODY)
         self.assertIn("Test-NonZeroUInt64", BODY)
-        self.assertIn("$null -ne $event.TimeCreated -and $null -ne $event.RecordId", BODY)
+        self.assertIn("$event.TimeCreated -is [DateTime]", BODY)
 
     def test_no_policy_or_wfp_mutation_or_network_probe_apis(self):
         forbidden = (

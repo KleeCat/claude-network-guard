@@ -5,11 +5,11 @@ $ErrorActionPreference = 'Stop'
 Import-Module Hyper-V -ErrorAction Stop
 
 $repo = 'KleeCat/claude-network-guard'
-$observerRef = '5d9cedf33589032f92ab7caa195aa32cb5346d95'
+$observerRef = '53943acd9f82dde850f0d3fc62f322ea0e6c9379'
 $observerPath = 'claude-network-guard-v3.1.4/wfp_lab/A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1'
-$expectedObserverBlob = '19eee6b5cb73a27be23c2dfc254216518054a96c'
-$expectedObserverBytes = 29399
-$expectedObserverSha256 = 'B660C0BB9472DB18D78342B78BF3400A4A0E08A0E6FA499E3BCF0367C4520218'
+$expectedObserverBlob = 'b75083c8511768f14b6bbd188b8cdfd08375bc67'
+$expectedObserverBytes = 14752
+$expectedObserverSha256 = '22586F0CD625C512EF18CE56C1D6851F206614C1473F9B4A47C8EB25228FB4B9'
 $vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
 $disk = 'D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx'
 $baselineCheckpointId = 'b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f'
@@ -132,6 +132,7 @@ try {
     if ($received.Count -lt 1) { throw 'A750P0G3_ABORT_EMPTY_OBSERVER_OUTPUT' }
     $allowed = @(
         'P0G3_CLASSIFICATION','P0G3_REASON','P0G3_FAILURE_STAGE','P0G3_QUERY_ERROR_CODE',
+        'P0G3_SECURITY_LOG_METADATA_READ','P0G3_EVENT_QUERY_COMPLETED',
         'P0G3_WINDOW_SECONDS','P0G3_WINDOW_START_UTC','P0G3_WINDOW_END_UTC',
         'P0G3_CONNECTION_AUDIT','P0G3_PACKET_DROP_AUDIT','P0G3_SECURITY_LOG_ENABLED',
         'P0G3_SECURITY_LOG_RECORD_COUNT','P0G3_EVENTS_ENUMERATED','P0G3_EVENT_5152_COUNT',
@@ -140,7 +141,7 @@ try {
         'P0G3_DROP_EVENTS_WITH_FILTER_ORIGIN','P0G3_DROP_EVENTS_WITH_INTERFACE_INDEX','P0G3_DROP_EVENTS_WITH_ORIGIN_AND_IDS',
         'P0G3_MALFORMED_OR_INCOMPLETE_EVENTS','P0G3_ENUMERATION_TRUNCATED',
         'P0G3_RAW_EVENT_FIELDS_EXPORTED','P0G3_AUDIT_POLICY_CHANGED','P0G3_SECURITY_LOG_WRITES',
-        'P0G3_RAW_EVENT_FIELDS_EXPORTED','P0G3_WFP_POLICY_WRITES','P0G3_WFP_OPTION_WRITES','P0G3_NETWORK_PROBES',
+        'P0G3_WFP_POLICY_WRITES','P0G3_WFP_OPTION_WRITES','P0G3_NETWORK_PROBES',
         'P0G3_ATTRIBUTION_PROVED','P0G3_COMPLETED'
     )
     foreach ($item in $received) {
@@ -156,7 +157,9 @@ try {
         if ($map.ContainsKey($pair[0])) { throw 'A750P0G3_ABORT_DUPLICATE_OUTPUT_KEY' }
         $map[$pair[0]] = $pair[1]
     }
-    foreach ($key in @('P0G3_CLASSIFICATION','P0G3_FAILURE_STAGE','P0G3_QUERY_ERROR_CODE',
+    foreach ($key in @('P0G3_CLASSIFICATION','P0G3_REASON','P0G3_FAILURE_STAGE','P0G3_QUERY_ERROR_CODE',
+        'P0G3_SECURITY_LOG_METADATA_READ','P0G3_EVENT_QUERY_COMPLETED','P0G3_SECURITY_LOG_ENABLED','P0G3_SECURITY_LOG_RECORD_COUNT',
+        'P0G3_EVENTS_ENUMERATED','P0G3_COMPLETE_TYPED_EVENTS','P0G3_ENUMERATION_TRUNCATED',
         'P0G3_AUDIT_POLICY_CHANGED','P0G3_SECURITY_LOG_WRITES',
         'P0G3_WFP_POLICY_WRITES','P0G3_WFP_OPTION_WRITES','P0G3_NETWORK_PROBES',
         'P0G3_ATTRIBUTION_PROVED','P0G3_COMPLETED')) {
@@ -165,6 +168,30 @@ try {
     if ($map['P0G3_CLASSIFICATION'] -cnotin @(
         'AVAILABLE_FOR_FUTURE_CASE_REVIEW','NO_USABLE_EXISTING_AUDIT_EVENTS','UNAVAILABLE_OR_INCONCLUSIVE')) {
         throw 'A750P0G3_ABORT_CLASSIFICATION_INVALID'
+    }
+    # Only values from an actually completed Security-event read can be interpreted as counts.
+    if ($map['P0G3_SECURITY_LOG_METADATA_READ'] -cnotin @('true','false') -or
+        $map['P0G3_EVENT_QUERY_COMPLETED'] -cnotin @('true','false') -or
+        $map['P0G3_SECURITY_LOG_ENABLED'] -cnotin @('true','false','UNKNOWN') -or
+        $map['P0G3_SECURITY_LOG_RECORD_COUNT'] -cnotmatch '^(UNKNOWN|[0-9]+)$' -or
+        $map['P0G3_EVENTS_ENUMERATED'] -cnotmatch '^[0-9]+$' -or
+        $map['P0G3_COMPLETE_TYPED_EVENTS'] -cnotmatch '^[0-9]+$' -or
+        $map['P0G3_ENUMERATION_TRUNCATED'] -cnotin @('true','false')) {
+        throw 'A750P0G3_ABORT_RESULT_SCALAR_INVALID'
+    }
+    $eventTotal = [long]$map['P0G3_EVENTS_ENUMERATED']
+    $typedTotal = [long]$map['P0G3_COMPLETE_TYPED_EVENTS']
+    if ($typedTotal -gt $eventTotal -or
+        ($map['P0G3_SECURITY_LOG_METADATA_READ'] -ceq 'false' -and
+          ($map['P0G3_SECURITY_LOG_ENABLED'] -cne 'UNKNOWN' -or $map['P0G3_SECURITY_LOG_RECORD_COUNT'] -cne 'UNKNOWN')) -or
+        ($map['P0G3_EVENT_QUERY_COMPLETED'] -ceq 'false' -and $eventTotal -ne 0) -or
+        ($map['P0G3_CLASSIFICATION'] -ceq 'AVAILABLE_FOR_FUTURE_CASE_REVIEW' -and
+          ($typedTotal -eq 0 -or $map['P0G3_EVENT_QUERY_COMPLETED'] -cne 'true')) -or
+        ($map['P0G3_CLASSIFICATION'] -ceq 'NO_USABLE_EXISTING_AUDIT_EVENTS' -and
+          ($typedTotal -ne 0 -or $map['P0G3_EVENT_QUERY_COMPLETED'] -cne 'true')) -or
+        ($map['P0G3_REASON'] -ceq 'READ_ONLY_QUERY_FAILED' -and
+          ($map['P0G3_FAILURE_STAGE'] -ceq 'NONE' -or $map['P0G3_CLASSIFICATION'] -cne 'UNAVAILABLE_OR_INCONCLUSIVE'))) {
+        throw 'A750P0G3_ABORT_RESULT_CONTRADICTION'
     }
     if ($map['P0G3_AUDIT_POLICY_CHANGED'] -cne 'false' -or $map['P0G3_SECURITY_LOG_WRITES'] -cne '0' -or
         $map['P0G3_WFP_POLICY_WRITES'] -cne '0' -or $map['P0G3_WFP_OPTION_WRITES'] -cne '0' -or

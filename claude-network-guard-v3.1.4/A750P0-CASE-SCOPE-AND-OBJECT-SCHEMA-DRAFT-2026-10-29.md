@@ -54,3 +54,8 @@ All GUIDs above remain proposed stable identifiers. The actual P0G1 read-only pr
 - This draft is not approval. No `--lab-apply`, no WFP writes, no WFP diagnostic-option changes, no VM/network mutations.
 
 **Status:** `A750O322_DIGEST_RECORDED=True`; `P0G1_ACTUAL_PASS=True`; `P0G2_ACTUAL_RUN_COMPLETED=True`; `P0G2_RESULT=NO_USABLE_EXISTING_EVENTS`; `P0G2_EVENTS_ENUMERATED=0`; `PROPOSED_GUIDS_ABSENT_FROM_TWO_PINNED_SNAPSHOTS=True`; `LIVE_GUID_COLLISION_CHECK_PENDING=True`; `FIX11_REJECTED_AS_IS=True`; `CORRECTED_CANDIDATE_DRAFT_AUTHORED=True`; `WRITER_MODE_COMPILE_BLOCKED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+
+
+## 2026-10-30 P0G3 post-failure repair (repository-only)
+
+The operator's actual read-only P0G3 result was `UNAVAILABLE_OR_INCONCLUSIVE / READ_ONLY_QUERY_FAILED`. The previous script initialized Security-log flags to false/zero, which cannot be treated as observations after auditpol fails. The subsequent branch tip also contained accidentally duplicated/incomplete script fragments and could not be trusted even though an earlier CI run passed. The repaired observer is pinned by a fresh commit and SHA-256; `UNKNOWN` now represents unobserved metadata, and diagnostic stage/error output is allowlisted. The HOST launcher checks classification/count consistency and does not infer event attribution. No audit policy, WFP, VM, or network write is authorized; `authorization.state=NOT_GRANTED`; production NO-GO. CI results must be attached separately after this commit is tested. Do not run the old pinned HOST launcher.
