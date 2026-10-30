@@ -1,6 +1,6 @@
 # A750 P0G3 — Read-only existing Security-log WFP audit availability
 
-**2026-10-30 JST. SEPARATE READ-ONLY OBSERVER AND HOST LAUNCHER SOURCE-PINNED. 189 STATIC/APPROVAL/REPOSITORY TESTS PASSED; WINDOWS POWERSHELL PARSE PASSED FOR BOTH SCRIPTS. NOT RUN. No audit-policy, Security-log, WFP, VM or network changes are permitted.**
+**2026-10-30 JST. FOLLOW-UP REVIEW FOUND AND CORRECTED THE AUDITPOL CSV INCLUSION-COLUMN SELECTION BEFORE HOST EXECUTION. Corrected observer and launcher are source-pinned on a review branch; revalidation is pending. No audit-policy, Security-log, WFP, VM or network changes are permitted.**
 
 ## Why P0G3 follows P0G2
 
@@ -19,7 +19,7 @@ The Guest observer is `wfp_lab/A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY
 - exports aggregate counts and policy states only; it does not export Application paths, process IDs, addresses, ports, raw XML or raw event payloads;
 - reads at most 129 records so the 128-record cap can be detected and treated as inconclusive.
 
-The HOST wrapper is `wfp_lab/A750P0G3-HOST-READONLY-SECURITY-WFP-AUDIT-PREFLIGHT.ps1`, Git blob `291eb1af36f89239a71541e209b9497df3d9f218`, SHA-256 `688468529EB7BD4CA1D493907C387F5EF209A33C95E399BB5793B151CE8014C7`, 12,672 bytes. It pins observer commit `4bca835b8e076d4d2ed2466bab95da894bae1a2c`, Git blob and SHA-256, verifies the disposable VM/disk/checkpoint/original-lab guard, obtains a Guest administrator credential, executes the observer as a bounded PowerShell Direct job, allowlists only summary output, closes/reopens the session for final Guest identity checks, and reruns the HOST isolation guard. It does not create files in the Guest.
+The HOST wrapper is `wfp_lab/A750P0G3-HOST-READONLY-SECURITY-WFP-AUDIT-PREFLIGHT.ps1`, updated on branch `fix/p0g3-auditpol-inclusion-column-20261030`; it pins the corrected observer commit `07fac00461d5ee31fcb5c4767f2830577a4b3252`, Git blob `174c190deed618af8daa18eb333996c7a6397833`, SHA-256 `FF79171E7AE7F9BBF9C67A8F9D877B02B85AA3A995C6696358F1CC3CE6651CA3`, 10,286 bytes. The launcher itself is Git blob `291eb1af36f89239a71541e209b9497df3d9f218` before this pin update; its corrected source identity is recorded by the updated static contract. It verifies the disposable VM/disk/checkpoint/original-lab guard, obtains a Guest administrator credential, executes the observer as a bounded PowerShell Direct job, allowlists only summary output, closes/reopens the session for final Guest identity checks, and reruns the HOST isolation guard. It does not create files in the Guest.
 
 ## Important evidence limits
 
@@ -32,8 +32,8 @@ The HOST wrapper is `wfp_lab/A750P0G3-HOST-READONLY-SECURITY-WFP-AUDIT-PREFLIGHT
 
 ## CI and next step
 
-The P0G3 static contracts are `test_a750p0g3_readonly_security_audit_contract.py` and `test_a750p0g3_host_launcher_contract.py`. CI run [40984445167](https://github.com/KleeCat/claude-network-guard/actions/runs/40984445167) passed 189 Ubuntu static/approval/repository tests and parsed both P0G3 PowerShell scripts on Windows Server 2022 without executing them. The observer and HOST launcher SHA-256/byte lengths are pinned by static tests. The approval gate remains blocked with 18 missing preflight facts and explicit human review is not automatic. No P0G3 run has occurred yet.
+The P0G3 static contracts are `test_a750p0g3_readonly_security_audit_contract.py` and `test_a750p0g3_host_launcher_contract.py`. The earlier CI run [40984632333](https://github.com/KleeCat/claude-network-guard/actions/runs/40984632333) validated the pre-correction source (189 Ubuntu static/approval/repository tests and Windows Server 2022 parser checks); it does not validate the corrected inclusion-column parser. A new regression assertion was added to reject use of the final CSV column (exclusion setting) and require index 4 (inclusion setting) plus the GUID column at index 3. Corrected-source CI and Windows PowerShell parser revalidation are pending. The approval gate remains blocked with 18 missing preflight facts and explicit human review is not automatic. No P0G3 run has occurred.
 
 The A732 authorization manifest remains unchanged with `authorization.state=NOT_GRANTED`. P0G3 does not authorize an active WFP experiment, writer build, audit-policy change or production deployment.
 
-**Status:** `P0G2_ACTUAL_RESULT=NO_USABLE_EXISTING_EVENTS`; `P0G3_OBSERVER_DRAFTED=True`; `P0G3_HOST_LAUNCHER_DRAFTED=True`; `P0G3_CI_RUN=40984632333`; `P0G3_CI_STATIC_TESTS=189_PASS`; `P0G3_WINDOWS_PARSE=True`; `P0G3_OBSERVER_SOURCE_SHA256=1033087B48C39527A7CAC89C70C2063D46A0D9E652738D6EF3774941CE02829E`; `P0G3_OBSERVER_SOURCE_BYTES=9885`; `P0G3_HOST_LAUNCHER_SHA256=688468529EB7BD4CA1D493907C387F5EF209A33C95E399BB5793B151CE8014C7`; `P0G3_HOST_LAUNCHER_BYTES=12672`; `P0G3_EXECUTED=False`; `AUDIT_POLICY_CHANGED=False`; `WFP_WRITES=0`; `NETWORK_PROBES=0`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `P0G2_ACTUAL_RESULT=NO_USABLE_EXISTING_EVENTS`; `P0G3_OBSERVER_DRAFTED=True`; `P0G3_HOST_LAUNCHER_DRAFTED=True`; `P0G3_PREVIOUS_CI_RUN=40984632333_PRE_CORRECTION`; `P0G3_CORRECTED_CI_PENDING=True`; `P0G3_OBSERVER_SOURCE_SHA256=FF79171E7AE7F9BBF9C67A8F9D877B02B85AA3A995C6696358F1CC3CE6651CA3`; `P0G3_OBSERVER_SOURCE_BYTES=10286`; `P0G3_HOST_LAUNCHER_SHA256=5FBFEF6379D1D45B040AE5D0055EF637735DC7595EB5F54C6355DEFC944C2251`; `P0G3_HOST_LAUNCHER_BYTES=12673`; `P0G3_EXECUTED=False`; `AUDIT_POLICY_CHANGED=False`; `WFP_WRITES=0`; `NETWORK_PROBES=0`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.

@@ -10,8 +10,8 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-HOST-READONLY-SECURITY-WFP-AUDIT-PREFLIGHT.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-LAUNCHER_SHA256 = "688468529EB7BD4CA1D493907C387F5EF209A33C95E399BB5793B151CE8014C7"
-LAUNCHER_BYTES = 12672
+LAUNCHER_SHA256 = "5FBFEF6379D1D45B040AE5D0055EF637735DC7595EB5F54C6355DEFC944C2251"
+LAUNCHER_BYTES = 12673
 
 
 class A750P0G3HostLauncherContractTests(unittest.TestCase):
@@ -37,10 +37,10 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
                 self.assertIn(token, BODY)
 
     def test_observer_source_is_pinned_and_verified_before_remote_execution(self):
-        self.assertIn("4bca835b8e076d4d2ed2466bab95da894bae1a2c", BODY)
-        self.assertIn("deb99b7fb83e3817ffc413f01025bb2c14d058fc", BODY)
-        self.assertIn("$expectedObserverBytes = 9885", BODY)
-        self.assertIn("1033087B48C39527A7CAC89C70C2063D46A0D9E652738D6EF3774941CE02829E", BODY)
+        self.assertIn("07fac00461d5ee31fcb5c4767f2830577a4b3252", BODY)
+        self.assertIn("174c190deed618af8daa18eb333996c7a6397833", BODY)
+        self.assertIn("$expectedObserverBytes = 10286", BODY)
+        self.assertIn("FF79171E7AE7F9BBF9C67A8F9D877B02B85AA3A995C6696358F1CC3CE6651CA3", BODY)
         self.assertIn("A750P0G3_ABORT_GITHUB_BLOB", BODY)
         self.assertIn("A750P0G3_ABORT_OBSERVER_SHA256", BODY)
         self.assertIn("Get-A750P0G3Sha256 $hostObserver", BODY)
