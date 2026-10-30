@@ -112,6 +112,8 @@ $truncated = $false
 $queryStage = 'CONNECTION_AUDITPOL'
 $failureStage = 'NONE'
 $queryErrorCode = 'NONE'
+$errorKind = 'NONE'
+$failureSourceLine = 0
 $classification = 'UNAVAILABLE_OR_INCONCLUSIVE'
 $reason = 'NOT_COMPLETED'
 
@@ -261,9 +263,17 @@ try {
         }
     }
  } catch {
+    # Expose only fixed, allowlisted error categories and a bounded script line.
+    # No raw error messages, paths, invocation arguments, event data or stacks.
     $failureStage = $queryStage
+    $queryErrorCode = 'UNCLASSIFIED'
+    $errorKind = 'OTHER'
+    $failureSourceLine = 0
+    $caught = $_
     $candidateError = 'UNCLASSIFIED'
-    if ([string]$_.Exception.Message -cmatch '^P0G3_([A-Z0-9_]+)$') { $candidateError = $matches[1] }
+    if ([string]$caught.Exception.Message -cmatch '^P0G3_([A-Z0-9_]+)$') {
+        $candidateError = [string]$matches[1]
+    }
     $allowedErrors = @(
         'AUDITPOL_MISSING','AUDITPOL_INVOCATION_FAILED','AUDITPOL_QUERY_FAILED',
         'AUDITPOL_CSV_PARSE_FAILED','AUDITPOL_CSV_EMPTY','AUDITPOL_SUBCATEGORY_NOT_FOUND',
@@ -272,6 +282,19 @@ try {
         'SECURITY_LOG_METADATA_INVALID','SECURITY_EVENT_QUERY_FAILED'
     )
     if ($allowedErrors -ccontains $candidateError) { $queryErrorCode = $candidateError }
+    $exceptionName = [string]$caught.Exception.GetType().Name
+    if ($exceptionName -match '^ParameterBinding') { $errorKind = 'PARAMETER_BINDING' }
+    elseif ($exceptionName -eq 'MethodInvocationException') { $errorKind = 'METHOD_INVOCATION' }
+    elseif ($exceptionName -eq 'MethodException') { $errorKind = 'METHOD_RESOLUTION' }
+    elseif ($exceptionName -eq 'PropertyNotFoundException') { $errorKind = 'MISSING_PROPERTY' }
+    elseif ($exceptionName -eq 'CommandNotFoundException') { $errorKind = 'COMMAND_NOT_FOUND' }
+    elseif ($exceptionName -eq 'UnauthorizedAccessException') { $errorKind = 'ACCESS_DENIED' }
+    elseif ($exceptionName -eq 'RuntimeException') { $errorKind = 'RUNTIME' }
+    elseif ($exceptionName -eq 'InvalidOperationException') { $errorKind = 'INVALID_OPERATION' }
+    try {
+        $line = [int]$caught.InvocationInfo.ScriptLineNumber
+        if ($line -ge 1 -and $line -le 20000) { $failureSourceLine = $line }
+    } catch { $failureSourceLine = 0 }
     $classification = 'UNAVAILABLE_OR_INCONCLUSIVE'
     $reason = 'READ_ONLY_QUERY_FAILED'
 }
@@ -280,6 +303,8 @@ Write-Output ('P0G3_CLASSIFICATION=' + $classification)
 Write-Output ('P0G3_REASON=' + $reason)
 Write-Output ('P0G3_FAILURE_STAGE=' + $failureStage)
 Write-Output ('P0G3_QUERY_ERROR_CODE=' + $queryErrorCode)
+Write-Output ('P0G3_ERROR_KIND=' + $errorKind)
+Write-Output ('P0G3_FAILURE_SOURCE_LINE=' + $failureSourceLine)
 Write-Output ('P0G3_SECURITY_LOG_METADATA_READ=' + $securityLogMetadataRead.ToString().ToLowerInvariant())
 Write-Output ('P0G3_EVENT_QUERY_COMPLETED=' + $eventQueryCompleted.ToString().ToLowerInvariant())
 Write-Output ('P0G3_WINDOW_SECONDS=' + $windowSeconds)
