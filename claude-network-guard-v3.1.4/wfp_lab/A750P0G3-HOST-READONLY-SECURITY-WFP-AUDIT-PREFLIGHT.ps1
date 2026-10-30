@@ -94,6 +94,7 @@ $primaryError = $null
 $sessionClosed = $true
 $finalGuestGuardPassed = $false
 $finalGuestGuardError = $null
+$guestAccessed = $false
 $finalHostGuardPassed = $false
 $finalHostGuardError = $null
 $observerLines = @()
@@ -103,6 +104,7 @@ try {
         throw 'A750P0G3_ABORT_CREDENTIAL_CANCELLED'
     }
     $session = New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
+    $guestAccessed = $true
     $guestInfo = Invoke-Command -Session $session -ErrorAction Stop -ScriptBlock {
         Set-StrictMode -Version Latest
         $ErrorActionPreference = 'Stop'
@@ -166,7 +168,135 @@ try {
     )
     foreach ($lineObject in $received) {
         $line = [string]$lineObject
-        if ($line -match '^([A-Z0-9_]+)=([A-Za-z0-9_:-]+)$' -and $allowedKeys -ccontains $matches[1]) {
+        if ($line -match '^([A-Z0-9_]+)=([A-Za-z0-9_.:+-]+) -and $allowedKeys -ccontains $matches[1]) {
+            $observerLines += $line
+        } else {
+            throw 'A750P0G3_ABORT_UNEXPECTED_OUTPUT_SHAPE'
+        }
+    }
+    $map = @{}
+    foreach ($line in $observerLines) {
+        $pair = $line -split '=',2
+        if ($map.ContainsKey($pair[0])) {
+            throw 'A750P0G3_ABORT_DUPLICATE_OUTPUT_KEY'
+        }
+        $map[$pair[0]] = $pair[1]
+    }
+    foreach ($required in @(
+        'P0G3_CLASSIFICATION','P0G3_CONNECTION_AUDIT','P0G3_PACKET_DROP_AUDIT',
+        'P0G3_SECURITY_LOG_ENABLED','P0G3_EVENTS_ENUMERATED',
+        'P0G3_AUDIT_POLICY_CHANGED','P0G3_SECURITY_LOG_WRITES',
+        'P0G3_WFP_POLICY_WRITES','P0G3_WFP_OPTION_WRITES',
+        'P0G3_NETWORK_PROBES','P0G3_ATTRIBUTION_PROVED','P0G3_COMPLETED'
+    )) {
+        if (-not $map.ContainsKey($required)) {
+            throw ('A750P0G3_ABORT_REQUIRED_OUTPUT_MISSING_' + $required)
+        }
+    }
+    if ($map['P0G3_CLASSIFICATION'] -cnotin @(
+        'AVAILABLE_FOR_FUTURE_CASE_REVIEW','NO_USABLE_EXISTING_AUDIT_EVENTS','UNAVAILABLE_OR_INCONCLUSIVE')) {
+        throw 'A750P0G3_ABORT_CLASSIFICATION_INVALID'
+    }
+    if ($map['P0G3_AUDIT_POLICY_CHANGED'] -cne 'false' -or
+        $map['P0G3_SECURITY_LOG_WRITES'] -cne '0' -or
+        $map['P0G3_WFP_POLICY_WRITES'] -cne '0' -or
+        $map['P0G3_WFP_OPTION_WRITES'] -cne '0' -or
+        $map['P0G3_NETWORK_PROBES'] -cne '0' -or
+        $map['P0G3_ATTRIBUTION_PROVED'] -cne 'false' -or
+        $map['P0G3_COMPLETED'] -cne 'true') {
+        throw 'A750P0G3_ABORT_SAFETY_MARKER_MISMATCH'
+    }
+}
+catch {
+    $primaryError = $_.Exception.Message
+}
+finally {
+    if ($null -ne $job) {
+        Stop-Job -Job $job -ErrorAction SilentlyContinue
+        Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
+    }
+    if ($null -ne $session) {
+        try {
+            Remove-PSSession -Session $session -ErrorAction Stop
+            $sessionClosed = $true
+        } catch {
+            $sessionClosed = $false
+            if (-not $primaryError) { $primaryError = 'A750P0G3_ABORT_SESSION_CLOSE_FAILED' }
+        }
+    }
+    if ($guestAccessed -and $null -ne $credential) {
+        $finalSession = $null
+        try {
+            $finalSession = New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
+            $finalGuest = Invoke-Command -Session $finalSession -ErrorAction Stop -ScriptBlock {
+                $physical = @(Get-NetAdapter -Physical -ErrorAction Stop)
+                [pscustomobject]@{
+                    ComputerName = $env:COMPUTERNAME
+                    Build = [Environment]::OSVersion.Version.Build
+                    PhysicalNICs = $physical.Count
+                    TimeZone = [TimeZoneInfo]::Local.Id
+                }
+            }
+            if ($finalGuest.ComputerName -cne 'DESKTOP-PKUS0NG' -or
+                [int]$finalGuest.Build -ne 26300 -or
+                [int]$finalGuest.PhysicalNICs -ne 0 -or
+                $finalGuest.TimeZone -cne 'China Standard Time') {
+                throw 'A750P0G3_ABORT_FINAL_GUEST_GUARD'
+            }
+            $finalGuestGuardPassed = $true
+        } catch {
+            $finalGuestGuardPassed = $false
+            $finalGuestGuardError = $_.Exception.Message
+            if (-not $primaryError) { $primaryError = 'A750P0G3_ABORT_FINAL_GUEST_GUARD' }
+        } finally {
+            if ($null -ne $finalSession) {
+                try { Remove-PSSession -Session $finalSession -ErrorAction Stop }
+                catch {
+                    $finalGuestGuardPassed = $false
+                    $finalGuestGuardError = 'A750P0G3_ABORT_FINAL_GUEST_SESSION_CLOSE'
+                    if (-not $primaryError) { $primaryError = 'A750P0G3_ABORT_FINAL_GUEST_SESSION_CLOSE' }
+                }
+            }
+        }
+    }
+    } else {
+        $finalGuestGuardPassed = $true
+    }
+    try {
+        Assert-A750P0G3HostGuard
+        $finalHostGuardPassed = $true
+    } catch {
+        $finalHostGuardPassed = $false
+        $finalHostGuardError = $_.Exception.Message
+    }
+}
+
+if (-not $sessionClosed) { throw 'A750P0G3_ABORT_SESSION_CLOSE_FAILED' }
+if (-not $finalGuestGuardPassed) {
+    throw ('A750P0G3_ABORT_FINAL_GUEST_GUARD: ' + [string]$finalGuestGuardError)
+}
+if (-not $finalHostGuardPassed) {
+    throw ('A750P0G3_ABORT_FINAL_HOST_GUARD: ' + [string]$finalHostGuardError)
+}
+if ($primaryError) {
+    if ($primaryError -eq 'A750P0G3_ABORT_HOST_TIMEOUT') {
+        Write-Host 'P0G3_CLASSIFICATION=UNAVAILABLE_OR_INCONCLUSIVE'
+        Write-Host 'P0G3_REASON=HOST_TIMEOUT'
+        Write-Host 'P0G3_FINAL_GUEST_GUARD_PASSED=True'
+        Write-Host 'P0G3_FINAL_HOST_GUARD_PASSED=True'
+    }
+    throw $primaryError
+}
+if ($observerLines.Count -eq 0) {
+    throw 'A750P0G3_ABORT_NO_OBSERVER_RESULT'
+}
+foreach ($line in $observerLines) { Write-Host $line }
+Write-Host 'P0G3_FINAL_GUEST_GUARD_PASSED=True'
+Write-Host 'P0G3_FINAL_HOST_GUARD_PASSED=True'
+Write-Host 'P0G3_HOST_GUEST_GUARD_PASSED=True'
+Write-Host 'P0G3_PREFLIGHT_COMPLETED=True'
+Write-Host 'P0G3_PRODUCTION_NO_GO=True'
+ -and $allowedKeys -ccontains $matches[1]) {
             $observerLines += $line
         } else {
             throw 'A750P0G3_ABORT_UNEXPECTED_OUTPUT_SHAPE'
