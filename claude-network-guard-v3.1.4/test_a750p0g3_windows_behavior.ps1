@@ -93,6 +93,11 @@ function Invoke-P0G3AuditpolQuery {
     [pscustomobject]@{ ExitCode=0; Lines=[string[]]$script:csv }
 }
 Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'QUERY_BINDING'
+# Regression for native auditpol CSV blank lines, which caused PS5.1
+# mandatory-array parameter binding failure before the parser body ran.
+$script:csv = [string[]]@('', $h, '', $r, '')
+Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'BLANK_CSV_FILTER'
+$script:csv = [string[]]@($h,$r)
 function Get-AuditSubcategoryState {
     param([string]$Guid)
     throw 'synthetic failure'

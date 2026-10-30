@@ -10,8 +10,8 @@ import hashlib
 HERE = Path(__file__).parent
 SOURCE = HERE / "wfp_lab" / "A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1"
 BODY = SOURCE.read_text(encoding="utf-8")
-OBSERVER_SHA256 = "E988E9C4D04B928B4E4B439FA9AC6397979BFB762A6E5ADB93BA7C98DFEED50E"
-OBSERVER_BYTES = 17242
+OBSERVER_SHA256 = "2E86338E8846A31204231F28D81D1C23E8FCA52A6413511A7343839CA6E8CBEC"
+OBSERVER_BYTES = 17466
 
 
 class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
@@ -76,6 +76,8 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
         self.assertIn("P0G3_FAILURE_SOURCE_LINE=", BODY)
         self.assertIn("P0G3_ERROR_PARAMETER=", BODY)
         self.assertIn("P0G3_AUDITPOL_OUTPUT_MISSING", BODY)
+        self.assertIn("[AllowEmptyString()]", BODY)
+        self.assertIn("-not [string]::IsNullOrWhiteSpace([string]$_)", BODY)
         self.assertIn("if ($null -eq $result.Lines)", BODY)
 
     def test_reads_only_security_log_wfp_event_ids(self):

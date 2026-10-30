@@ -5,11 +5,11 @@ $ErrorActionPreference = 'Stop'
 Import-Module Hyper-V -ErrorAction Stop
 
 $repo = 'KleeCat/claude-network-guard'
-$observerRef = 'fd096e26a7d13545d654b69adc53c5715a7e80f5'
+$observerRef = '1bc16f9ebc628d8b326339a3bb7f4d716ee8ba75'
 $observerPath = 'claude-network-guard-v3.1.4/wfp_lab/A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1'
-$expectedObserverBlob = 'fcba5f3ca4c49a4805f3eb0225f1076d8add04cd'
-$expectedObserverBytes = 17242
-$expectedObserverSha256 = 'E988E9C4D04B928B4E4B439FA9AC6397979BFB762A6E5ADB93BA7C98DFEED50E'
+$expectedObserverBlob = 'e688825d5e52376f3b5fd163776aeb168a0337cb'
+$expectedObserverBytes = 17466
+$expectedObserverSha256 = '2E86338E8846A31204231F28D81D1C23E8FCA52A6413511A7343839CA6E8CBEC'
 $vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
 $disk = 'D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx'
 $baselineCheckpointId = 'b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f'
