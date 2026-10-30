@@ -1,6 +1,6 @@
 # A750 P0G2 — Read-only existing WFP event availability check
 
-**2026-10-29 JST. DESIGN COMPLETE; SOURCE COMPILED AND LINKED; IMPORT AUDIT PASSED; ARTIFACT PUBLISHED; NOT EXECUTED. No diagnostic option changes are permitted.**
+**2026-10-30 JST. ACTUAL HOST/GUEST READ-ONLY RUN COMPLETED: NO_USABLE_EXISTING_EVENTS. All final guards passed; no WFP/option writes or network probes. No diagnostic option changes are permitted.**
 
 ## Purpose
 
@@ -40,13 +40,13 @@ The separate source draft is [`wfp_lab/CNG-WfpLab-A750P0G2-ReadonlyNetEventObser
 | Artifact | `p0g2-readonly-observer`, ID `12898750053` |
 | CI run | [40875904119](https://github.com/KleeCat/claude-network-guard/actions/runs/40875904119) |
 | Artifact ZIP SHA-256 | `7411eb07a6ce0985528959ee3f8601b8f0b62ac2f1e105c3dac9be8284022dca` |
-| Source/manifest verification | [Windows CI job](https://github.com/KleeCat/claude-network-guard/actions/runs/40874132642) |
+| Source/manifest verification | [Windows CI run](https://github.com/KleeCat/claude-network-guard/actions/runs/40875904119) |
 
-The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c`, linked a separate read-only executable, audited its import table against the forbidden WFP-write/network/process-launch API list, and uploaded the executable plus manifest. It emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`, `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `P0G2_CAP_REACHED_IS_INCONCLUSIVE=True`, and `P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True`. The Ubuntu job passed 176 static/approval/repository tests. The executable was **not run**, did not access a Guest or query live WFP, and did not modify any diagnostic setting. Compile/link/import review does not establish runtime access or event availability.
+The Windows Server 2022/MSVC job compiled the observer translation unit with `/W4 /WX /EHsc /std:c++17 /c`, linked a separate read-only executable, audited its import table against the forbidden WFP-write/network/process-launch API list, and uploaded the executable plus manifest. It emitted `P0G2_OBSERVER_COMPILE_ONLY_PASSED=True`, `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `P0G2_CAP_REACHED_IS_INCONCLUSIVE=True`, and `P0G2_OBSERVER_FORBIDDEN_IMPORT_AUDIT_PASSED=True`. The Ubuntu job passed 176 static/approval/repository tests. The executable was subsequently run once through the pinned HOST launcher on the disposable offline Guest. The actual result is recorded in [A750P0G2 actual HOST/Guest result](A750P0G2-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md).
 
 ### HOST launcher source identity
 
-The guarded HOST launcher is `wfp_lab/A750P0G2-HOST-READONLY-EVENT-AVAILABILITY-PREFLIGHT.ps1`, SHA-256 `7F378DE436EB6E2800F8F78CA344B57528216A05ECA4EA3ADBD1E5C41879EFE3`, 25,431 bytes. Windows CI parsed its PowerShell syntax without executing it; a static test pins the exact bytes. It pins artifact run `40874132642`, checks the manifest's run ID and source identity, verifies the executable hash before Guest copy and again inside Guest, applies an independent host timeout, then reopens PowerShell Direct to verify Guest process absence/files and reruns the HOST VM isolation guard. CI has not run this launcher against the user's host or Guest.
+The guarded HOST launcher is `wfp_lab/A750P0G2-HOST-READONLY-EVENT-AVAILABILITY-PREFLIGHT.ps1`, SHA-256 `7F378DE436EB6E2800F8F78CA344B57528216A05ECA4EA3ADBD1E5C41879EFE3`, 25,431 bytes. Windows CI parsed its PowerShell syntax without executing it; a static test pins the exact bytes. It pins artifact run `40875904119`, checks the manifest's run ID and source identity, verifies the executable hash before Guest copy and again inside Guest, applies an independent host timeout, then reopens PowerShell Direct to verify Guest process absence/files and reruns the HOST VM isolation guard. The launcher was executed by the operator on 2026-10-30; see the actual-result record linked above.
 
 ### Execution limitation: do not launch the observer directly
 
@@ -61,6 +61,18 @@ The observer bounds its time window and record count, but its WFP/RPC calls are 
 If the host cannot reliably terminate and confirm the Guest process or cannot re-establish the final isolation guard, abort before execution. This is a remaining wrapper requirement, not a reason to change WFP options or generate traffic.
 
 The source's default classification is a capability result only. `AVAILABLE_FOR_FUTURE_CASE_REVIEW` means at least one pre-existing event had the minimum fields and matched one of the fixed AppID identities; it does not mean that the event came from a future experiment or that a filter caused a particular outcome. A future observer run must still be wrapped by the full HOST/Guest guard and must report current clock/timezone.
+
+### Actual HOST/Guest result — 2026-10-30
+
+The operator ran the exact pinned launcher and it completed successfully. See [the complete redacted result record](A750P0G2-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md).
+
+- Collection option: enabled.
+- Keyword mask: `0`. Microsoft documents this as the default; it disables inbound multicast/broadcast event collection, while the default profile still collects outbound events and inbound unicast events. It does **not** mean all WFP event collection is disabled. No setting was changed. [Microsoft: `FwpmEngineSetOption0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmenginesetoption0) · [Microsoft: `FwpmEngineGetOption0`](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmenginegetoption0)
+- The complete 30-minute window was `2026-10-30T00:10:52.324Z` through `2026-10-30T00:40:52.324Z`; enumeration returned `0` records.
+- Terminal classification: `NO_USABLE_EXISTING_EVENTS`; no classify-drop/allow events, no correlatable target/non-target events, and no attribution claim.
+- API cleanup, final Guest guard and final HOST isolation guard all passed. WFP policy writes, WFP option writes and network probes were all zero.
+
+This proves only that the read-only net-event enumerator returned no records for that bounded window. It does not prove that all WFP telemetry sources are unavailable, nor does it justify changing the audit policy or event-collection options. A separate read-only review of already-existing Security-log WFP audit events is a possible next repository-only design; if existing audit settings are disabled or logs have no records, the correct result remains unavailable/inconclusive. No audit policy changes are authorized.
 
 ## Required sequence
 
@@ -85,10 +97,10 @@ No result may say that active filter attribution passed: no active experiment ha
 
 ## Relationship to current evidence and approval
 
-The actual P0G1 result is recorded in [A750P0G1 actual HOST/Guest result](A750P0G1-ACTUAL-HOST-GUEST-RESULT-2026-10-29.md). It confirms six proposed GUIDs are absent from two hash-verified historical snapshots; it does not replace a live pre-write collision query.
+The actual P0G1 result is recorded in [A750P0G1 actual HOST/Guest result](A750P0G1-ACTUAL-HOST-GUEST-RESULT-2026-10-29.md). It confirms six proposed GUIDs are absent from two hash-verified historical snapshots; it does not replace a live pre-write collision query. The actual P0G2 result is recorded in [A750P0G2 actual HOST/Guest result](A750P0G2-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md).
 
 The original FIX11 candidate remains rejected as-is because its target path/hash do not match the tested target Probe, its provider/object schema is incomplete, and its deadline does not guarantee a hard 60-second active-state bound. The separate [corrected candidate source review](A750P0-CORRECTED-CANDIDATE-SOURCE-REVIEW-2026-10-29.md) records its source identity, default-only compile check and remaining writer blockers. The P0G2 observer is a separate read-only source draft; compile-only CI and later guarded Guest execution are separate gates.
 
 The authorization manifest remains unchanged: `authorization.state=NOT_GRANTED`, `explicit_case_by_case_permission=false`, `automatic_execution_allowed=false`. Do not compile a writer-enabled build, invoke `--lab-apply`, create/delete/modify WFP objects, change diagnostic settings, or run active target/non-target cases until the human explicitly approves the exact reviewed scope through the approved authorization process.
 
-**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_SHA256=866B34B81FA12F9B6F699C2C709BEC75D4C4227F18E551892561D04D064F44C9`; `P0G2_OBSERVER_EXE_SHA256=FF6846CF2FB8DF3C1232475FB69619BB62C18A2C5F548EF27E2C68EFECA127C9`; `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `HOST_LAUNCHER_SHA256=B8554D49C67AA3F397FD949F8CF83973B1D4A7B0F13766E0C8871D17394B9F3A`; `HOST_TIMEOUT_WRAPPER_NOT_YET_RUN=True`; `EVENT_AVAILABILITY_NOT_YET_MEASURED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
+**Status:** `P0G1_ACTUAL_PASS=True`; `P0G2_DESIGN_COMPLETE=True`; `P0G2_OBSERVER_SOURCE_SHA256=866B34B81FA12F9B6F699C2C709BEC75D4C4227F18E551892561D04D064F44C9`; `P0G2_OBSERVER_EXE_SHA256=C2F303C81983AB58722B6D1AADD2502EC4D05DBA321EF507370D90AF8FF72551`; `P0G2_OBSERVER_LINKED_NOT_RUN=True`; `HOST_LAUNCHER_SHA256=7F378DE436EB6E2800F8F78CA344B57528216A05ECA4EA3ADBD1E5C41879EFE3`; `P0G2_ACTUAL_RUN_COMPLETED=True`; `P0G2_RESULT=NO_USABLE_EXISTING_EVENTS`; `P0G2_EVENTS_ENUMERATED=0`; `P0G2_COLLECTION_ENABLED=True`; `P0G2_KEYWORD_MASK=0_DEFAULT`; `P0G2_HOST_GUEST_FINAL_GUARDS=True`; `EVENT_ATTRIBUTION_NOT_ESTABLISHED=True`; `A732_AUTHORIZATION_NOT_GRANTED=True`; `PRODUCTION_NO_GO=True`.
