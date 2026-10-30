@@ -32,3 +32,7 @@ There is no authorized writer, no independent 60-second active-state supervisor 
 Machine-checkable review scope: [a750p0g4_proposed_audit_change_scope.json](a750p0g4_proposed_audit_change_scope.json); [pure static tests](test_a750p0g4_proposed_audit_change_scope.py). Related evidence: [P0G3 actual result](A750P0G3-ACTUAL-HOST-GUEST-RESULT-2026-10-30.md), [30-case matrix](a750p0_source_only_30_case_plan.json), [26 unexecuted fail-closed cases](a750p0_source_only_failure_injection_contract.json).
 
 **Current state:** `P0G4_AUDIT_CHANGE_EXECUTED=False`; `P0G4_AUDIT_CHANGE_AUTHORIZED=False`; `ROLLBACK_SUPERVISOR_READY=False`; `P0G3_PASSIVE_OBSERVATION_COMPLETE=True`; `A732_AUTHORIZATION=NOT_GRANTED`; `WFP_WRITER_BLOCKED=True`; `PRODUCTION_NO_GO=True`.
+
+## CI validation (source-only, not permission)
+
+[GitHub Actions #41036397260](https://github.com/KleeCat/claude-network-guard/actions/runs/41036397260) completed **SUCCESS**: 253 Python tests, approval/repository guardrails and Windows PowerShell 5.1/7 plus default read-only compile/link/import checks. The review-scope JSON and its static tests validate exact GUIDs, proposed temporary modes, fresh-prechange restoration rules and **no current permission to write**. The temporary self-workflow-only trigger has been removed again; A732 remains `NOT_GRANTED`, the writer compile barrier is unchanged, PR #1 is Draft and unmerged, and rollback readiness is still **false**. This was not a Guest run or an audit setting change.

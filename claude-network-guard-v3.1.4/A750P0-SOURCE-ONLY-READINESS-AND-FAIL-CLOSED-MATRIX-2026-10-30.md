@@ -94,3 +94,7 @@ The [pure probe-output oracle](a750p0_source_only_probe_output_oracle.py) and [3
 ## P0G4 exact audit-scope proposal — NOT APPROVED
 
 The [P0G4 change-scope packet](A750P0G4-AUDIT-EVIDENCE-APPROVAL-BOUNDARY-2026-10-30.md) and [frozen proposal JSON](a750p0g4_proposed_audit_change_scope.json) capture two precise subcategory GUIDs and *proposed* temporary inclusion modes, with a 180-second **unproven** target and mandatory fresh-value restoration. This is a review-only contract: no `auditpol /set`, no independent rollback supervisor implementation or approval, no Guest work and no traffic. Enabling auditing alone does not establish filter attribution. The pure Python [scope test](test_a750p0g4_proposed_audit_change_scope.py) forbids treating the proposal as permission.
+
+## Current verification, 2026-10-30
+
+The [proposed P0G4 two-GUID audit-only approval boundary](A750P0G4-AUDIT-EVIDENCE-APPROVAL-BOUNDARY-2026-10-30.md) has a machine-checked static scope. CI [#41036397260](https://github.com/KleeCat/claude-network-guard/actions/runs/41036397260) **passed 253 Python tests and Windows read-only checks**. The C++ writer source remains intentionally compile-blocked, with the A732 manifest unchanged. All simulation/model/30-cell checks are *not runtime evidence*; no audit change or WFP action was executed.
