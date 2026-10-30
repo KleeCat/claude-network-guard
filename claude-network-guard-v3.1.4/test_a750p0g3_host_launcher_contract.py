@@ -41,7 +41,7 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
                 self.assertIn(token, BODY)
 
     def test_observer_source_is_pinned_and_verified_before_remote_execution(self):
-        self.assertIn("fa608e7b28d2cc2adc44f777ac1ba8f1faa1daba", BODY)
+        self.assertIn("b2db0a53843d029cc3232045c619eaf4e54d4072", BODY)
         self.assertIn("ce83b06d269e077903c3248fd57ee21596f93320", BODY)
         self.assertIn("$expectedObserverBytes = 8686", BODY)
         self.assertIn("32783B26B4E71266786BEB7B41E22A2F3AFD3490582CF8398F61D4882B03DD0F", BODY)
