@@ -31,9 +31,9 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
     def test_reads_inclusion_setting_column_not_exclusion_column(self):
         # Microsoft documents auditpol /get /r columns in this order:
         # machine, policy target, subcategory, GUID, inclusion, exclusion.
-        self.assertIn("$properties.Count -lt 6", BODY)
-        self.assertIn("$properties[3].Value", BODY)
-        self.assertIn("$properties[4].Value", BODY)
+        self.assertIn("$props.Count -lt 6", BODY)
+        self.assertIn("$props[3].Value", BODY)
+        self.assertIn("$props[4].Value", BODY)
         self.assertNotIn("$properties[-1].Value", BODY)
         self.assertIn("P0G3_AUDITPOL_REPORT_SCHEMA_INVALID", BODY)
         self.assertIn("P0G3_AUDITPOL_SUBCATEGORY_GUID_MISMATCH", BODY)
@@ -49,7 +49,7 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
 
     def test_single_entry_no_duplicate_fns(self):
         import re
-        names = re.findall(r"^function ([A-Za-z0-9-]+) \\{", BODY, re.M)
+        names = re.findall(r"^function ([A-Za-z0-9-]+) \{", BODY, re.M)
         self.assertEqual(len(names), 5)
         self.assertEqual(len(set(names)), 5)
         self.assertEqual(BODY.count("P0G3_COMPLETED=true"), 1)
