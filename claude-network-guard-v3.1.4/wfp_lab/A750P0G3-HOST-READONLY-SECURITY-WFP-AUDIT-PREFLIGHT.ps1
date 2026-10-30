@@ -7,8 +7,8 @@ Import-Module Hyper-V -ErrorAction Stop
 $repo = 'KleeCat/claude-network-guard'
 $observerRef = 'fa608e7b28d2cc2adc44f777ac1ba8f1faa1daba'
 $observerPath = 'claude-network-guard-v3.1.4/wfp_lab/A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1'
-$expectedObserverBlob = '4290f3ddffdba6e23cbfe86551383fd61d37e780'
-$expectedObserverBytes = 8426
+$expectedObserverBlob = 'ce83b06d269e077903c3248fd57ee21596f93320'
+$expectedObserverBytes = 8684
 $expectedObserverSha256 = 'PENDING_P0G3_OBSERVER_SHA256'
 $vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
 $disk = 'D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx'
