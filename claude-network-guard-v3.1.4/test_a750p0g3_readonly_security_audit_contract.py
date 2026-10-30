@@ -42,7 +42,8 @@ class A750P0G3ReadOnlySecurityAuditContractTests(unittest.TestCase):
     def test_auditpol_csv_parser_is_line_based_and_handles_guest_locale(self):
         self.assertIn("function ConvertFrom-AuditPolicyReport", BODY)
         self.assertIn("$dataLines | ConvertFrom-Csv -Header $headers", BODY)
-        self.assertIn("$headerColumns -lt 5 -or $headerColumns -gt 7", BODY)
+        self.assertIn("$headerColumns -ge 5 -and $headerColumns -le 7", BODY)
+        self.assertIn("$firstDataColumns -lt 5 -or $firstDataColumns -gt 7", BODY)
         self.assertIn("P0G3AuditpolHeaderDelimiter", BODY)
         self.assertIn("P0G3AuditpolDataDelimiter", BODY)
         self.assertIn("P0G3AuditpolFirstDataHasGuid", BODY)
