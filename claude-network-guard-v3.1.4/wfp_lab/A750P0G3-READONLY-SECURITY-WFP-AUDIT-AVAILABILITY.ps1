@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function ConvertFrom-AuditPolicyReport {
-    param([Parameter(Mandatory=$true)][AllowEmptyCollection()][string[]]$Lines,
+    param([Parameter(Mandatory=$true)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines,
           [Parameter(Mandatory=$true)][string]$Guid)
     $requested = [guid]::Empty
     if (-not [guid]::TryParse($Guid,[ref]$requested)) { throw 'P0G3_AUDITPOL_SUBCATEGORY_GUID_MISMATCH' }
@@ -70,7 +70,11 @@ function Get-AuditSubcategoryState {
     # A null array is not an empty CSV result. Reject it before binding
     # to the mandatory string[] parser parameter (Windows PowerShell 5.1).
     if ($null -eq $result.Lines) { throw 'P0G3_AUDITPOL_OUTPUT_MISSING' }
-    $lines = [string[]]@($result.Lines | Where-Object { $null -ne $_ })
+    # auditpol /r may emit blank lines. Filter them BEFORE parameter binding;
+    # filtering only inside ConvertFrom-AuditPolicyReport is too late in PS 5.1.
+    $lines = [string[]]@($result.Lines | Where-Object {
+        -not [string]::IsNullOrWhiteSpace([string]$_)
+    })
     if ($null -eq $lines -or $lines.Length -eq 0) {
         throw 'P0G3_AUDITPOL_OUTPUT_MISSING'
     }
