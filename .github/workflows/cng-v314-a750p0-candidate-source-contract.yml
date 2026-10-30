@@ -68,7 +68,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          & python -B -m unittest -v claude-network-guard-v3.1.4/test_a750p0g4_synthetic_watchdog_rehearsal.py
+          Push-Location 'claude-network-guard-v3.1.4'
+          try {
+            & python -B -m unittest -v test_a750p0g4_synthetic_watchdog_rehearsal
+          } finally { Pop-Location }
           if ($LASTEXITCODE -ne 0) { throw 'P0G4_SYNTHETIC_WATCHDOG_TEST_FAILED' }
           Write-Host 'P0G4_SYNTHETIC_TEMPFILE_WATCHDOG_TESTS_PASSED=True'
       - name: Locate MSVC
