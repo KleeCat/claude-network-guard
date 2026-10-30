@@ -42,3 +42,8 @@ The A732 authorization manifest remains unchanged with `authorization.state=NOT_
 ## 2026-10-30 P0G3 post-failure repair (repository-only)
 
 The operator's actual read-only P0G3 result was `UNAVAILABLE_OR_INCONCLUSIVE / READ_ONLY_QUERY_FAILED`. The previous script initialized Security-log flags to false/zero, which cannot be treated as observations after auditpol fails. The subsequent branch tip also contained accidentally duplicated/incomplete script fragments and could not be trusted even though an earlier CI run passed. The repaired observer is pinned by a fresh commit and SHA-256; `UNKNOWN` now represents unobserved metadata, and diagnostic stage/error output is allowlisted. The HOST launcher checks classification/count consistency and does not infer event attribution. No audit policy, WFP, VM, or network write is authorized; `authorization.state=NOT_GRANTED`; production NO-GO. CI results must be attached separately after this commit is tested. Do not run the old pinned HOST launcher.
+
+
+## 2026-10-30T08:03Z operator rerun — diagnostic gap
+
+The operator reran the HASH-PINNED, READ-ONLY P0G3 launcher. HOST/Guest integrity, identity and final isolation checks all passed; Guest physical NIC count remained zero. Result was `UNAVAILABLE_OR_INCONCLUSIVE / READ_ONLY_QUERY_FAILED` with `FAILURE_STAGE=CONNECTION_AUDITPOL` and `QUERY_ERROR_CODE=NONE`. This last marker is a diagnostic defect, not proof of an empty Security log: metadata/event queries never ran. The next revision supplies a non-NONE fallback error code, safe exception kind/source line and Windows PowerShell 5.1/7 synthetic behavior regression; until its CI completes, no further HOST/Guest execution should occur. WFP writer remains NOT AUTHORIZED.

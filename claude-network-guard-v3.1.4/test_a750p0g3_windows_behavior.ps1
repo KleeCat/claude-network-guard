@@ -1,0 +1,70 @@
+﻿#requires -Version 5.1
+# Read-only synthetic tests: extract functions from AST; stub all real OS queries.
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$p = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'wfp_lab\A750P0G3-READONLY-SECURITY-WFP-AUDIT-AVAILABILITY.ps1'
+$t=$null; $e=$null
+$ast=[System.Management.Automation.Language.Parser]::ParseFile($p,[ref]$t,[ref]$e)
+if (@($e).Count -gt 0) { throw 'P0G3_SYNTH_PARSE_FAILED' }
+$functions=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst]},$true))
+if ($functions.Count -ne 5) { throw 'P0G3_SYNTH_FUNCTION_COUNT' }
+foreach($f in $functions) { . ([scriptblock]::Create($f.Extent.Text)) }
+function Assert-Equal {
+    param([string]$Actual,[string]$Expected,[string]$Case)
+    if ($Actual -cne $Expected) { throw ('P0G3_SYNTH_FAILED_' + $Case + '_GOT_' + $Actual) }
+}
+function As-Map {
+    param([object[]]$Items)
+    $h=@{}
+    foreach($item in $Items) {
+        $pair=([string]$item) -split '=',2
+        if ($pair.Count -ne 2 -or $h.ContainsKey($pair[0])) { throw 'P0G3_SYNTH_BAD_OUTPUT' }
+        $h[$pair[0]]=$pair[1]
+    }
+    return $h
+}
+$guid='{0CCE9226-69AE-11D9-BED3-505054503030}'
+$h='"Machine Name","Policy Target","Subcategory","Subcategory GUID","Inclusion Setting","Exclusion Setting"'
+$r='"VM","System","Filtering Platform Connection","{0CCE9226-69AE-11D9-BED3-505054503030}","Success and Failure","No Auditing"'
+$script:csv=[string[]]@($h,$r)
+Assert-Equal (ConvertFrom-AuditPolicyReport -Lines $script:csv -Guid $guid) 'SUCCESS_AND_FAILURE' 'INCLUSION'
+function Invoke-P0G3AuditpolQuery {
+    param([string]$Guid)
+    [pscustomobject]@{ ExitCode=0; Lines=[string[]]$script:csv }
+}
+Assert-Equal (Get-AuditSubcategoryState -Guid $guid) 'SUCCESS_AND_FAILURE' 'QUERY_BINDING'
+function Get-AuditSubcategoryState {
+    param([string]$Guid)
+    throw 'synthetic failure'
+}
+$m=As-Map -Items @(Invoke-P0G3Observation)
+Assert-Equal $m['P0G3_REASON'] 'READ_ONLY_QUERY_FAILED' 'FAILURE_REASON'
+Assert-Equal $m['P0G3_FAILURE_STAGE'] 'CONNECTION_AUDITPOL' 'FAILURE_STAGE'
+Assert-Equal $m['P0G3_QUERY_ERROR_CODE'] 'UNCLASSIFIED' 'UNKNOWN_CODE'
+if ($m['P0G3_ERROR_KIND'] -ceq 'NONE') { throw 'P0G3_SYNTH_MISSING_ERROR_KIND' }
+Assert-Equal $m['P0G3_SECURITY_LOG_ENABLED'] 'UNKNOWN' 'UNOBSERVED_METADATA'
+Assert-Equal $m['P0G3_EVENT_QUERY_COMPLETED'] 'false' 'EVENT_QUERY_NOT_EXECUTED'
+Assert-Equal $m['P0G3_RAW_EVENT_FIELDS_EXPORTED'] 'false' 'REDACTION'
+function Get-AuditSubcategoryState {
+    param([string]$Guid)
+    throw 'P0G3_AUDITPOL_QUERY_FAILED'
+}
+$m=As-Map -Items @(Invoke-P0G3Observation)
+Assert-Equal $m['P0G3_QUERY_ERROR_CODE'] 'AUDITPOL_QUERY_FAILED' 'KNOWN_CODE'
+function Get-AuditSubcategoryState {
+    param([string]$Guid)
+    return 'SUCCESS_AND_FAILURE'
+}
+function Get-WinEvent {
+    [CmdletBinding()]
+    param([string]$ListLog,[hashtable]$FilterHashtable,[int]$MaxEvents)
+    if ($PSBoundParameters.ContainsKey('ListLog')) {
+        [pscustomobject]@{ IsEnabled=$true;RecordCount=[long]12 }
+    }
+}
+$m=As-Map -Items @(Invoke-P0G3Observation)
+Assert-Equal $m['P0G3_CLASSIFICATION'] 'NO_USABLE_EXISTING_AUDIT_EVENTS' 'EMPTY_EVENT_CLASS'
+Assert-Equal $m['P0G3_SECURITY_LOG_ENABLED'] 'true' 'LOG_IS_ENABLED'
+Assert-Equal $m['P0G3_EVENT_QUERY_COMPLETED'] 'true' 'COMPLETED_QUERY'
+Assert-Equal $m['P0G3_QUERY_ERROR_CODE'] 'NONE' 'SUCCESS_CODE'
+Write-Host 'P0G3_WINPS_SYNTHETIC_BEHAVIOR_PASSED=True'

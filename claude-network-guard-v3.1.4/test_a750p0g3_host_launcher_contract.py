@@ -37,10 +37,10 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
                 self.assertIn(token, BODY)
 
     def test_observer_source_is_pinned_and_verified_before_remote_execution(self):
-        self.assertIn("53943acd9f82dde850f0d3fc62f322ea0e6c9379", BODY)
-        self.assertIn("b75083c8511768f14b6bbd188b8cdfd08375bc67", BODY)
-        self.assertIn("$expectedObserverBytes = 14752", BODY)
-        self.assertIn("22586F0CD625C512EF18CE56C1D6851F206614C1473F9B4A47C8EB25228FB4B9", BODY)
+        self.assertIn("378fe7b513043ac90bbe32d6280a0f2ea6395d82", BODY)
+        self.assertIn("9e7b27de920876ab5bae5a61cea8630e860d8895", BODY)
+        self.assertIn("$expectedObserverBytes = 16181", BODY)
+        self.assertIn("212715CEF52E6678074D5A04EF52FB58F9D048AF960754FA710D7B8F96E4A792", BODY)
         self.assertIn("A750P0G3_ABORT_GITHUB_BLOB", BODY)
         self.assertIn("A750P0G3_ABORT_OBSERVER_SHA256", BODY)
         self.assertIn("Get-A750P0G3Sha256 $hostObserver", BODY)
@@ -57,6 +57,8 @@ class A750P0G3HostLauncherContractTests(unittest.TestCase):
         self.assertIn("P0G3_CLASSIFICATION", BODY)
         self.assertIn("P0G3_FAILURE_STAGE", BODY)
         self.assertIn("P0G3_QUERY_ERROR_CODE", BODY)
+        self.assertIn("P0G3_ERROR_KIND", BODY)
+        self.assertIn("P0G3_FAILURE_SOURCE_LINE", BODY)
         self.assertIn("P0G3_ATTRIBUTION_PROVED", BODY)
         self.assertIn("P0G3_RAW_EVENT_FIELDS_EXPORTED", BODY)
         self.assertIn("finalGuest.IsAdministrator", BODY)
