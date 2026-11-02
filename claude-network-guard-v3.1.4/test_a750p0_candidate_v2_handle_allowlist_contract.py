@@ -104,5 +104,44 @@ class A750P0V2HandleAllowlistContractTests(unittest.TestCase):
         self.assertTrue(all(row["run_state"] == "NOT_RUN" for row in self.plan["planned_invocations"]))
 
 
+    def test_pipe_and_attribute_list_setup_order_is_fail_closed(self):
+        start = self.v2.index("ProbeResult RunPinnedProbe(")
+        end = self.v2.index("\\nvoid PrintProbeOutput", start)
+        block = self.v2[start:end]
+        ordered = (
+            "CreatePipe(&readHandle, &writeHandle, &security, 0)",
+            "SetHandleInformation(reader.handle, HANDLE_FLAG_INHERIT, 0)",
+            "GetHandleInformation(reader.handle, &readerFlags)",
+            "HANDLE inheritedHandles[] = {nullInput.handle, writer.handle};",
+            "InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes)",
+            "std::vector<std::max_align_t> attributeStorage",
+            "InitializeProcThreadAttributeList(attributeList, 1, 0, &attributeBytes)",
+            "AttributeListCleanup attributeListCleanup{attributeList}",
+            "UpdateProcThreadAttribute(attributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST",
+            "startup.lpAttributeList = attributeList",
+            "CreateProcessW(path.c_str(), commandLine.data()",
+        )
+        positions = [block.index(token) for token in ordered]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_exact_child_is_job_assigned_before_resume_and_parent_closes_writer_afterward(self):
+        start = self.v2.index("ProbeResult RunPinnedProbe(")
+        end = self.v2.index("\\nvoid PrintProbeOutput", start)
+        block = self.v2[start:end]
+        assign = block.index("AssignProcessToJobObject(scopedJob.handle, child.handle)")
+        resume = block.index("ResumeThread(thread.handle)")
+        close_parent_writer = block.index("writer.reset()")
+        self.assertLess(assign, resume)
+        self.assertLess(resume, close_parent_writer)
+
+    def test_v2_handle_allowlist_code_is_inside_the_compile_blocked_writer_branch(self):
+        branch = self.v2.index("namespace {\\n#if defined(CNG_ENABLE_LAB_APPLY)")
+        probe = self.v2.index("ProbeResult RunPinnedProbe(")
+        close = self.v2.index("#endif // CNG_ENABLE_LAB_APPLY")
+        self.assertLess(branch, probe)
+        self.assertLess(probe, close)
+        self.assertIn("#error CNG_A750P0_WRITER_NOT_READY", self.v2)
+
+
 if __name__ == "__main__":
     unittest.main()
