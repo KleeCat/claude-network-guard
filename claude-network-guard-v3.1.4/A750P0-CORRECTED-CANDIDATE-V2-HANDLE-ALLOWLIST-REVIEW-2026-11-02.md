@@ -75,3 +75,12 @@ The source-level #error CNG_A750P0_WRITER_NOT_READY barrier remains unchanged. N
 a732_wfp_guest_approval_manifest.json remains authorization.state=NOT_GRANTED, explicit_case_by_case_permission=false and automatic_execution_allowed=false. The 30-case plan remains NOT_RUN. Production remains NO-GO.
 
 **V2 is a narrowly corrected source-only candidate, not a WFP writer release, not a production protection mechanism and not authorization to run an active Guest experiment.**
+
+
+## 6. CI #71 result — source contract and default configuration only
+
+GitHub Actions [#71](https://github.com/KleeCat/claude-network-guard/actions/runs/41451108112) completed **SUCCESS** on 2026-11-02. Ubuntu ran **294 Python tests**, including the V2 handle-allowlist source contract and the separate sequential deadline arithmetic contract. Windows completed the existing P0G4 synthetic watchdog checks, P0G3 PowerShell checks, and the default read-only compile-only job. The V2 file identity recorded by Windows was SHA-256 `C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C`, 57,358 bytes.
+
+**Important limitation:** the V2 `RunPinnedProbe` implementation is inside the `CNG_ENABLE_LAB_APPLY` conditional branch. The deliberate top-level `#error CNG_A750P0_WRITER_NOT_READY` prevents that branch from being compiled. Therefore the V2 default-configuration compile does **not** syntax-check or execute the new `STARTUPINFOEXW` / `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` path. CI #71 proves the static source contract and default branch compile only; the existing A.7.30 Windows fixture is separate evidence for the underlying handle-list API, not execution of this V2 call path.
+
+The writer barrier and A732 authorization remain unchanged. No WFP writer was compiled, linked or run; the 30 planned calls remain NOT_RUN; production remains NO-GO.
