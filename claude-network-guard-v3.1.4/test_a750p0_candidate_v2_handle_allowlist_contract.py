@@ -94,8 +94,8 @@ class A750P0V2HandleAllowlistContractTests(unittest.TestCase):
         self.assertIs(auth["automatic_execution_allowed"], False)
         self.assertEqual(self.plan["authorization_state"], "NOT_GRANTED")
         self.assertEqual(self.plan["execution_state"], "NOT_RUN")
-        self.assertEqual(self.plan["actual_invocations"], 0)
-        self.assertEqual(self.plan["planned_invocations"], 30)
+        self.assertEqual(len(self.plan["planned_invocations"]), 30)
+        self.assertTrue(all(row["run_state"] == "NOT_RUN" for row in self.plan["planned_invocations"]))
 
 
 if __name__ == "__main__":
