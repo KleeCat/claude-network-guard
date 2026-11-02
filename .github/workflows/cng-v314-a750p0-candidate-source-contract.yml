@@ -18,7 +18,7 @@ jobs:
         run: |
           set -eu
           cd claude-network-guard-v3.1.4
-          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
+          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B a732_wfp_guest_approval_gate.py
           cd ..
           python3 - <<'PY'
@@ -94,6 +94,17 @@ jobs:
           $n = (Get-Item -LiteralPath $p).Length
           Write-Host ('A750P0_CANDIDATE_SOURCE_SHA256=' + $h.Hash)
           Write-Host ('A750P0_CANDIDATE_SOURCE_BYTES=' + $n)
+      - name: Record V2 corrected candidate source identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = 'claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V2.cpp'
+          $h = Get-FileHash -LiteralPath $p -Algorithm SHA256
+          $n = (Get-Item -LiteralPath $p).Length
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ("A750P0_V2_SOURCE_SHA256=" + $h.Hash) -Encoding utf8
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ("A750P0_V2_SOURCE_BYTES=" + $n) -Encoding utf8
+          Write-Host ('A750P0_V2_SOURCE_SHA256=' + $h.Hash)
+          Write-Host ('A750P0_V2_SOURCE_BYTES=' + $n)
       - name: Record observer source identity
         shell: pwsh
         run: |
@@ -181,10 +192,15 @@ jobs:
           cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\\A750P0-readonly-default.obj" "claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp"
           if errorlevel 1 exit /b 1
           if not exist "%RUNNER_TEMP%\\A750P0-readonly-default.obj" exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\\A750P0-v2-readonly-default.obj" "claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V2.cpp"
+          if errorlevel 1 exit /b 1
+          if not exist "%RUNNER_TEMP%\\A750P0-v2-readonly-default.obj" exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\\A750P0G2-observer.obj" "claude-network-guard-v3.1.4\\wfp_lab\\CNG-WfpLab-A750P0G2-ReadonlyNetEventObserver-NotRun.cpp"
           if errorlevel 1 exit /b 1
           if not exist "%RUNNER_TEMP%\\A750P0G2-observer.obj" exit /b 1
           echo A750P0_READONLY_DEFAULT_COMPILE_ONLY_PASSED=True
+          echo A750P0_V2_READONLY_DEFAULT_COMPILE_ONLY_PASSED=True
+          echo A750P0_V2_WRITER_COMPILED=False
           echo P0G2_OBSERVER_COMPILE_ONLY_PASSED=True
           echo A750P0_WRITER_MACROS_DEFINED=False
           echo A750P0_BINARY_LINKED=False
