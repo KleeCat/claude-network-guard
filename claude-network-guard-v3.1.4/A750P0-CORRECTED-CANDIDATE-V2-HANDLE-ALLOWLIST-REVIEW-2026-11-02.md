@@ -27,6 +27,8 @@ New source:
 
 - Path: wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V2.cpp
 - Git blob SHA-1: e3508ee10c84fe502dae4c86189d484e185a301f
+- SHA-256: C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C
+- Size: 57,358 bytes
 - V1 is retained byte-for-byte and is not overwritten.
 
 The V2 RunPinnedProbe child creation path now:
@@ -41,6 +43,14 @@ The V2 RunPinnedProbe child creation path now:
 The explicit handle list prevents unrelated inheritable handles in the parent process from being passed to this child through this CreateProcessW call. It does not prove the absence of other handle duplication paths elsewhere in the process or operating system.
 
 ## 3. Validation status
+
+**GitHub Actions #71: SUCCESS** — [run 41451108112](https://github.com/KleeCat/claude-network-guard/actions/runs/41451108112), completed 2026-11-02 13:14:36 UTC.
+
+- Ubuntu: **294 Python tests passed**, including the new V2 handle-allowlist source contract and repository guardrails.
+- Windows: P0G4 synthetic watchdog 9/9; P0G3 PowerShell 5.1 and PowerShell 7 synthetic behavior checks passed; PowerShell launcher parsing passed.
+- MSVC: default read-only configurations for both V1 and V2 compiled as object files only. V2 source SHA-256 and size were read from the Windows runner and matched the pinned identity above.
+- No writer macro was defined; V2 writer branch was **not compiled, linked or run**. The read-only P0G2 observer was linked/import-audited under the existing workflow; no WFP write or network probe occurred.
+
 
 - The new Python source contract checks the exact handle list, handle flags, STARTUPINFOEX usage, attribute-list lifecycle, CreateProcess flags, unchanged V1 hash, and unchanged A732 authorization state.
 - The existing A.7.30 Windows evidence validates the underlying Win32 inheritance mechanism, but it is not execution of this V2 candidate.
