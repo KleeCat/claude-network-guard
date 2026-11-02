@@ -101,7 +101,7 @@ class A750P0SequentialDeadlineBudgetTests(unittest.TestCase):
         end = self.v2_source.index("};", start)
         case_block = self.v2_source[start:end]
         self.assertEqual(
-            len(re.findall(r'^\\s*\\{L"', case_block, re.MULTILINE)), 5
+            len(re.findall(r'^\s*\{L"', case_block, re.MULTILINE)), 5
         )
         active_loop = self.v2_source[start:self.v2_source.index(
             "LAB_RULEACTIVE_FAILURE_ALONE", start
