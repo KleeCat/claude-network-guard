@@ -5,9 +5,12 @@
 - **P0G2 被动 WFP 网络事件检查：**Guest 内事件采集已启用，30 分钟窗口没有可用于本轮归因的现存事件（NO_USABLE_EXISTING_EVENTS）。
 - **P0G3 Security 审计可用性检查：**Filtering Platform Connection 与 Packet Drop 均为 NONE；Security 日志已启用、共 3,206 条记录，最近 1,800 秒内 5152/5153/5156/5157 均为 0。HOST/Guest 只读检查及隔离后置检查通过；没有启用审计策略、修改日志设置、写入 WFP 或生成网络探测。
 - **P0G4 合成恢复与看门狗：**双审计项恢复模型及独立进程临时文件看门狗完成；Windows 合成看门狗 9 项测试通过。只证明合成文件状态，不证明 Guest 审计策略的真实恢复。
-- **V1/V2 候选：**V1 保留原样，SHA-256 `375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288`。V2 新增显式 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`，只允许 stdin 与共享 stdout/stderr writer 句柄继承；Git blob SHA-1 `e3508ee10c84fe502dae4c86189d484e185a301f`，SHA-256 `C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C`。详见 [V2 句柄继承审查](A750P0-CORRECTED-CANDIDATE-V2-HANDLE-ALLOWLIST-REVIEW-2026-11-02.md)。
+- **V1/V2 候选：**V1 保留原样，SHA-256 `375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288`。V2 新增显式 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`，只允许 stdin 与共享 stdout/stderr writer 句柄继承；Git blob SHA-1 `e3508ee10c84fe502dae4c86189d484e185a301f`，SHA-256 `C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C`。详见 [V2 句柄继承审查](A750P0-CORRECTED-CANDIDATE-V2-HANDLE-ALLOWLIST-REVIEW-2026-11-02.md)；#74 已通过对应来源合同和顺序检查。
 - **GitHub Actions #70：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41450611803) SUCCESS；Ubuntu 286 项 Python 测试通过，包含 60 秒活动预算算术检查。
 - **GitHub Actions #71：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41451108112) SUCCESS；Ubuntu 294 项 Python 测试通过，包含 V2 句柄继承静态合同。Windows 完成默认只读配置 compile-only、P0G3 PowerShell 检查和 P0G4 合成看门狗检查。**V2 的句柄继承实现位于 Writer 条件编译分支内，因此此次默认分支编译没有编译或执行该实现。** A.7.30 的独立 Windows 夹具是底层 API 机制证据，不是 V2 调用路径实测。
+- **GitHub Actions #72：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41451537824) SUCCESS；295 项 Python 测试通过，V2 SHA-256 和字节数固定检查通过，Windows 对 V1/V2 默认只读分支完成 object compile-only。
+- **GitHub Actions #73：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41452152710) 失败；Ubuntu 一项新增测试的换行定位断言写错，Windows job 未运行。失败记录保留，未计为通过。
+- **GitHub Actions #74：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41452260851) SUCCESS；299 项 Python 测试通过，补充验证 V2 句柄配置顺序、Job 分配先于 ResumeThread、五个目标案例的覆盖缺口及 60 秒预算；Windows 只读检查全部通过。Writer 分支仍未编译或运行。
 
 ### 当前候选与尚未通过的门槛
 
