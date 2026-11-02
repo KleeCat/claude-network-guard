@@ -44,11 +44,11 @@ The explicit handle list prevents unrelated inheritable handles in the parent pr
 
 ## 3. Validation status
 
-**GitHub Actions #71: SUCCESS** — [run 41451108112](https://github.com/KleeCat/claude-network-guard/actions/runs/41451108112), completed 2026-11-02 13:14:36 UTC.
+**GitHub Actions #72: SUCCESS** — [run 41451537824](https://github.com/KleeCat/claude-network-guard/actions/runs/41451537824), completed 2026-11-02 13:17:34 UTC.
 
-- Ubuntu: **294 Python tests passed**, including the new V2 handle-allowlist source contract and repository guardrails.
+- Ubuntu: **295 Python tests passed**, including the V2 handle-allowlist contract with the exact V2 SHA-256 and byte length pinned, plus repository guardrails.
 - Windows: P0G4 synthetic watchdog 9/9; P0G3 PowerShell 5.1 and PowerShell 7 synthetic behavior checks passed; PowerShell launcher parsing passed.
-- MSVC: default read-only configurations for both V1 and V2 compiled as object files only. V2 source SHA-256 and size were read from the Windows runner and matched the pinned identity above.
+- MSVC: default read-only configurations for both V1 and V2 compiled as object files only. The Windows runner independently reported V2 SHA-256 C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C and 57,358 bytes.
 - No writer macro was defined; V2 writer branch was **not compiled, linked or run**. The read-only P0G2 observer was linked/import-audited under the existing workflow; no WFP write or network probe occurred.
 
 
