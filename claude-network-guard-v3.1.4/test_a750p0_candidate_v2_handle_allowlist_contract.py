@@ -17,6 +17,8 @@ APPROVAL = HERE / "a732_wfp_guest_approval_manifest.json"
 PLAN = HERE / "a750p0_source_only_30_case_plan.json"
 
 V1_SHA256 = "375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288"
+V2_SHA256 = "C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C"
+V2_BYTES = 57358
 
 
 def sha256(path):
@@ -36,6 +38,10 @@ class A750P0V2HandleAllowlistContractTests(unittest.TestCase):
         self.assertIn("CreateProcessW(path.c_str(), commandLine.data()", self.v1)
         self.assertIn("TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW", self.v1)
         self.assertNotIn("PROC_THREAD_ATTRIBUTE_HANDLE_LIST", self.v1)
+
+    def test_v2_source_identity_is_pinned(self):
+        self.assertEqual(sha256(V2), V2_SHA256)
+        self.assertEqual(V2.stat().st_size, V2_BYTES)
 
     def test_v2_uses_extended_startup_info_and_explicit_handle_list(self):
         self.assertIn("STARTUPINFOEXW startup{}", self.v2)
