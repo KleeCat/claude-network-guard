@@ -1,16 +1,29 @@
-## 当前状态：O322 实测通过；P0G1 修正版 Windows 验证通过，待宿主只读执行
+## 当前状态（2026-11-02 JST）：P0G3 只读检查完成；P0G4 合成恢复验证完成；WFP Writer 仍未就绪
 
-实际 O321 运行已通过：两份既有快照的 filters 498/498、providers 13/13、providercontexts 335/335、layers 99/99、callouts 90/90、sublayers 22/22 均被正确识别；六类集合的规范化对象内容哈希多重集均为零差异。两份原始快照各 1,782,883 字节，`netevents` 指纹与 O2 一致，Guest 物理网卡为 0，原失败证据仍在，最终宿主机隔离复核通过；无 WFP 写入或网络探测。
+### 已完成且有实际证据的事项
 
-实际证据：[A.7.50O321 结果记录](A750O321-POLICY-OBJECT-DIFF-RECOVERY-2026-10-29.md)。固定脚本 SHA-256：`CD6180B1C4B8921D35CC98A4F6C5CEC315FDAAD0D3D81C8A6CE89238F2D08065`。这证明两份快照的六类策略对象内容一致，不证明活动过滤器的真实拦截行为或生产防泄漏。
+- **P0G2 被动 WFP 网络事件检查：**Guest 内事件采集已启用，30 分钟窗口没有可用事件（NO_USABLE_EXISTING_EVENTS）。这表示没有可用于本轮归因的现存事件，不代表 WFP 未工作或规则无效。
+- **P0G3 Security 审计可用性检查：**只读读取 Filtering Platform Connection 与 Filtering Platform Packet Drop 均为 NONE；Security 日志已启用、共 3,206 条记录，最近 1,800 秒内 5152/5153/5156/5157 均为 0。HOST/Guest 只读检查完成且隔离后置检查通过。**结论仅为被动事件不可用，独立 Filter ID/Layer ID 归因仍未证明。**未启用审计策略、未修改日志设置、未写入 WFP、未产生网络探测。
+- **P0G4 合成恢复与看门狗：**双审计项恢复模型和独立进程临时文件模拟看门狗已完成；Windows 合成看门狗 9 项测试通过。它验证的是合成文件状态，不是 Guest 审计策略的真实恢复。
+- **GitHub Actions #68：**[实际运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41420772524) 于 2026-11-02 09:28 UTC 完成并为 SUCCESS。Ubuntu 运行 **278 项 Python 测试**；Windows 只读 Job 完成 P0G4 合成测试、P0G3 PowerShell 5.1/7 合成行为测试、PowerShell 语法检查、默认只读 C++ 编译、P0G2 Observer 链接及禁止导入审计。CI 不等于 WFP Writer 或生产验证。
 
-O322 已实际通过，并生成可复用规范化摘要：`5AFC384A8E43B97DD2CBF4B437E5B46EC35575F782EF76AE5ACC5B1A872B2473`。完整结果与六类分项摘要见 [O322 实测记录](A750O322-CANONICAL-POLICY-STATE-DIGEST-RESULT-2026-10-29.md)。该摘要仅覆盖六类策略对象集合与当前 netevents 指纹，不是全量 WFP 运行状态哈希。接下来先运行 [P0G1 只读 GUID 冲突预检](wfp_lab/A750P0G1-HOST-READONLY-GUID-COLLISION-PREFLIGHT.ps1)，确认拟定的 provider/sublayer/四个 filter GUID 未出现在既有快照中，并复核合成探针路径与哈希。之后继续完成 [P0 预写审查包](A750P0-PREWRITE-REVIEW-PACKET-2026-10-29.md) 和 [案例范围/对象 schema 草案](A750P0-CASE-SCOPE-AND-OBJECT-SCHEMA-DRAFT-2026-10-29.md)。授权仍 `NOT_GRANTED`，生产保持 NO-GO。
+### 当前候选与尚未通过的门槛
 
-P0G1 原准备版存在 Windows PowerShell 5.1 的 JSON 数组包装漏检问题，已在交付前修复。GitHub [run 40851936205](https://github.com/KleeCat/claude-network-guard/actions/runs/40851936205) 已实际完成：PS5.1 **101 项**、PS7 **99 项**合成检查，以及 **146 项** A732/A73 Python 测试全部通过；原缺陷在 PS5.1 被实际重现。使用[更新后的唯一固定入口](A750P0G1-BASELINE-GUID-COLLISION-PREFLIGHT-2026-10-29.md)，不要运行旧的 8,610 字节版本。详见[修复与 CI 证据](A750P0G1-PS51-REGRESSION-RESULT-2026-10-29.md)。CI 没有执行用户 HOST/Guest 脚本，实际 Guest 无冲突结果仍待获取。
+- 候选源码：wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp，SHA-256：375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288。仅默认只读分支完成 compile-only；CNG_ENABLE_LAB_APPLY Writer 分支仍由 #error CNG_A750P0_WRITER_NOT_READY 阻断，**没有编译、链接或执行 Writer**。
+- 三阶段矩阵仍为 **30 项计划、0 项实际执行**；26 项故障注入合同仍是未执行设计。
+- 独立硬截止监督器尚未实现或验证；现有 60 秒计时仅是协作式检查，不能证明无条件 60 秒墙钟上限。
+- 动态会话结束后的六个自有 WFP 对象独立缺失核验、失败路径统一恢复、恢复阶段目标/非目标行为及独立事件归因均未完成。
+- O322 摘要仅覆盖六类策略对象集合与一次 netevents 选项指纹，**不是完整 WFP 运行状态哈希**，不能未经单独批准填入完整回滚状态字段。
 
-仓库内已完成 [FIX11 具体修正规格](A750P0-FIX11-CORRECTION-SPEC-2026-10-29.md) 和 [P0/P1 证据阶段与声明审查](A750P0-EVIDENCE-PHASE-AND-CLAIM-REVIEW-2026-10-29.md)：明确现有地址条件是 `!=127.0.0.1`、优先读取已有事件、规范化摘要的准确范围，以及旧计时器尚不能证明硬 60 秒上限。原 FIX11、审批清单和审批 gate 保持原字节。下一步必须获取本机 PowerShell Direct 的实际预检结果，O321/O322 均无需重跑。
+### 授权与安全边界
 
-**下方保留历史阶段记录；其早期“当前/下一步/NOT_RUN”措辞不覆盖本节最新状态，也不是重跑旧脚本的指令。**
+a732_wfp_guest_approval_manifest.json 的 authorization.state=NOT_GRANTED，explicit_case_by_case_permission=false，automatic_execution_allowed=false。生产状态继续 **NO-GO**。不修改宿主机 WFP、防火墙、Clash/Mihomo、WSL、VM 网络或真实 Claude；不更改审计策略，不触发 Writer，不将合成测试结果表述为真实过滤器归因或防泄漏证明。
+
+### 下一步
+
+继续仓库内只读审查与非执行设计：优先把独立监督器的启动顺序、单调时钟边界、精确 Worker/Job 所有权、首次失败停止新探针、会话关闭、六键独立只读核验及恢复失败状态整理成可审查合同，再补齐对应负例测试。任何 WFP 写入、审计策略修改或活动 Guest 流量实验，都必须先完成独立 Scope/Rollback/Evidence 审查并取得明确的逐项授权。
+
+**下方保留历史阶段记录；其中旧的“当前/下一步/NOT_RUN”描述仅代表当时状态，以本节及各阶段最新实测记录为准，不作为重跑旧脚本的指令。**
 
 ---
 ## A.7.50O31 实测完成：差异已定位到会话元数据与采集时间
