@@ -116,7 +116,7 @@ class A750P0V2HandleAllowlistContractTests(unittest.TestCase):
             "InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeBytes)",
             "std::vector<std::max_align_t> attributeStorage",
             "InitializeProcThreadAttributeList(attributeList, 1, 0, &attributeBytes)",
-            "AttributeListCleanup attributeListCleanup{attributeList}",
+            "attributeListCleanup{attributeList}",
             "UpdateProcThreadAttribute(attributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST",
             "startup.lpAttributeList = attributeList",
             "CreateProcessW(path.c_str(), commandLine.data()",
