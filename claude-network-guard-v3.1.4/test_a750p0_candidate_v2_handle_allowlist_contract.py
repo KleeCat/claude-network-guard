@@ -106,7 +106,7 @@ class A750P0V2HandleAllowlistContractTests(unittest.TestCase):
 
     def test_pipe_and_attribute_list_setup_order_is_fail_closed(self):
         start = self.v2.index("ProbeResult RunPinnedProbe(")
-        end = self.v2.index("\\nvoid PrintProbeOutput", start)
+        end = self.v2.index("\nvoid PrintProbeOutput", start)
         block = self.v2[start:end]
         ordered = (
             "CreatePipe(&readHandle, &writeHandle, &security, 0)",
@@ -126,7 +126,7 @@ class A750P0V2HandleAllowlistContractTests(unittest.TestCase):
 
     def test_exact_child_is_job_assigned_before_resume_and_parent_closes_writer_afterward(self):
         start = self.v2.index("ProbeResult RunPinnedProbe(")
-        end = self.v2.index("\\nvoid PrintProbeOutput", start)
+        end = self.v2.index("\nvoid PrintProbeOutput", start)
         block = self.v2[start:end]
         assign = block.index("AssignProcessToJobObject(scopedJob.handle, child.handle)")
         resume = block.index("ResumeThread(thread.handle)")
@@ -135,7 +135,7 @@ class A750P0V2HandleAllowlistContractTests(unittest.TestCase):
         self.assertLess(resume, close_parent_writer)
 
     def test_v2_handle_allowlist_code_is_inside_the_compile_blocked_writer_branch(self):
-        branch = self.v2.index("namespace {\\n#if defined(CNG_ENABLE_LAB_APPLY)")
+        branch = self.v2.index("namespace {\n#if defined(CNG_ENABLE_LAB_APPLY)")
         probe = self.v2.index("ProbeResult RunPinnedProbe(")
         close = self.v2.index("#endif // CNG_ENABLE_LAB_APPLY")
         self.assertLess(branch, probe)
