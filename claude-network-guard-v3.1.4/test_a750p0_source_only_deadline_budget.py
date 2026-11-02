@@ -14,6 +14,9 @@ from a750p0_source_only_deadline_budget import evaluate_sequential_budget
 ROOT = Path(__file__).resolve().parent
 PLAN = ROOT / "a750p0_source_only_30_case_plan.json"
 SOURCE = ROOT / "wfp_lab" / "CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp"
+V2_SOURCE = ROOT / "wfp_lab" / "CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V2.cpp"
+V2_SHA256 = "C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C"
+V2_BYTES = 57358
 MODEL = ROOT / "a750p0_source_only_deadline_budget.py"
 MANIFEST = ROOT / "a732_wfp_guest_approval_manifest.json"
 
@@ -23,6 +26,7 @@ class A750P0SequentialDeadlineBudgetTests(unittest.TestCase):
     def setUpClass(cls):
         cls.plan = json.loads(PLAN.read_text(encoding="utf-8"))
         cls.source = SOURCE.read_text(encoding="utf-8")
+        cls.v2_source = V2_SOURCE.read_text(encoding="utf-8")
         cls.manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
 
     def active_rows(self):
@@ -84,6 +88,22 @@ class A750P0SequentialDeadlineBudgetTests(unittest.TestCase):
         declared_cases = re.findall(r'^\s*\{L"', case_block, re.MULTILINE)
         self.assertEqual(len(declared_cases), 5)
         active_loop = self.source[start:self.source.index(
+            "LAB_RULEACTIVE_FAILURE_ALONE", start
+        )]
+        self.assertIn("RunPinnedProbe(path, test.arguments)", active_loop)
+        self.assertNotIn("RunPinnedProbe(nonTargetPath, test.arguments)", active_loop)
+
+    def test_current_v2_still_has_only_five_target_active_cases(self):
+        import hashlib
+        self.assertEqual(hashlib.sha256(V2_SOURCE.read_bytes()).hexdigest().upper(), V2_SHA256)
+        self.assertEqual(V2_SOURCE.stat().st_size, V2_BYTES)
+        start = self.v2_source.index("const ProbeCase cases[] = {")
+        end = self.v2_source.index("};", start)
+        case_block = self.v2_source[start:end]
+        self.assertEqual(
+            len(re.findall(r'^\\s*\\{L"', case_block, re.MULTILINE)), 5
+        )
+        active_loop = self.v2_source[start:self.v2_source.index(
             "LAB_RULEACTIVE_FAILURE_ALONE", start
         )]
         self.assertIn("RunPinnedProbe(path, test.arguments)", active_loop)
