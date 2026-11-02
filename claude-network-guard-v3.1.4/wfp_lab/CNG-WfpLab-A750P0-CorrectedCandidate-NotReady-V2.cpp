@@ -1,4 +1,5 @@
 // A.7.50 P0 corrected-candidate draft derived from immutable FIX11.
+// V2 source-only revision: explicit inherited-handle allowlist for the pinned probe.
 // SOURCE-ONLY REVIEW DRAFT. WRITER MODE NOT READY, NOT COMPILED, NOT RUN.
 // The default read-only configuration was compile-only checked; no binary was linked or run.
 // Writer builds are deliberately compile-blocked until the three-phase
