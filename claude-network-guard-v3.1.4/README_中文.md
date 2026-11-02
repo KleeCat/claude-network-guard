@@ -6,10 +6,11 @@
 - **P0G3 Security 审计可用性检查：**只读读取 Filtering Platform Connection 与 Filtering Platform Packet Drop 均为 NONE；Security 日志已启用、共 3,206 条记录，最近 1,800 秒内 5152/5153/5156/5157 均为 0。HOST/Guest 只读检查完成且隔离后置检查通过。**结论仅为被动事件不可用，独立 Filter ID/Layer ID 归因仍未证明。**未启用审计策略、未修改日志设置、未写入 WFP、未产生网络探测。
 - **P0G4 合成恢复与看门狗：**双审计项恢复模型和独立进程临时文件模拟看门狗已完成；Windows 合成看门狗 9 项测试通过。它验证的是合成文件状态，不是 Guest 审计策略的真实恢复。
 - **GitHub Actions #68：**[实际运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41420772524) 于 2026-11-02 09:28 UTC 完成并为 SUCCESS。Ubuntu 运行 **278 项 Python 测试**；Windows 只读 Job 完成 P0G4 合成测试、P0G3 PowerShell 5.1/7 合成行为测试、PowerShell 语法检查、默认只读 C++ 编译、P0G2 Observer 链接及禁止导入审计。CI 不等于 WFP Writer 或生产验证。
+- **GitHub Actions #69：**[实际运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41449954801) 于 2026-11-02 13:05 UTC 完成并为 SUCCESS，重新验证本状态页更新未破坏 278 项 Python 测试及 Windows 只读检查。CI 不等于 WFP Writer 或生产验证。
 
 ### 当前候选与尚未通过的门槛
 
-- 候选源码：wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp，SHA-256：375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288。仅默认只读分支完成 compile-only；CNG_ENABLE_LAB_APPLY Writer 分支仍由 #error CNG_A750P0_WRITER_NOT_READY 阻断，**没有编译、链接或执行 Writer**。
+- 候选 V1 保留原样：wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp，SHA-256：375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288。新建 V2：wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V2.cpp，Git blob SHA-1：e3508ee10c84fe502dae4c86189d484e185a301f；针对 V1 的 CreateProcessW 普通句柄继承缺口，V2 增加 STARTUPINFOEX 与 PROC_THREAD_ATTRIBUTE_HANDLE_LIST，仅允许 stdin 和 stdout/stderr writer 句柄继承。详见 [V2 句柄继承审查](A750P0-CORRECTED-CANDIDATE-V2-HANDLE-ALLOWLIST-REVIEW-2026-11-02.md)。V2 尚待本轮 CI 验证，Writer 分支仍由 #error CNG_A750P0_WRITER_NOT_READY 阻断，**没有编译、链接或执行 Writer**。
 - 三阶段矩阵仍为 **30 项计划、0 项实际执行**；26 项故障注入合同仍是未执行设计。
 - 独立硬截止监督器尚未实现或验证；现有 60 秒计时仅是协作式检查，不能证明无条件 60 秒墙钟上限。
 - 动态会话结束后的六个自有 WFP 对象独立缺失核验、失败路径统一恢复、恢复阶段目标/非目标行为及独立事件归因均未完成。
