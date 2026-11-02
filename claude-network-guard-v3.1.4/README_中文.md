@@ -1,31 +1,30 @@
-## 当前状态（2026-11-02 JST）：P0G3 只读检查完成；P0G4 合成恢复验证完成；WFP Writer 仍未就绪
+## 当前状态（2026-11-02 JST）：P0G3 只读检查完成；V2 句柄白名单已审查；WFP Writer 仍未就绪
 
 ### 已完成且有实际证据的事项
 
-- **P0G2 被动 WFP 网络事件检查：**Guest 内事件采集已启用，30 分钟窗口没有可用事件（NO_USABLE_EXISTING_EVENTS）。这表示没有可用于本轮归因的现存事件，不代表 WFP 未工作或规则无效。
-- **P0G3 Security 审计可用性检查：**只读读取 Filtering Platform Connection 与 Filtering Platform Packet Drop 均为 NONE；Security 日志已启用、共 3,206 条记录，最近 1,800 秒内 5152/5153/5156/5157 均为 0。HOST/Guest 只读检查完成且隔离后置检查通过。**结论仅为被动事件不可用，独立 Filter ID/Layer ID 归因仍未证明。**未启用审计策略、未修改日志设置、未写入 WFP、未产生网络探测。
-- **P0G4 合成恢复与看门狗：**双审计项恢复模型和独立进程临时文件模拟看门狗已完成；Windows 合成看门狗 9 项测试通过。它验证的是合成文件状态，不是 Guest 审计策略的真实恢复。
-- **GitHub Actions #68：**[实际运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41420772524) 于 2026-11-02 09:28 UTC 完成并为 SUCCESS。Ubuntu 运行 **278 项 Python 测试**；Windows 只读 Job 完成 P0G4 合成测试、P0G3 PowerShell 5.1/7 合成行为测试、PowerShell 语法检查、默认只读 C++ 编译、P0G2 Observer 链接及禁止导入审计。CI 不等于 WFP Writer 或生产验证。
-- **GitHub Actions #69：**[实际运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41449954801) 于 2026-11-02 13:05 UTC 完成并为 SUCCESS，重新验证本状态页更新未破坏 278 项 Python 测试及 Windows 只读检查。CI 不等于 WFP Writer 或生产验证。
-- **GitHub Actions #71：**[实际运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41451108112) 于 2026-11-02 13:14 UTC 完成并为 SUCCESS：Ubuntu **294 项 Python 测试通过**；Windows P0G4 合成看门狗 9 项通过、P0G3 PowerShell 5.1/7 合成行为及语法检查通过；MSVC 对 V1/V2 默认只读分支均完成 object compile-only。V2 Writer 分支未编译、未链接、未运行。
+- **P0G2 被动 WFP 网络事件检查：**Guest 内事件采集已启用，30 分钟窗口没有可用于本轮归因的现存事件（NO_USABLE_EXISTING_EVENTS）。
+- **P0G3 Security 审计可用性检查：**Filtering Platform Connection 与 Packet Drop 均为 NONE；Security 日志已启用、共 3,206 条记录，最近 1,800 秒内 5152/5153/5156/5157 均为 0。HOST/Guest 只读检查及隔离后置检查通过；没有启用审计策略、修改日志设置、写入 WFP 或生成网络探测。
+- **P0G4 合成恢复与看门狗：**双审计项恢复模型及独立进程临时文件看门狗完成；Windows 合成看门狗 9 项测试通过。只证明合成文件状态，不证明 Guest 审计策略的真实恢复。
+- **V1/V2 候选：**V1 保留原样，SHA-256 `375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288`。V2 新增显式 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`，只允许 stdin 与共享 stdout/stderr writer 句柄继承；Git blob SHA-1 `e3508ee10c84fe502dae4c86189d484e185a301f`，SHA-256 `C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C`。详见 [V2 句柄继承审查](A750P0-CORRECTED-CANDIDATE-V2-HANDLE-ALLOWLIST-REVIEW-2026-11-02.md)。
+- **GitHub Actions #70：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41450611803) SUCCESS；Ubuntu 286 项 Python 测试通过，包含 60 秒活动预算算术检查。
+- **GitHub Actions #71：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41451108112) SUCCESS；Ubuntu 294 项 Python 测试通过，包含 V2 句柄继承静态合同。Windows 完成默认只读配置 compile-only、P0G3 PowerShell 检查和 P0G4 合成看门狗检查。**V2 的句柄继承实现位于 Writer 条件编译分支内，因此此次默认分支编译没有编译或执行该实现。** A.7.30 的独立 Windows 夹具是底层 API 机制证据，不是 V2 调用路径实测。
 
 ### 当前候选与尚未通过的门槛
 
-- 候选 V1 保留原样：wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp，SHA-256：375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288。新建 V2：wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V2.cpp，SHA-256：C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C（57,358 字节），Git blob SHA-1：e3508ee10c84fe502dae4c86189d484e185a301f；针对 V1 的 CreateProcessW 普通句柄继承缺口，V2 增加 STARTUPINFOEX 与 PROC_THREAD_ATTRIBUTE_HANDLE_LIST，仅允许 stdin 和 stdout/stderr writer 句柄继承。#71 已通过 V2 来源合同与默认只读分支编译检查。详见 [V2 句柄继承审查](A750P0-CORRECTED-CANDIDATE-V2-HANDLE-ALLOWLIST-REVIEW-2026-11-02.md)。Writer 分支仍由 #error CNG_A750P0_WRITER_NOT_READY 阻断，**没有编译、链接或执行 Writer**。
-- 三阶段矩阵仍为 **30 项计划、0 项实际执行**；26 项故障注入合同仍是未执行设计。
-- 独立硬截止监督器尚未实现或验证；现有 60 秒计时仅是协作式检查，不能证明无条件 60 秒墙钟上限。
-- 动态会话结束后的六个自有 WFP 对象独立缺失核验、失败路径统一恢复、恢复阶段目标/非目标行为及独立事件归因均未完成。
-- O322 摘要仅覆盖六类策略对象集合与一次 netevents 选项指纹，**不是完整 WFP 运行状态哈希**，不能未经单独批准填入完整回滚状态字段。
+- 三阶段矩阵仍为 **30 项计划、0 项实际执行**；26 项故障注入合同仍是未执行设计。当前 V2 活动循环仍只有 5 个目标程序案例，没有实现 5 个非目标对照，也没有 baseline/recovered 两阶段调用。
+- 完整活动阶段计划为 10 次顺序调用；当前每次探针 8,000 ms，探针最坏时间合计 **80,000 ms**，比请求的 60,000 ms 超出 **20,000 ms**，尚未计入引擎、事务、读回、关闭和六键独立核验。6,000 ms/次也会耗尽全部预算而不给其他工作留时间。算术检查不构成操作系统墙钟保证。
+- 独立硬截止监督器尚未实现或验证；现有计时只是协作式检查。动态会话结束后的六个自有 WFP 对象独立缺失核验、统一失败路径恢复、恢复阶段目标/非目标行为及独立事件归因均未完成。
+- O322 摘要只覆盖六类策略对象集合与一次 netevents 选项指纹，**不是完整 WFP 运行状态哈希**，不能未经单独批准填入完整回滚状态字段。
 
 ### 授权与安全边界
 
-a732_wfp_guest_approval_manifest.json 的 authorization.state=NOT_GRANTED，explicit_case_by_case_permission=false，automatic_execution_allowed=false。生产状态继续 **NO-GO**。不修改宿主机 WFP、防火墙、Clash/Mihomo、WSL、VM 网络或真实 Claude；不更改审计策略，不触发 Writer，不将合成测试结果表述为真实过滤器归因或防泄漏证明。
+`a732_wfp_guest_approval_manifest.json` 的 `authorization.state=NOT_GRANTED`，`explicit_case_by_case_permission=false`，`automatic_execution_allowed=false`。生产继续 **NO-GO**。不修改宿主机 WFP、防火墙、Clash/Mihomo、WSL、VM 网络或真实 Claude；不更改审计策略，不触发 Writer，不把合成测试结果表述为真实过滤器归因或防泄漏证明。
 
 ### 下一步
 
-继续仓库内只读审查与非执行设计：优先把独立监督器的启动顺序、单调时钟边界、精确 Worker/Job 所有权、首次失败停止新探针、会话关闭、六键独立只读核验及恢复失败状态整理成可审查合同，再补齐对应负例测试。任何 WFP 写入、审计策略修改或活动 Guest 流量实验，都必须先完成独立 Scope/Rollback/Evidence 审查并取得明确的逐项授权。
+继续仓库内只读审查和非执行设计：补齐独立监督器的精确 Worker/Job 所有权、单调时钟边界、首个失败即停止新探针、会话关闭、六键独立只读核验及恢复失败状态；同时保持 60 秒约束和 30 项矩阵，不擅自改变验收要求。任何 WFP 写入、审计策略修改或活动 Guest 流量实验，都必须先完成独立 Scope/Rollback/Evidence 审查并取得明确的逐项授权。
 
-**下方保留历史阶段记录；其中旧的“当前/下一步/NOT_RUN”描述仅代表当时状态，以本节及各阶段最新实测记录为准，不作为重跑旧脚本的指令。**
+**当前分支验证工作流已恢复为 workflow_dispatch-only。下方保留历史阶段记录；旧的“当前/下一步/NOT_RUN”措辞仅代表当时状态，以本节及各阶段最新记录为准，不作为重跑旧脚本的指令。**
 
 ---
 ## A.7.50O31 实测完成：差异已定位到会话元数据与采集时间
