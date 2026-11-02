@@ -110,3 +110,12 @@ The [proposed P0G4 two-GUID audit-only approval boundary](A750P0G4-AUDIT-EVIDENC
 ## P0G4 two-GUID model regression
 
 The P0G4 [pure in-memory restoration model](a750p0g4_synthetic_audit_restoration_model.py) protects the exact two audit subcategory GUIDs, rejects stale `NONE/NONE` assumptions, models partial-change recovery, preserves primary/cleanup errors and reports `SIM_RECOVERY_UNVERIFIED` for any failed simulated restore or watchdog loss. All outcomes explicitly reject actual audit change/recovery/production claims. CI [#41038521954](https://github.com/KleeCat/claude-network-guard/actions/runs/41038521954) passed **278 Python tests** and Windows read-only checks. The proposed 30 active probes remain NOT_RUN and the writer compile barrier remains unchanged.
+
+
+## 2026-11-02 — Active-phase timing arithmetic
+
+Added a pure arithmetic check in `a750p0_source_only_deadline_budget.py` with regression coverage in `test_a750p0_source_only_deadline_budget.py`.
+
+The frozen ACTIVE phase contains 10 planned calls (five TARGET and five NONTARGET). The current candidate source still declares only five active TARGET cases. At the current 8,000 ms per-call timeout, ten sequential calls require 80,000 ms before any setup, readback or teardown work. This exceeds the requested 60,000 ms window by 20,000 ms. A 6,000 ms per-call ceiling would consume the entire window even if all other work took zero time.
+
+This is only a lower-bound arithmetic result. It does not prove an operating-system wall-clock bound or an independent supervisor. The matrix remains NOT_RUN; the candidate remains not ready; no execution or production permission is implied.
