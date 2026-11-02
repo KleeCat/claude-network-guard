@@ -44,12 +44,14 @@ The explicit handle list prevents unrelated inheritable handles in the parent pr
 
 ## 3. Validation status
 
-**GitHub Actions #72: SUCCESS** — [run 41451537824](https://github.com/KleeCat/claude-network-guard/actions/runs/41451537824), completed 2026-11-02 13:17:34 UTC.
+**GitHub Actions #74: SUCCESS** — [run 41452260851](https://github.com/KleeCat/claude-network-guard/actions/runs/41452260851), completed 2026-11-02 13:22:33 UTC.
 
-- Ubuntu: **295 Python tests passed**, including the V2 handle-allowlist contract with the exact V2 SHA-256 and byte length pinned, plus repository guardrails.
+- Ubuntu: **299 Python tests passed**, including the V2 source identity pin, exact handle-list membership, setup ordering, Job assignment-before-resume, the compile-barrier placement, active-matrix gap and sequential deadline-budget checks.
 - Windows: P0G4 synthetic watchdog 9/9; P0G3 PowerShell 5.1 and PowerShell 7 synthetic behavior checks passed; PowerShell launcher parsing passed.
 - MSVC: default read-only configurations for both V1 and V2 compiled as object files only. The Windows runner independently reported V2 SHA-256 C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C and 57,358 bytes.
-- No writer macro was defined; V2 writer branch was **not compiled, linked or run**. The read-only P0G2 observer was linked/import-audited under the existing workflow; no WFP write or network probe occurred.
+- No writer macro was defined; V2 writer branch was **not compiled, linked or run**. The read-only P0G2 observer was linked/import-audited under the existing workflow; no WFP write or network probe occurred. The workflow was restored to workflow_dispatch-only.
+
+**Failure history retained:** [Actions #73](https://github.com/KleeCat/claude-network-guard/actions/runs/41452152710) failed in the Ubuntu source-contract job with one test error: a new test searched for an escaped literal newline rather than the actual newline boundary. The Windows job was skipped. The test anchor was corrected; #74 is the subsequent full successful run. The failure is not counted as a pass.
 
 
 - The new Python source contract checks the exact handle list, handle flags, STARTUPINFOEX usage, attribute-list lifecycle, CreateProcess flags, unchanged V1 hash, and unchanged A732 authorization state.
