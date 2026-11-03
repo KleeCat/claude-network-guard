@@ -9,8 +9,8 @@ from pathlib import Path
 import re
 
 SOURCE = Path(__file__).with_name("a750p0_supervisor_windows_fixture.cpp")
-SOURCE_SHA256 = "A3C8C77CB73B9F079196C62AE41E7B54E947B91BD2808DEA451E2448DB5DED8A"
-SOURCE_BYTES = 21458
+SOURCE_SHA256 = "A056A9877C541DBE146DE90A4C711917AFE52A24798048C32CB43854F4FA4201"
+SOURCE_BYTES = 23611
 CASES = (
     "NORMAL_EXIT",
     "WORKER_ABRUPT_EXIT_DESCENDANT_REAPED",
@@ -69,7 +69,7 @@ def audit_source(content):
     if source.count("TerminateProcess(") != 2:
         findings.append("UNEXPECTED_PROCESS_TERMINATION_PATH")
     begin = source.find("Child SpawnOwn(")
-    end = source.find("struct Shared", begin)
+    end = source.find("struct View", begin)
     spawn = source[begin:end] if begin >= 0 and end > begin else ""
     create = spawn.find("CreateProcessW(")
     assign = spawn.find("AssignProcessToJobObject(")

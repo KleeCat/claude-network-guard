@@ -116,6 +116,16 @@ The native executable is disposable and is not uploaded as a deployable product.
 
 ## Validation and next runtime boundary
 
+CI [#75](https://github.com/KleeCat/claude-network-guard/actions/runs/41563418975)
+on `2edbbad` passed 352 Ubuntu tests, the Windows Python/PowerShell checks and
+read-only compiler checks. The native fixture also compiled with `/W4 /WX`, but
+failed before the supervisor readiness handshake; no native lifecycle case was
+counted as passed. Child diagnostics were unavailable because its inherited
+handle list intentionally excluded the runner console. The follow-up records
+per-role startup stages and the first error in the existing anonymous shared
+mapping, and waits on readiness versus the supervisor process exit. It does not
+enlarge handle inheritance or treat a startup timeout as success.
+
 The relevant local Python suite passes **352 tests**, including the separate
 Windows fixture's static source checks. The workflow remains `workflow_dispatch`-only with
 read-only repository permissions. Final CI results and native process evidence
