@@ -12,7 +12,7 @@ class WriterCompileReviewTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="cng-compile-review-test-")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.owner = {"GITHUB_RUN_ID": "100", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_JOB": "fabricated"}
         self.inputs = {name: b"// fabricated header/test, no platform calls\n" for name in review.SHARED_FILES}
         self.inputs[review.CANDIDATE] = b"#if defined(CNG_ENABLE_LAB_APPLY)\n" + review.BARRIER + b"#endif\nint fabricated_only;\n"
