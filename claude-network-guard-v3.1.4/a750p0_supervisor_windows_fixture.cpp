@@ -37,6 +37,11 @@ struct FailureRecord {
     DWORD win32;
     char label[96];
 };
+struct JobProcessRecord {
+    DWORD pid;
+    DWORD error;
+    wchar_t image[512];
+};
 struct Shared {
     DWORD magic;
     DWORD mode;
@@ -49,6 +54,9 @@ struct Shared {
     volatile LONG cleanup;      // 0 unverified, 1 independently checked by supervisor
     volatile LONG stages[3];
     FailureRecord failures[3];
+    DWORD innerActive;
+    DWORD innerListed;
+    JobProcessRecord innerProcesses[8];
 };
 Shared* diagnosticMapping = nullptr;
 LONG diagnosticRole = -1;
@@ -175,6 +183,33 @@ struct Job {
         return Active() == 0;
     }
 };
+
+void RecordOwnedJobProcesses(const Job& job, Shared& shared) {
+    // Read-only diagnostics from this owned Job, never a termination target.
+    struct ProcessList {
+        DWORD assigned;
+        DWORD listed;
+        ULONG_PTR pids[8];
+    } list{};
+    shared.innerActive = job.Active();
+    Require(QueryInformationJobObject(job.handle.value, JobObjectBasicProcessIdList,
+                &list, sizeof(list), nullptr) != FALSE && list.listed <= 8,
+            "owned_job_process_list");
+    shared.innerListed = list.listed;
+    for (DWORD i = 0; i < list.listed; ++i) {
+        auto& record = shared.innerProcesses[i];
+        record.pid = static_cast<DWORD>(list.pids[i]);
+        Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, record.pid));
+        if (!process.Valid()) { record.error = GetLastError(); continue; }
+        if (!InJob(process.value, job.handle.value)) {
+            record.error = ERROR_INVALID_DATA;
+            continue;
+        }
+        DWORD length = static_cast<DWORD>(std::size(record.image));
+        if (!QueryFullProcessImageNameW(process.value, 0, record.image, &length))
+            record.error = GetLastError();
+    }
+}
 
 struct Attributes {
     std::vector<BYTE> storage;
@@ -372,7 +407,8 @@ int Supervisor(Mode mode, const std::vector<HANDLE>& h) {
             "worker_creator_identity_matches");
     Handle descendant = PinObserved(view.data->descendantPid,
                                      view.data->descendantCreated, inner.handle.value);
-    Require(inner.Active() == 2, "exact_two_inner_processes");
+    RecordOwnedJobProcesses(inner, *view.data);
+    Require(view.data->innerActive == 2, "exact_two_inner_processes");
     Stage(4);
     Signal(h[3]); // Parent now pins both still-live process identities.
     Await(h[4], Remaining(started), "parent_observer_release_before_budget");
@@ -425,6 +461,13 @@ void ParentCase(Mode mode, const char* marker) {
                   << " supervisor_exit=" << ExitCode(supervisor.process.value)
                   << " worker_pid=" << view.data->workerPid
                   << " descendant_pid=" << view.data->descendantPid << '\n';
+        std::cout << "A750P0_SUPERVISOR_INNER_JOB active=" << view.data->innerActive
+                  << " listed=" << view.data->innerListed << '\n';
+        for (DWORD i = 0; i < view.data->innerListed && i < 8; ++i) {
+            const auto& record = view.data->innerProcesses[i];
+            std::wcout << L"A750P0_SUPERVISOR_INNER_PROCESS pid=" << record.pid
+                       << L" error=" << record.error << L" image=" << record.image << L'\n';
+        }
         for (int i = 0; i < 3; ++i) {
             const auto& failure = view.data->failures[i];
             std::cout << "A750P0_SUPERVISOR_CHILD_DIAGNOSTIC role=" << i

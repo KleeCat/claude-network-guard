@@ -9,8 +9,8 @@ from pathlib import Path
 import re
 
 SOURCE = Path(__file__).with_name("a750p0_supervisor_windows_fixture.cpp")
-SOURCE_SHA256 = "A056A9877C541DBE146DE90A4C711917AFE52A24798048C32CB43854F4FA4201"
-SOURCE_BYTES = 23611
+SOURCE_SHA256 = "9CF30A83E24A0A11D99F290C4605EBBF73D279D4C295063EB9549F6B4A5CAB60"
+SOURCE_BYTES = 25488
 CASES = (
     "NORMAL_EXIT",
     "WORKER_ABRUPT_EXIT_DESCENDANT_REAPED",
@@ -32,6 +32,7 @@ REQUIRED = (
     "CreateProcessW(exe.c_str(), mutableCommand.data()",
     "QueryInformationJobObject(handle.value, JobObjectBasicAccountingInformation",
     "OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)",
+    "OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, record.pid)",
     "CreationTime(process.value) == creation",
     'L"CNG-A750P0-supervisor-fixture.exe"',
     "TerminateJobObject(inner.handle.value, 98)",
@@ -64,7 +65,7 @@ def audit_source(content):
         findings.append("MISSING_SCOPE_CONTRACT")
     if source.count("CreateProcessW(") != 1:
         findings.append("UNEXPECTED_SPAWN_PATH")
-    if source.count("OpenProcess(") != 1:
+    if source.count("OpenProcess(") != 2:
         findings.append("UNEXPECTED_PROCESS_LOOKUP")
     if source.count("TerminateProcess(") != 2:
         findings.append("UNEXPECTED_PROCESS_TERMINATION_PATH")
