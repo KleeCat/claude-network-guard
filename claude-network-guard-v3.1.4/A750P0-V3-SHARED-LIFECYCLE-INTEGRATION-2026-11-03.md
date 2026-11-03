@@ -1,87 +1,130 @@
 # A750 P0 V3 shared lifecycle integration — 2026-11-03 JST
 
-V3 is a new source-only candidate. V1/V2 remain byte-identical. The unconditional
-`CNG_A750P0_WRITER_NOT_READY` barrier remains: no Writer-enabled build or execution
-is authorized, and no real HOST/Guest/WFP/audit/network action is performed.
+**CI #83 passed all three jobs on code commit `e445850`. V3 remains a source-only
+candidate: its Writer branch is not compiled or executed, A732 is NOT_GRANTED,
+and production is NO_GO.** V1/V2 are byte-identical to their prior reviewed copies.
 
-## Shared implementation
+## Shared implementation actually used by V3
 
-The new candidate calls the same C++ components exercised by the offline and
-WFP-free Windows tests:
-
-- `a750p0_matrix.hpp`: exact ordered 30-call plan and strict target/non-target
-  output parser. Unexpected output, inconsistent exit/WSA/transport data, and
-  timeouts cannot become expected blocks. Access denied is consistent behavior,
+- `a750p0_matrix.hpp` contains the exact ordered 30-call plan and strict
+  target/non-target output parser. Unexpected output, inconsistent exit/WSA data
+  and timeouts cannot become expected blocks. Access-denied output is behavior,
   never independent filter attribution.
-- `a750p0_experiment.hpp`: parent sequencing. Preflight and initial absence precede
-  baseline; an attempted active phase always reaches a separate recovery
-  observation even if its backend throws. Recovered probes require successful
-  close, independent process/Job cleanup, six absent keys and a non-late sample.
-  All primary, transaction, close and observation errors remain separate.
-- `a750p0_supervised_worker_windows.hpp`: exact self-image spawning, explicit
-  handle lists, suspended assignment to private Jobs, PID/creation-time matching,
-  parent/supervisor observation handles and failure-priority waits. Only after
-  the parent pins the worker does the supervisor grant callback execution.
-  The supervisor is the sole owner of the inner kill-on-close Job. The parent
-  keeps its rescue Job open until independent exit/empty checks finish.
-- `a750p0_sixkey_recovery.hpp` and its Windows adapter: a fresh engine and read-only
-  transaction query all six exact keys. Type-specific NOT_FOUND is required.
-  Present objects, query failures, malformed status/pointer pairs, transaction
-  failure and engine-close failure remain visible. No deletion or option-setting
-  API exists in this adapter.
+- `a750p0_experiment.hpp` runs preflight, initial absence, baseline, active,
+  independent final absence and recovered phases. Every attempted active call
+  reaches final observation even if its backend throws. Recovered probes require
+  successful close completion, independent process/Job cleanup, six absent keys
+  and a non-late sample. Listener ownership gates precede all three phases.
+- `a750p0_supervised_worker_windows.hpp` supplies exact-image child creation,
+  explicit handle inheritance, creation-time Job assignment, PID/creation-time
+  matching, parent/supervisor observation handles and failure-priority waits.
+  The supervisor alone owns the inner kill-on-close Job. The parent keeps its
+  rescue Job open until independent process-exit and Job-empty checks finish.
+- `a750p0_sixkey_recovery.hpp` and its Windows adapter query all six exact keys
+  through a fresh engine/read-only transaction. Only type-specific NOT_FOUND
+  with no returned object counts as absent. Every API/cleanup error is retained.
+- `a750p0_owned_listener_windows.hpp` owns one exact self-image listener across
+  phases. It exclusively binds the fixed five loopback endpoints, uses IPv6-only
+  sockets and the existing fixed UDP ping/ack protocol. Parent verification pins
+  the process/Job and observes a cooperative heartbeat. Workers independently
+  verify PID, creation time, image and endpoint ownership before installing
+  filters and before/after each probe. No unrelated owner is terminated.
+- `a750p0_event_attribution.hpp` and its Windows adapter read existing net events
+  under unchanged collection options. A bounded fixed array preserves raw flags,
+  time, AppID, protocol, endpoint, filter/layer IDs, direction and loopback status.
+  Four blocked target cases require one exact metadata match each. Missing,
+  duplicate, malformed, truncated or failed observations remain inconclusive.
+
+The creation-time Job list closes the documented gap between creating a suspended
+child and assigning it later. It does not inherit a Job handle or allow breakaway.
+See [Microsoft's crash-window explanation](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812/)
+and [JOB_LIST API semantics](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute).
+The original four-case fixture remains historical mechanism evidence; V3 uses the
+new shared implementation with creation-time assignment.
+
+## Evidence preservation and cleanup
 
 Shared payload is copied only after worker exit and Job emptiness are independently
-observed. Worker and supervisor errors have distinct storage. Protocol settings
-may reduce, but cannot increase, the compiled child budgets.
+observed. Stable but incomplete payloads retain filter IDs, partial probes, primary
+labels and transaction/close errors. Raw worker/supervisor exits and control errors
+are separate from API observations; failed delivery cannot make absent keys pass.
 
-## V3 integration
+The active worker records one explicit engine-close attempt and a distinct
+completion flag. If the worker dies inside the call, the attempt is not treated
+as completed. Both initial and final six-key snapshots are printed, including
+attempted flags, so an initial collision is not replaced by default final rows.
 
-The parent performs the interactive review acknowledgment once and retains both
-probe file pins. Each phase worker repeats the noninteractive identity, hash,
-path and isolation checks. The active worker opens the dynamic WFP session,
-installs/readbacks the existing four scoped filters, executes the ten ordered
-active calls, and records one explicit close attempt on success or failure.
+Listener cleanup observes the exact process and Job before closing the Job handle.
+Its post-close endpoint query includes all TCP states, including closing/TIME_WAIT,
+rather than only LISTENER rows. Remaining rows keep cleanup unverified. This is an
+observation, not a future exclusive-bind guarantee; [Microsoft documents that
+accepted connections can retain an exclusive endpoint after socket closure](https://learn.microsoft.com/en-us/windows/win32/winsock/using-so-reuseaddr-and-so-exclusiveaddruse).
 
-Every probe uses the same strict parser and records its actual PID, creation time,
-UTC interval, exit status and bounded output. Four unique nonzero filter IDs are
-preserved. The parent independently revalidates the complete ordered trace.
-A probe's private Job is observed empty before closure, and the outer supervisor
-independently verifies the full worker tree at the end of the phase.
+The independent event reader runs after pipeline recovery and listener cleanup, so
+it cannot postpone the active-to-absence check. Its bounded raw records and target
+AppID binding are printed with API and process-delivery evidence. It never changes
+collection settings, audit policy, log retention or security options.
+
+## Time and claim boundaries
 
 The active worker budget is 50 seconds with 10 seconds reserved for cleanup.
-Per-probe admission uses the remaining budget capped at the existing 8 seconds;
-startup, I/O and cleanup cannot produce a late success. The independent read-only
-observer normally receives 5 seconds plus 1 second cleanup, reduced further by
-remaining active time. If the active bound was already missed, a short recovery
-observation is still attempted, but the missed deadline is retained.
+Each probe is admitted with the remaining budget capped at 8 seconds. Startup,
+I/O and cleanup cannot produce a late accepted case. The independent recovery
+observer normally receives 5 seconds plus 1 second cleanup, reduced by the
+remaining active bound; an already-late run retains its deadline failure.
 
-These are admission and observation rules, not a hard OS scheduling guarantee.
-Ten individual 8-second maxima still cannot all fit in 60 seconds. A slow run is
-aborted; acceptance is not weakened to pretend the worst-case matrix fits.
+Ten individual 8-second maxima cannot all fit within 60 seconds. Slow work is
+aborted and missing cases stay incomplete. These checks and hosted-runner timings
+are not an operating-system hard-deadline proof.
 
-## Evidence and remaining boundaries
+Net-event records do not include a process PID. Exact metadata matching therefore
+remains separate from PID/creation-time attribution. The five-endpoint matrix also
+does not exercise the IPv4 address-mismatch filter. No owned PERMIT event is
+required for allowed cases because all four candidate filters are BLOCK filters.
+A matching behavior trace still returns an inconclusive status, never production
+approval. Actual WFP matrix executions remain **0 of 30 planned calls**.
 
-[CI #79](https://github.com/KleeCat/claude-network-guard/actions/runs/41569566998)
-on `fba6f35` passed all jobs. It validated the first shared supervisor version in
-six real Windows process cases, the shared matrix/recovery fabricated-input C++
-tests, and object-only Windows SDK compilation of the read-only recovery adapter.
-It did not include the subsequent V3 integration or parent-death case.
+## Exact validation record
 
-The follow-up adds a parent-death case: an external fixture pins all four process
-identities, terminates only its created synthetic parent, and verifies the entire
-tree exits while its outer observation Job remains open. This demonstrates
-parent-death containment; it does not claim the supervisor necessarily observes
-the parent's death before kill-on-close takes effect. A reduced-budget case also
-checks that the real child uses the smaller parent-supplied budget.
+[CI #83](https://github.com/KleeCat/claude-network-guard/actions/runs/41575004955)
+on `e4458508a6b2e8ab9baf841f1a5c8f48a68615e2` passed all jobs:
 
-Current local checks pass the shared compiled C++ regressions and nine V3 source
-contracts. Updated Windows runtime and V3 default-read-only compilation results
-must come from the next exact-source CI run. The source digest manifest binds the
-candidate and every shared C++ file; default compilation does not syntax-check
-the blocked Writer branch.
+| Check | Actual result | Limit |
+|---|---|---|
+| Ubuntu Python contracts | 353 existing + 21 shared/V3 = 374 passed | Includes drivers for the shared C++ tests; do not add them into one independent-case total |
+| Shared C++ fabricated-input tests | Matrix 481; six-key 57; pipeline 68; event matching 117 | 723 logical cases, no WFP calls or network traffic |
+| Original Windows native fixture | 4 real process cases passed | WFP/audit-free mechanism fixture |
+| Shared Windows native fixture | 9 real process cases passed | Includes abrupt exit, deadline, supervisor death, parent death, reduced budget and suspended-child parent death |
+| Windows repeated Python checks | 62 lifecycle/restoration; 9 original source guards; 5 shared source guards passed | These overlap existing tests |
+| MSVC `/W4 /WX` | Native fixtures and pure cores compiled/ran; six-key/event/listener adapters compiled with `/c` | Adapters were not linked or executed |
+| V1/V2/V3 default configurations | Object compilation passed | V3 Writer conditional branch remains excluded |
+| Other existing checks | PS 5.1/7, read-only observer import/manifest checks and 48-workflow manual-only guard passed | No HOST/Guest action |
 
-Actual WFP matrix executions remain zero. Listener identity and independent WFP
-event attribution are not supplied by probe output. Even a matching full behavior
-trace returns an inconclusive status, with attribution, listener identity, hard
-deadline proof and production authorization explicitly false. A732 remains
-`NOT_GRANTED`, and production remains `NO_GO`.
+Failure history is preserved:
+
+- [CI #79](https://github.com/KleeCat/claude-network-guard/actions/runs/41569566998)
+  passed the first six shared process cases before V3 integration.
+- [CI #80](https://github.com/KleeCat/claude-network-guard/actions/runs/41572771779)
+  failed native compilation on C4459 settings-name shadowing. The warning remained
+  enabled; the fixture constant was renamed.
+- [CI #81](https://github.com/KleeCat/claude-network-guard/actions/runs/41573321134)
+  passed eight shared process cases and V3 default compilation on `3dae56c`.
+- [CI #82](https://github.com/KleeCat/claude-network-guard/actions/runs/41574766908)
+  passed the new nine-case native fixture, event matching and standalone adapters,
+  but V3 default compilation failed because IPv6 table types were hidden by its
+  first include order. Including `ws2tcpip.h` before `iphlpapi.h` fixed this; #83
+  also includes the explicit close-completion regression.
+
+The [source manifest](a750p0_shared_core_manifest.json) binds 16 shared C++ files
+and V3. Current V3 SHA-256 is
+`85A7184D4112B9A0B3EF901917C86E999BED68120582F57E0B09D0B2A2C8D862`
+(76,965 bytes). Manifest SHA-256 is
+`624FDE8C04628ABFED70E0620BED4646655C1ECAFA35DC7B0E6A41860B3D25E8`.
+
+## Immediate next boundary
+
+The full Writer integration cannot be syntax/type-checked by default compilation.
+A [concrete compile-only review request](A750P0-V3-WRITER-COMPILE-ONLY-REVIEW-REQUEST-2026-11-03.md)
+is prepared, pinned to these sources. The existing explicit prohibition still
+requires a human decision before that check. No barrier, authorization manifest,
+audit setting, WFP state, network state or Guest configuration was changed.

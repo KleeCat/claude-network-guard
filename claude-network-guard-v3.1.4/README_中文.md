@@ -1,36 +1,34 @@
-## 当前状态（2026-11-03 JST）：CI #78 全部通过，独立进程四场景实测完成；WFP Writer 仍未就绪
+## 当前状态（2026-11-03 JST）：V3 源码集成完成，CI #83 全部通过；Writer 分支仍禁止编译或运行
 
-### 已完成且有实际证据的事项
+### 本轮新增实现
 
-- **P0G2 被动 WFP 网络事件检查：**Guest 内事件采集已启用，30 分钟窗口没有可用于本轮归因的现存事件（NO_USABLE_EXISTING_EVENTS）。
-- **P0G3 Security 审计可用性检查：**Filtering Platform Connection 与 Packet Drop 均为 NONE；Security 日志已启用、共 3,206 条记录，最近 1,800 秒内 5152/5153/5156/5157 均为 0。HOST/Guest 只读检查及隔离后置检查通过；没有启用审计策略、修改日志设置、写入 WFP 或生成网络探测。
-- **P0G4 合成恢复与看门狗：**双审计项恢复模型及独立进程临时文件看门狗完成；本轮 Windows 合成看门狗 17 项、双审计项恢复模型 15 项测试通过。只证明合成状态，不证明 Guest 审计策略的真实恢复。
-- **11 月 3 日恢复修正：**合成看门狗改由监督进程独占状态写入，阻止迟到 Producer 在恢复后重新写入；冲突和协议失败返回非零。双 GUID 模型保留同时发生的主错误和全部恢复错误，遇到外部变更不覆盖。新增纯监督器状态机，固定 Worker/Job 身份、首错停止、60 秒预算及关闭后六键独立核验。详见 [监督器与恢复审查](A750P0-SUPERVISOR-AND-RECOVERY-REVIEW-2026-11-03.md)。
-- **独立 Windows 进程演练：**CI #78 已实际通过无 WFP C++ 自测试的正常退出、Worker 异常、进程树挂起超时、监督器死亡四个场景。父测试进程在救援 Job 仍打开时独立确认两个子进程退出和 Job 清空；无关哨兵存活检查通过。#75～#77 的原生场景失败记录保留：诊断确认隐藏控制台额外启动两个 conhost，改用 DETACHED_PROCESS 后通过，严格进程计数和清理断言未放宽。
-- **GitHub Actions #78：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41565003445) SUCCESS，验证提交 `7eb2177`。Ubuntu **353 项**测试通过；Windows 重复验证其中 **62 项**监督器/恢复 Python 测试及 **9 项**原生源码检查，另有 **4 个实际进程场景**通过。MSVC `/W4 /WX`、PE 导入检查、PowerShell 5.1/7、V1/V2 默认只读编译和观察器来源绑定均通过；Writer 分支未编译或运行。
-- **V1/V2 候选：**V1 保留原样，SHA-256 `375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288`。V2 新增显式 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`，只允许 stdin 与共享 stdout/stderr writer 句柄继承；Git blob SHA-1 `e3508ee10c84fe502dae4c86189d484e185a301f`，SHA-256 `C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C`。详见 [V2 句柄继承审查](A750P0-CORRECTED-CANDIDATE-V2-HANDLE-ALLOWLIST-REVIEW-2026-11-02.md)；#74 已通过对应来源合同和顺序检查。
-- **GitHub Actions #70：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41450611803) SUCCESS；Ubuntu 286 项 Python 测试通过，包含 60 秒活动预算算术检查。
-- **GitHub Actions #71：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41451108112) SUCCESS；Ubuntu 294 项 Python 测试通过，包含 V2 句柄继承静态合同。Windows 完成默认只读配置 compile-only、P0G3 PowerShell 检查和 P0G4 合成看门狗检查。**V2 的句柄继承实现位于 Writer 条件编译分支内，因此此次默认分支编译没有编译或执行该实现。** A.7.30 的独立 Windows 夹具是底层 API 机制证据，不是 V2 调用路径实测。
-- **GitHub Actions #72：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41451537824) SUCCESS；295 项 Python 测试通过，V2 SHA-256 和字节数固定检查通过，Windows 对 V1/V2 默认只读分支完成 object compile-only。
-- **GitHub Actions #73：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41452152710) 失败；Ubuntu 一项新增测试的换行定位断言写错，Windows job 未运行。失败记录保留，未计为通过。
-- **GitHub Actions #74：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41452260851) SUCCESS；299 项 Python 测试通过，补充验证 V2 句柄配置顺序、Job 分配先于 ResumeThread、五个目标案例的覆盖缺口及 60 秒预算；Windows 只读检查全部通过。Writer 分支仍未编译或运行。
+- V3 已接入同一套实际 C++ 代码：30 次 baseline / active / recovered 目标与非目标调用、独立进程监督器、首次失败停止、动态会话显式关闭和独立六键查询。V1/V2 保持原样。
+- 监督器在创建子进程时绑定私有 Job，消除创建后再分配的残留窗口；显式继承列表不包含 Job。父进程在 Job 仍打开时核验自有进程退出和树清空。
+- 独立监听端固定拥有五个回环端点。进入每个阶段、安装规则之前以及每次探针前后都检查监听进程身份和端点归属；清理时检查所有 TCP 状态，存在残留就不能报告端点已释放。
+- 新增只读取现存 WFP 网络事件的模块，保留原始记录、AppID、时间、端点、filter/layer ID 和独立清理错误。四个预期阻断案例逐项进行保守关联；缺失、重复、截断或错误保持不可判定，不更改采集或审计设置。
+- 异常退出后保留稳定的部分探针、过滤器和关闭证据；分别记录“已尝试关闭”和“关闭调用已返回”。初始与最终六键观察都会输出，避免丢失初始碰撞或查询失败原因。
 
-### 当前候选与尚未通过的门槛
+### 实际验证结果
 
-- 三阶段矩阵仍为 **30 项计划、0 项实际执行**；26 项故障注入合同仍是未执行设计。当前 V2 活动循环仍只有 5 个目标程序案例，没有实现 5 个非目标对照，也没有 baseline/recovered 两阶段调用。
-- 完整活动阶段计划为 10 次顺序调用；当前每次探针 8,000 ms，探针最坏时间合计 **80,000 ms**，比请求的 60,000 ms 超出 **20,000 ms**，尚未计入引擎、事务、读回、关闭和六键独立核验。6,000 ms/次也会耗尽全部预算而不给其他工作留时间。算术检查不构成操作系统墙钟保证。
-- 真实 WFP 生命周期的独立硬截止监督器尚未集成或验证；新状态机和无 WFP 进程演练不能替代这一要求。动态会话结束后的六个自有 WFP 对象实际独立缺失核验、真实失败路径恢复、恢复阶段目标/非目标行为及独立事件归因均未完成。
-- O322 摘要只覆盖六类策略对象集合与一次 netevents 选项指纹，**不是完整 WFP 运行状态哈希**，不能未经单独批准填入完整回滚状态字段。
+[CI #83](https://github.com/KleeCat/claude-network-guard/actions/runs/41575004955) 在代码提交 `e445850` 上三个作业全部 SUCCESS：
 
-### 授权与安全边界
+- Ubuntu **374 项 Python 检查**通过。
+- 共享 C++ 构造数据用例：矩阵 **481**、六键恢复 **57**、流程与失败处理 **68**、事件匹配 **117**；共 **723**，无真实 WFP 或流量调用。Python 检查包含这些 C++ 测试的驱动，不能叠加成独立总数。
+- 无 WFP 的真实 Windows 进程演练：原夹具 **4** 个，共享夹具 **9** 个，合计 **13** 个场景通过，包括父进程死亡、活动监督器死亡、挂起子进程清理和缩减预算。
+- MSVC `/W4 /WX`、三个适配器 `/c`、V1/V2/V3 默认只读编译、PowerShell 5.1/7、观察器导入/清单及 48 个工作流的人工触发约束通过。监听端、事件读取和六键 WFP 适配器没有链接或运行。
+- #80 的命名遮蔽错误及 #82 的 IPv6 头文件顺序错误均保留失败记录，修复后经 #83 复验。详见 [V3 集成与证据记录](A750P0-V3-SHARED-LIFECYCLE-INTEGRATION-2026-11-03.md)。
 
-`a732_wfp_guest_approval_manifest.json` 的 `authorization.state=NOT_GRANTED`，`explicit_case_by_case_permission=false`，`automatic_execution_allowed=false`。生产继续 **NO-GO**。不修改宿主机 WFP、防火墙、Clash/Mihomo、WSL、VM 网络或真实 Claude；不更改审计策略，不触发 Writer，不把合成测试结果表述为真实过滤器归因或防泄漏证明。
+### 尚未被这些检查证明的事项
 
-### 下一步
+真实 WFP 三阶段矩阵仍为 **30 项计划、0 项执行**。Writer 条件分支仍有无条件 `#error`，完整集成没有进行 Writer 启用编译。监听端真实通信、实际过滤/关闭恢复、60 秒操作系统硬期限、独立 PID 归因、IPv4 地址不匹配分支和生产防泄漏均未验收。事件记录没有 PID 字段，元数据匹配不等于进程身份归因。O322 仍只覆盖六类策略对象与选项指纹，不能替代完整 WFP 状态哈希。
 
-下一步将已经独立演练的 Worker/Job 所有权、单调时钟边界、首错停止，与候选的真实会话关闭和六键独立核验逐项对接；保持 60 秒约束和 30 项矩阵，不擅自改变验收要求。任何 WFP 写入、审计策略修改或活动 Guest 流量实验，都必须先完成独立 Scope/Rollback/Evidence 审查并取得明确的逐项授权。
+此前 P0G2/P0G3 被动读取已完成：既有 WFP 事件窗口无可用记录；两个 WFP 审计子类别均为 NONE，Security 日志 3,206 条记录中的目标事件为 0。无需重复相同被动查询。P0G4 仍只有合成恢复测试，未执行审计策略修改或真实恢复。
 
-**当前分支验证工作流已恢复为 workflow_dispatch-only。下方保留历史阶段记录；旧的“当前/下一步/NOT_RUN”措辞仅代表当时状态，以本节及各阶段最新记录为准，不作为重跑旧脚本的指令。**
+### 下一项明确决策
+
+[Writer 分支仅对象编译审查请求](A750P0-V3-WRITER-COMPILE-ONLY-REVIEW-REQUEST-2026-11-03.md) 已固定源码和 16 个共享文件的哈希。申请范围仅为一次云端 MSVC `/c` 审核及必要修正复验；临时副本只移除指定编译阻挡行，仓库原始阻挡保留，不链接、不运行、不生成可运行发布物，不操作 HOST/Guest。现有决策文档明确禁止 Writer 启用编译，因此本轮未自行执行。
+
+A732 `authorization.state=NOT_GRANTED`，生产 **NO_GO**。宿主机、Guest、WFP、防火墙、Clash/Mihomo、WSL、VM 网络及审计策略均未改变，PR 保持 Draft。下方旧阶段记录仅代表当时状态，不是重跑旧命令的指令。
 
 ---
 ## A.7.50O31 实测完成：差异已定位到会话元数据与采集时间
