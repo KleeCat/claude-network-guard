@@ -1,12 +1,13 @@
-## 当前状态（2026-11-03 JST）：监督器状态机与恢复演练已补强；WFP Writer 仍未就绪
+## 当前状态（2026-11-03 JST）：CI #78 全部通过，独立进程四场景实测完成；WFP Writer 仍未就绪
 
 ### 已完成且有实际证据的事项
 
 - **P0G2 被动 WFP 网络事件检查：**Guest 内事件采集已启用，30 分钟窗口没有可用于本轮归因的现存事件（NO_USABLE_EXISTING_EVENTS）。
 - **P0G3 Security 审计可用性检查：**Filtering Platform Connection 与 Packet Drop 均为 NONE；Security 日志已启用、共 3,206 条记录，最近 1,800 秒内 5152/5153/5156/5157 均为 0。HOST/Guest 只读检查及隔离后置检查通过；没有启用审计策略、修改日志设置、写入 WFP 或生成网络探测。
-- **P0G4 合成恢复与看门狗：**双审计项恢复模型及独立进程临时文件看门狗完成；Windows 合成看门狗 9 项测试通过。只证明合成文件状态，不证明 Guest 审计策略的真实恢复。
+- **P0G4 合成恢复与看门狗：**双审计项恢复模型及独立进程临时文件看门狗完成；本轮 Windows 合成看门狗 17 项、双审计项恢复模型 15 项测试通过。只证明合成状态，不证明 Guest 审计策略的真实恢复。
 - **11 月 3 日恢复修正：**合成看门狗改由监督进程独占状态写入，阻止迟到 Producer 在恢复后重新写入；冲突和协议失败返回非零。双 GUID 模型保留同时发生的主错误和全部恢复错误，遇到外部变更不覆盖。新增纯监督器状态机，固定 Worker/Job 身份、首错停止、60 秒预算及关闭后六键独立核验。详见 [监督器与恢复审查](A750P0-SUPERVISOR-AND-RECOVERY-REVIEW-2026-11-03.md)。
-- **独立 Windows 进程演练：**新增无 WFP 的 C++ 自测试，覆盖正常退出、Worker 异常、进程树挂起超时、监督器死亡，并由父测试进程独立检查子进程退出和 Job 清空；无关哨兵进程必须存活。当前先完成源码审核，Windows 编译和实际结果以本次后续 CI 记录为准。
+- **独立 Windows 进程演练：**CI #78 已实际通过无 WFP C++ 自测试的正常退出、Worker 异常、进程树挂起超时、监督器死亡四个场景。父测试进程在救援 Job 仍打开时独立确认两个子进程退出和 Job 清空；无关哨兵存活检查通过。#75～#77 的原生场景失败记录保留：诊断确认隐藏控制台额外启动两个 conhost，改用 DETACHED_PROCESS 后通过，严格进程计数和清理断言未放宽。
+- **GitHub Actions #78：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41565003445) SUCCESS，验证提交 `7eb2177`。Ubuntu **353 项**测试通过；Windows 重复验证其中 **62 项**监督器/恢复 Python 测试及 **9 项**原生源码检查，另有 **4 个实际进程场景**通过。MSVC `/W4 /WX`、PE 导入检查、PowerShell 5.1/7、V1/V2 默认只读编译和观察器来源绑定均通过；Writer 分支未编译或运行。
 - **V1/V2 候选：**V1 保留原样，SHA-256 `375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288`。V2 新增显式 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`，只允许 stdin 与共享 stdout/stderr writer 句柄继承；Git blob SHA-1 `e3508ee10c84fe502dae4c86189d484e185a301f`，SHA-256 `C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C`。详见 [V2 句柄继承审查](A750P0-CORRECTED-CANDIDATE-V2-HANDLE-ALLOWLIST-REVIEW-2026-11-02.md)；#74 已通过对应来源合同和顺序检查。
 - **GitHub Actions #70：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41450611803) SUCCESS；Ubuntu 286 项 Python 测试通过，包含 60 秒活动预算算术检查。
 - **GitHub Actions #71：**[运行记录](https://github.com/KleeCat/claude-network-guard/actions/runs/41451108112) SUCCESS；Ubuntu 294 项 Python 测试通过，包含 V2 句柄继承静态合同。Windows 完成默认只读配置 compile-only、P0G3 PowerShell 检查和 P0G4 合成看门狗检查。**V2 的句柄继承实现位于 Writer 条件编译分支内，因此此次默认分支编译没有编译或执行该实现。** A.7.30 的独立 Windows 夹具是底层 API 机制证据，不是 V2 调用路径实测。
@@ -27,7 +28,7 @@
 
 ### 下一步
 
-先验证新增 Windows 原生进程演练，再将精确 Worker/Job 所有权、单调时钟边界、首错停止、会话关闭和六键独立核验与候选的真实生命周期逐项对接；保持 60 秒约束和 30 项矩阵，不擅自改变验收要求。任何 WFP 写入、审计策略修改或活动 Guest 流量实验，都必须先完成独立 Scope/Rollback/Evidence 审查并取得明确的逐项授权。
+下一步将已经独立演练的 Worker/Job 所有权、单调时钟边界、首错停止，与候选的真实会话关闭和六键独立核验逐项对接；保持 60 秒约束和 30 项矩阵，不擅自改变验收要求。任何 WFP 写入、审计策略修改或活动 Guest 流量实验，都必须先完成独立 Scope/Rollback/Evidence 审查并取得明确的逐项授权。
 
 **当前分支验证工作流已恢复为 workflow_dispatch-only。下方保留历史阶段记录；旧的“当前/下一步/NOT_RUN”措辞仅代表当时状态，以本节及各阶段最新记录为准，不作为重跑旧脚本的指令。**
 

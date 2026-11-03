@@ -142,10 +142,34 @@ unchanged; there is no breakaway flag or relaxed process-count test. Read-only
 owned-Job diagnostics are retained and now also print on an unexpected
 supervisor exit code, preserving errors during cleanup as well as startup.
 
-The relevant local Python suite passes **353 tests**, including the separate
-Windows fixture's static source checks. The workflow remains `workflow_dispatch`-only with
-read-only repository permissions. Final CI results and native process evidence
-are recorded below after execution; local Python results are not Windows results.
+CI [#78](https://github.com/KleeCat/claude-network-guard/actions/runs/41565003445)
+on exact commit `7eb217727ccfd1e8f674ca866c6b86512e10d147` **passed all three jobs**:
+
+| Validation | Observed result |
+| --- | --- |
+| Ubuntu relevant source/model/safety suite | 353 tests passed |
+| Windows supervisor/watchdog/restoration Python subset | 62 tests passed (30 + 17 + 15) |
+| Windows native source guard | 9 tests passed; source SHA-256 and length matched |
+| Native MSVC build and PE import checks | `/W4 /WX /EHsc /std:c++17 /O2` build passed; forbidden imports absent |
+| Native lifecycle execution | All four required case markers passed |
+| P0G3 PowerShell behavior | Windows PowerShell 5.1 and PowerShell 7 synthetic checks passed |
+| V1/V2 and observer read-only checks | Default object compilation, observer linking, import audit and manifest/source binding passed |
+| Authorization and workflow guard | 18 preflight facts still missing; no automatic approval; manual-only workflows |
+
+The native source is **25,726 bytes**, SHA-256
+`C942B0CD6E5866B33273C64B5EB3FC5EE11CC8ED1A2051EAF281B211E3358FF9`.
+The four runtime markers were `NORMAL_EXIT`,
+`WORKER_ABRUPT_EXIT_DESCENDANT_REAPED`, `HUNG_TREE_DEADLINE_TERMINATION`, and
+`SUPERVISOR_DEATH_KILL_ON_CLOSE`. The hung-tree sample recorded 3,016 ms for its
+synthetic active-and-cleanup observation; this is a sample, not a hard deadline
+guarantee. All four explicit WFP/audit/hard-deadline/production claims remained
+`False`. The Windows Python/source checks overlap the Ubuntu suite and must not
+be added to 353 as distinct tests.
+
+The same 353-test suite also passed locally. The workflow remains
+`workflow_dispatch`-only with read-only repository permissions. The successful
+code is pinned above; subsequent status-documentation updates do not change the
+validated source, tests or workflow.
 
 The remaining production boundary includes the actual WFP Worker integration,
 fresh six-key BFE queries after real session closure, real baseline/active/recovered
