@@ -45,6 +45,7 @@ class V3CandidateContractTests(unittest.TestCase):
         self.assertLess(close.index("engine = nullptr"), close.index("FwpmEngineClose0(exact)"))
         worker = self.source[self.source.index("int V3Worker("):self.source.index("class V3Backend")]
         self.assertLess(worker.index("catch (const std::exception& primary)"), worker.index("session.CloseEngine()"))
+        self.assertLess(worker.index("session.CloseEngine()"), worker.index("report.close_completed = true"))
         self.assertIn("abortStatus = {true, code};", self.source)
         self.assertIn("if (report.primary_label[0]) return;", self.source)
 

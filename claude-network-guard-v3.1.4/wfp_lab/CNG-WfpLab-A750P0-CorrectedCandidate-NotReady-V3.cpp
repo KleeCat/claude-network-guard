@@ -13,6 +13,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <winsock2.h>       // Must precede windows.h and iphlpapi.h.
+#include <ws2tcpip.h>       // IPv6 definitions must precede the first iphlpapi include.
 #include <windows.h>
 #include <wincrypt.h>
 #include <iphlpapi.h>
@@ -1242,6 +1243,7 @@ int V3Worker(V3Payload& payload, const cng::p0::native::WorkerContext& context) 
     if (session.engine) {
         report.close_attempted = true;
         report.close_error = session.CloseEngine();
+        report.close_completed = true;
     }
     InterlockedExchange(&payload.completed, 1);
     return report.completed && !report.close_error ? 0 : 42;
@@ -1403,6 +1405,7 @@ void PrintExperimentReport(const cng::p0::ExperimentReport& report) {
         std::cout << "A750P0_V3_PHASE=" << p << " count=" << phase.count
                   << " worker_error=" << phase.worker_error << " supervisor_error=" << phase.supervisor_error
                   << " cleanup_error=" << phase.cleanup_error << " close_attempted=" << phase.close_attempted
+                  << " close_completed=" << phase.close_completed
                   << " close_error=" << phase.close_error << " transaction_abort_error=" << phase.transaction_abort.error
                   << " primary=" << phase.primary_label.data() << '\n';
         for (std::size_t i = 0; i < phase.filter_ids.size(); ++i)

@@ -14,7 +14,7 @@ RecoveryReport Absent() {
 }
 PhaseExecution Trace(Phase phase) {
     PhaseExecution r;r.phase=phase;r.completed=r.process_stopped=r.job_empty=true;
-    r.close_attempted=phase==Phase::Active;r.count=10;
+    r.close_attempted=r.close_completed=phase==Phase::Active;r.count=10;
     if(phase==Phase::Active)r.filter_ids={101,102,103,104};
     const auto offset=static_cast<std::size_t>(phase)*10;
     for(std::size_t i=0;i<10;++i) {
@@ -122,6 +122,9 @@ int main(){std::size_t count=0;
     {Fake f;f.throw_active=true;f.recovery.engine_close.error=8;auto r=RunThreePhases(f);
      Check(r.primary==PipelineError::Active && (r.cleanup_failures&WriterCloseFailed) &&
            (r.cleanup_failures&WorkerStopUnverified) && (r.cleanup_failures&RecoveryObservationFailed));++count;}
+    {Fake f;f.phases[1].close_completed=false;auto r=RunThreePhases(f);
+     Check(r.primary==PipelineError::Close && (r.cleanup_failures&WriterCloseFailed) &&
+           r.final_observer_attempted && !r.behavior_matrix_matched);++count;}
     {Fake f;f.phases[1].primary_label[0]='E';auto r=RunThreePhases(f);
      Check(r.primary==PipelineError::Active && !r.behavior_matrix_matched && f.reads==2);++count;}
     for(int failure=0;failure<4;++failure){Fake f;auto& trace=f.phases[1];

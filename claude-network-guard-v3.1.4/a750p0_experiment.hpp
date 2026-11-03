@@ -14,7 +14,7 @@ struct PhaseExecution {
     ProcessEvidence process{};
     Phase phase=Phase::Baseline;
     bool completed=false,process_stopped=false,job_empty=false;
-    bool close_attempted=false;
+    bool close_attempted=false,close_completed=false;
     std::uint32_t close_error=0,worker_error=0,supervisor_error=0,cleanup_error=0;
     ApiStatus transaction_abort{};
     std::array<std::uint64_t,4> filter_ids{};
@@ -120,7 +120,7 @@ template<class Backend> ExperimentReport RunThreePhases(Backend& api) noexcept {
     if(!PhaseTraceMatches(active,Phase::Active)) report.Latch(PipelineError::Active);
     if(!active.process_stopped || !active.job_empty) report.cleanup_failures|=WorkerStopUnverified;
     if(active.cleanup_error || active.transaction_abort.error) report.cleanup_failures|=ActiveCleanupFailed;
-    if(!active.close_attempted || active.close_error) {
+    if(!active.close_attempted || !active.close_completed || active.close_error) {
         report.cleanup_failures|=WriterCloseFailed;report.Latch(PipelineError::Close);
     }
     report.final_observer_attempted=true;
