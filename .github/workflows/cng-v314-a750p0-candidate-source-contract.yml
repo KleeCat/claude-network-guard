@@ -19,7 +19,7 @@ jobs:
           set -eu
           cd claude-network-guard-v3.1.4
           python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750p0_source_only_supervisor_model test_a750p0_supervisor_windows_source_audit test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
-          python3 -B -m unittest -v test_a750p0_cpp_shared_core
+          python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract
           python3 -B a732_wfp_guest_approval_gate.py
           cd ..
           python3 - <<'PY'
@@ -201,6 +201,10 @@ jobs:
           if not exist "%RUNNER_TEMP%\\A750P0G2-observer.obj" exit /b 1
           echo A750P0_READONLY_DEFAULT_COMPILE_ONLY_PASSED=True
           echo A750P0_V2_READONLY_DEFAULT_COMPILE_ONLY_PASSED=True
+          cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\A750P0-v3-readonly-default.obj" "claude-network-guard-v3.1.4\wfp_lab\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V3.cpp"
+          if errorlevel 1 exit /b 1
+          echo A750P0_V3_READONLY_DEFAULT_COMPILE_ONLY_PASSED=True
+          echo A750P0_V3_WRITER_COMPILED=False
           echo A750P0_V2_WRITER_COMPILED=False
           echo P0G2_OBSERVER_COMPILE_ONLY_PASSED=True
           echo A750P0_WRITER_MACROS_DEFINED=False
@@ -345,6 +349,8 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\sixkey-core.obj" /Fe:"%RUNNER_TEMP%\sixkey-core.exe" "claude-network-guard-v3.1.4\a750p0_sixkey_recovery_test.cpp"
           if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\experiment-core.obj" /Fe:"%RUNNER_TEMP%\experiment-core.exe" "claude-network-guard-v3.1.4\a750p0_experiment_test.cpp"
+          if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\sixkey-readonly-compile-only.obj" "claude-network-guard-v3.1.4\a750p0_sixkey_recovery_windows_compile.cpp"
           if errorlevel 1 exit /b 1
       - name: Verify WFP-free imports and all four real process lifecycle cases
@@ -381,16 +387,18 @@ jobs:
           $code = $LASTEXITCODE
           $lines | ForEach-Object { Write-Host $_ }
           if ($code -ne 0) { throw ('SHARED_SUPERVISOR_FAILED: ' + $code) }
-          foreach ($case in 0..5) {
+          foreach ($case in 0..7) {
             if (@($lines | Where-Object { $_ -ceq ('SHARED_SUPERVISOR_CASE_PASSED=' + $case) }).Count -ne 1) { throw 'SHARED_SUPERVISOR_CASE_MISSING' }
           }
-          foreach ($claim in @('SHARED_SUPERVISOR_CASE_COUNT=6', 'REAL_WFP_EXECUTED=False', 'HARD_DEADLINE_PROVED=False')) {
+          foreach ($claim in @('SHARED_SUPERVISOR_CASE_COUNT=8', 'REAL_WFP_EXECUTED=False', 'HARD_DEADLINE_PROVED=False')) {
             if (@($lines | Where-Object { $_ -ceq $claim }).Count -ne 1) { throw 'SHARED_SUPERVISOR_CLAIM_MISSING' }
           }
           & (Join-Path $env:RUNNER_TEMP 'matrix-core.exe')
           if ($LASTEXITCODE -ne 0) { throw 'MATRIX_SHARED_CORE_FAILED' }
           & (Join-Path $env:RUNNER_TEMP 'sixkey-core.exe')
           if ($LASTEXITCODE -ne 0) { throw 'SIXKEY_SHARED_CORE_FAILED' }
+          & (Join-Path $env:RUNNER_TEMP 'experiment-core.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'EXPERIMENT_SHARED_CORE_FAILED' }
           Write-Host 'SHARED_CORE_WINDOWS_VALIDATED=True'
           Write-Host 'REAL_SIXKEY_ADAPTER_COMPILE_ONLY_NOT_EXECUTED=True'
       - name: Confirm tracked source remains unchanged

@@ -153,6 +153,7 @@ template<class BeforeResume> Child Spawn(const Settings& settings,const wchar_t*
 template<class Payload> struct Shared {
     DWORD magic=0xC7505003,bytes=static_cast<DWORD>(sizeof(Shared));
     DWORD parent_pid=0,supervisor_pid=0,worker_pid=0;
+    DWORD execution_ms=0,cleanup_ms=0;
     ULONGLONG parent_created=0,supervisor_created=0,worker_created=0,started=0;
     volatile LONG outcome=static_cast<LONG>(Outcome::Pending);
     DWORD worker_error=0,supervisor_error=0,cleanup_error=0,worker_exit=STILL_ACTIVE;
@@ -170,6 +171,12 @@ template<class Payload> void Validate(const Shared<Payload>& s,HANDLE parent) {
     Require(s.magic==0xC7505003 && s.bytes==sizeof(Shared<Payload>) &&
             s.parent_pid==GetProcessId(parent) && s.parent_created==Created(parent),"protocol_parent_identity");
 }
+template<class Payload> Settings EffectiveSettings(const Settings& limits,const Shared<Payload>& s) {
+    Require(s.execution_ms>0 && s.cleanup_ms>0 && s.execution_ms<=limits.execution_ms &&
+        s.cleanup_ms<=limits.cleanup_ms && s.cleanup_ms<=10000 &&
+        s.execution_ms<=60000-s.cleanup_ms,"protocol_can_only_reduce_compiled_budgets");
+    return {limits.executable_name,s.execution_ms,s.cleanup_ms};
+}
 struct WorkerContext {
     HANDLE parent,supervisor,activity_ready;ULONGLONG started;DWORD execution_ms;
     bool Alive() const noexcept {
@@ -181,10 +188,11 @@ struct WorkerContext {
         RequireAlive();Require(SetEvent(activity_ready)!=FALSE,"worker_activity_ready");
     }
 };
-template<class Payload,class Callback> int Worker(const Settings& settings,
+template<class Payload,class Callback> int Worker(const Settings& limits,
         const std::vector<HANDLE>& h,Callback callback) {
     Require(h.size()==6,"fixed_worker_handles");View<Payload> view(h[0]);auto& s=*view.data;
     Validate(s,h[3]);
+    const auto settings=EffectiveSettings(limits,s);
     Require(s.worker_pid==GetCurrentProcessId() && s.worker_created==Created(GetCurrentProcess()) &&
             s.supervisor_pid==GetProcessId(h[4]) && s.supervisor_created==Created(h[4]),"worker_and_supervisor_identity");
     Require(SetEvent(h[1])!=FALSE,"worker_ready");
@@ -196,9 +204,10 @@ template<class Payload,class Callback> int Worker(const Settings& settings,
     catch (const Error& error) {s.worker_error=error.code;return 31;}
     catch (...) {s.worker_error=ERROR_UNHANDLED_EXCEPTION;return 32;}
 }
-template<class Payload> int Supervisor(const Settings& settings,const std::vector<HANDLE>& h) {
+template<class Payload> int Supervisor(const Settings& limits,const std::vector<HANDLE>& h) {
     Require(h.size()==7,"fixed_supervisor_handles");View<Payload> view(h[0]);auto& s=*view.data;
     Validate(s,h[5]);
+    const auto settings=EffectiveSettings(limits,s);
     Require(s.supervisor_pid==GetCurrentProcessId() && s.supervisor_created==Created(GetCurrentProcess()),
             "supervisor_identity");
     try {
@@ -269,6 +278,7 @@ template<class Payload> RunResult<Payload> Run(const Settings& settings,const Pa
     Handle mapping(CreateFileMappingW(INVALID_HANDLE_VALUE,&sa,PAGE_READWRITE,0,static_cast<DWORD>(sizeof(Shared<Payload>)),nullptr));
     Require(mapping.Valid(),"anonymous_protocol_create");View<Payload> view(mapping.value);
     auto& s=*new(view.data) Shared<Payload>{};s.payload=initial;
+    s.execution_ms=settings.execution_ms;s.cleanup_ms=settings.cleanup_ms;
     s.parent_pid=GetCurrentProcessId();s.parent_created=Created(GetCurrentProcess());
     Handle worker_ready=Event(),supervisor_ready=Event(),parent_release=Event(),worker_release=Event();
     Handle activity_ready=Event(),parent=SelfObservation();Job rescue;

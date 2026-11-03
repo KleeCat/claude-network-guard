@@ -1,0 +1,81 @@
+"""V3 source integration contracts. They NEVER compile an enabled Writer."""
+import hashlib
+import json
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / "wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V3.cpp"
+
+
+class V3CandidateContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.content = SOURCE.read_bytes()
+        cls.source = cls.content.decode("utf-8")
+
+    def test_exact_v3_identity_is_review_bound(self):
+        record = json.loads((ROOT / "a750p0_shared_core_manifest.json").read_text())["v3_candidate"]
+        self.assertEqual(record, {"sha256": hashlib.sha256(self.content).hexdigest().upper(),
+                                  "bytes": len(self.content)})
+
+    def test_v1_and_v2_are_unchanged(self):
+        for name, expected in {
+            "CNG-WfpLab-A750P0-CorrectedCandidate-NotReady.cpp": "375F6EFFF5352F1C0DC7F1307221E29A673B3184C9A955D20C896F0C30888288",
+            "CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V2.cpp": "C252B6726A15A3485F1EEA56CC2985A3ADE2B629760AC296FE88B87D7C41942C",
+        }.items():
+            self.assertEqual(hashlib.sha256((ROOT / "wfp_lab" / name).read_bytes()).hexdigest().upper(), expected)
+
+    def test_writer_barrier_is_unconditional_for_enabled_build(self):
+        self.assertIn("#if defined(CNG_ENABLE_LAB_APPLY)\n#error CNG_A750P0_WRITER_NOT_READY:", self.source)
+        self.assertLess(self.source.index("#error CNG_A750P0_WRITER_NOT_READY"), self.source.index("namespace {"))
+        self.assertNotRegex(self.source, r"#\s*(?:undef|define)\s+CNG_ENABLE_LAB_APPLY")
+        self.assertIn("APPLY_DISABLED_IN_BUILD: no WFP write path exists.", self.source)
+
+    def test_shared_modules_drive_real_candidate_call_sites(self):
+        for marker in ("cng::p0::native::Dispatch<V3Payload>", "cng::p0::native::Run(kV3Settings, initial)",
+                       "cng::p0::RunThreePhases(backend)", "cng::p0::ObserveSixKeys()",
+                       "cng::p0::kPlan[offset + i]", "cng::p0::EvaluateProbe(planned",
+                       "cng::p0::ProbeBudget(context.started"):
+            self.assertIn(marker, self.source)
+        self.assertNotIn("ApplyTemporaryFilters(", self.source)
+
+    def test_single_close_attempt_and_primary_cleanup_fields(self):
+        close = self.source[self.source.index("DWORD CloseEngine()"):self.source.index("~Session()")]
+        self.assertLess(close.index("engine = nullptr"), close.index("FwpmEngineClose0(exact)"))
+        worker = self.source[self.source.index("int V3Worker("):self.source.index("class V3Backend")]
+        self.assertLess(worker.index("catch (const std::exception& primary)"), worker.index("session.CloseEngine()"))
+        self.assertIn("abortStatus = {true, code};", self.source)
+        self.assertIn("if (report.primary_label[0]) return;", self.source)
+
+    def test_only_parent_prompts_and_every_worker_repins_files(self):
+        self.assertIn("bool requireOperator = true", self.source)
+        self.assertIn("if (requireOperator) {", self.source)
+        self.assertIn("VerifyLabOnlyPreconditions(path, nonTarget, targetPinned, nonTargetPinned, false);", self.source)
+        self.assertIn("VerifyLabOnlyPreconditions(target, nonTarget, targetPinned, nonTargetPinned);", self.source)
+
+    def test_probe_budget_covers_creation_io_and_cleanup(self):
+        probe = self.source[self.source.index("ProbeResult RunPinnedProbe("):self.source.index("void InstallTemporaryFilters(")]
+        self.assertLess(probe.index("const ULONGLONG started = GetTickCount64()"), probe.index("CreateProcessW("))
+        self.assertIn("EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | DETACHED_PROCESS", probe)
+        self.assertIn("A750P0_PROBE_AND_CLEANUP_BUDGET_EXCEEDED", probe)
+        self.assertNotIn("CREATE_NO_WINDOW", probe)
+        self.assertIn("PROC_THREAD_ATTRIBUTE_HANDLE_LIST", probe)
+
+    def test_probe_job_is_observed_before_close(self):
+        cleanup = self.source[self.source.index("struct ScopedPinnedJob"):self.source.index("void FinalizePinnedProbe")]
+        self.assertLess(cleanup.index("QueryInformationJobObject"), cleanup.index("CloseHandle(owned)"))
+        self.assertIn("treeQueryError = WAIT_TIMEOUT", cleanup)
+        self.assertIn("(job.jobPresent && !job.treeEmpty)", self.source)
+
+    def test_inconclusive_result_cannot_claim_attribution_or_production(self):
+        for marker in ("ATTRIBUTION_PROVED=False", "LISTENER_IDENTITY_PROVED=False",
+                       "HARD_DEADLINE_PROVED=False", "PRODUCTION_AUTHORIZED=False"):
+            self.assertIn(marker, self.source)
+        self.assertIn("return report.behavior_matrix_matched ? 3 : 2;", self.source)
+        manifest = json.loads((ROOT / "a732_wfp_guest_approval_manifest.json").read_text())
+        self.assertEqual(manifest["authorization"]["state"], "NOT_GRANTED")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,7 +20,7 @@ class SharedCppCoreTests(unittest.TestCase):
         cls.work = tempfile.TemporaryDirectory(prefix="cng-shared-core-")
         cls.addClassCleanup(cls.work.cleanup)
         cls.binaries = {}
-        for name in ("matrix", "sixkey_recovery"):
+        for name in ("matrix", "sixkey_recovery", "experiment"):
             destination = Path(cls.work.name) / name
             subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic",
                             str(ROOT / f"a750p0_{name}_test.cpp"), "-o", str(destination)],
@@ -44,6 +44,12 @@ class SharedCppCoreTests(unittest.TestCase):
         self.assertRegex(result.stdout, r"SIXKEY_SHARED_CORE_CASES=[1-9][0-9]*\n")
         self.assertIn("REAL_WFP_EXECUTED=False\n", result.stdout)
 
+    def test_shared_experiment_always_observes_after_active_failure(self):
+        result = subprocess.run([self.binaries["experiment"]], check=True,
+                                capture_output=True, text=True, timeout=10)
+        self.assertRegex(result.stdout, r"EXPERIMENT_SHARED_CORE_CASES=[1-9][0-9]*\n")
+        self.assertIn("REAL_WFP_EXECUTED=False\n", result.stdout)
+
 
 class SharedCppScopeTests(unittest.TestCase):
     def test_exact_shared_sources_match_reviewed_manifest(self):
@@ -51,7 +57,8 @@ class SharedCppScopeTests(unittest.TestCase):
         expected = {"a750p0_matrix.hpp", "a750p0_matrix_test.cpp", "a750p0_sixkey_recovery.hpp",
                     "a750p0_sixkey_recovery_test.cpp", "a750p0_sixkey_recovery_windows.hpp",
                     "a750p0_sixkey_recovery_windows_compile.cpp", "a750p0_supervised_worker_windows.hpp",
-                    "a750p0_supervised_worker_fixture.cpp"}
+                    "a750p0_supervised_worker_fixture.cpp", "a750p0_experiment.hpp",
+                    "a750p0_experiment_test.cpp"}
         self.assertEqual(set(manifest["sources"]), expected)
         for name, identity in manifest["sources"].items():
             with self.subTest(name=name):
