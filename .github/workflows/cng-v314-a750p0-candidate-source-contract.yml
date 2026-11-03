@@ -18,7 +18,7 @@ jobs:
         run: |
           set -eu
           cd claude-network-guard-v3.1.4
-          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
+          python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750p0_source_only_supervisor_model test_a750p0_supervisor_windows_source_audit test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B a732_wfp_guest_approval_gate.py
           cd ..
           python3 - <<'PY'
@@ -64,13 +64,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Rehearse P0G4 independent synthetic watchdog with no audit or WFP access
+      - name: Test source-only supervisor and synthetic restoration with no audit or WFP access
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Push-Location 'claude-network-guard-v3.1.4'
           try {
-            & python -B -m unittest -v test_a750p0g4_synthetic_watchdog_rehearsal
+            & python -B -m unittest -v test_a750p0_source_only_supervisor_model test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model
           } finally { Pop-Location }
           if ($LASTEXITCODE -ne 0) { throw 'P0G4_SYNTHETIC_WATCHDOG_TEST_FAILED' }
           Write-Host 'P0G4_SYNTHETIC_TEMPFILE_WATCHDOG_TESTS_PASSED=True'
@@ -292,3 +292,75 @@ jobs:
           path: ${{ runner.temp }}/P0G2-ReadonlyArtifact/
           if-no-files-found: error
           retention-days: 3
+
+  windows-independent-supervisor-fixture:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check exact disposable fixture source and safety boundaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location 'claude-network-guard-v3.1.4'
+          try {
+            & python -B -m unittest -v test_a750p0_supervisor_windows_source_audit
+            if ($LASTEXITCODE -ne 0) { throw 'SUPERVISOR_SOURCE_TEST_FAILED' }
+            & python -B a750p0_supervisor_windows_source_audit.py
+            if ($LASTEXITCODE -ne 0) { throw 'SUPERVISOR_SOURCE_AUDIT_FAILED' }
+          } finally { Pop-Location }
+      - name: Locate MSVC for standalone WFP-free fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'SUPERVISOR_MSVC_MISSING' }
+          $envBat = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $envBat -PathType Leaf)) { throw 'SUPERVISOR_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "SUPERVISOR_VCVARS64=$envBat" -Encoding utf8
+      - name: Build only disposable supervisor fixture and inspect imports
+        shell: cmd
+        run: |
+          @echo off
+          call "%SUPERVISOR_VCVARS64%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\CNG-A750P0-supervisor-fixture.obj" /Fe:"%RUNNER_TEMP%\CNG-A750P0-supervisor-fixture.exe" "claude-network-guard-v3.1.4\a750p0_supervisor_windows_fixture.cpp"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\CNG-A750P0-supervisor-fixture.exe" > "%RUNNER_TEMP%\CNG-A750P0-supervisor-imports.txt"
+          if errorlevel 1 exit /b 1
+      - name: Verify WFP-free imports and all four real process lifecycle cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $imports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CNG-A750P0-supervisor-imports.txt') -Raw
+          $forbidden = 'Fwpm|Fwpuclnt|WSAStartup|WSASocket|WinHttp|WinInet|InternetOpen|RegOpen|RegCreate|RegSet|OpenSCManager|CreateService|ShellExecute|WinExec|DuplicateHandle|OpenJobObject'
+          if ($imports -match $forbidden) { throw 'SUPERVISOR_FORBIDDEN_IMPORT' }
+          foreach ($required in @('CreateJobObjectW', 'AssignProcessToJobObject', 'SetInformationJobObject', 'QueryInformationJobObject', 'TerminateJobObject', 'GetTickCount64', 'UpdateProcThreadAttribute', 'GetProcessTimes')) {
+            if (-not $imports.Contains($required)) { throw ('SUPERVISOR_REQUIRED_IMPORT_MISSING: ' + $required) }
+          }
+          $exe = Join-Path $env:RUNNER_TEMP 'CNG-A750P0-supervisor-fixture.exe'
+          Write-Host ('SUPERVISOR_FIXTURE_SHA256=' + (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash)
+          $lines = @(& $exe)
+          $code = $LASTEXITCODE
+          $lines | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) { throw ('SUPERVISOR_FIXTURE_FAILED: ' + $code) }
+          foreach ($case in @('NORMAL_EXIT', 'WORKER_ABRUPT_EXIT_DESCENDANT_REAPED', 'HUNG_TREE_DEADLINE_TERMINATION', 'SUPERVISOR_DEATH_KILL_ON_CLOSE')) {
+            $pattern = '^A750P0_SUPERVISOR_CASE_PASSED ' + [regex]::Escape($case) + ' elapsed_ms=\d+$'
+            if (@($lines | Where-Object { $_ -cmatch $pattern }).Count -ne 1) { throw ('SUPERVISOR_CASE_EVIDENCE_MISSING: ' + $case) }
+          }
+          foreach ($expected in @('A750P0_SUPERVISOR_CASE_COUNT=4', 'A750P0_SUPERVISOR_REAL_WFP_EXECUTED=False', 'A750P0_SUPERVISOR_REAL_AUDIT_CHANGED=False', 'A750P0_SUPERVISOR_HARD_DEADLINE_PROVED=False', 'A750P0_SUPERVISOR_PRODUCTION_AUTHORIZED=False')) {
+            if (@($lines | Where-Object { $_ -ceq $expected }).Count -ne 1) { throw ('SUPERVISOR_CLAIM_BOUNDARY_MISSING: ' + $expected) }
+          }
+          Write-Host 'A750P0_SUPERVISOR_FOUR_WINDOWS_PROCESS_CASES_PASSED=True'
+      - name: Confirm tracked source remains unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'SUPERVISOR_SOURCE_TREE_CHANGED' }

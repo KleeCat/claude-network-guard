@@ -2,6 +2,12 @@
 
 **2026-10-30 JST — review document only. DOES NOT GRANT PERMISSION. DOES NOT APPLY AUDITPOL SETTINGS.**
 
+**2026-11-03 follow-up:** [watchdog protocol and compound restoration failures](A750P0-SUPERVISOR-AND-RECOVERY-REVIEW-2026-11-03.md)
+are now modeled and tested. A stale readiness file can no longer let a normal
+producer reapply synthetic state after watchdog expiry, and conflict/error exits
+are nonzero. This is still temporary JSON only; actual audit rollback readiness
+and authorization remain false.
+
 P0G3 successfully established that the disposable offline Guest has the Security log enabled but both relevant Filtering Platform audit subcategories were disabled: Connection=`NONE`; Packet Drop=`NONE`. Its completed 30-minute query returned zero event IDs 5152/5153/5156/5157, despite 3,206 total Security log records. This **availability observation is complete** but does not provide independent attribution.
 
 This source-only P0G4 draft exists to make an eventual request *specific*. It is **not runnable**, contains no administrator credentials, no `auditpol /set` script, and does not alter the A732 authorization manifest. The reviewer can independently inspect the exact machine, GUIDs, settings, time window, privacy risks and restoration obligations.

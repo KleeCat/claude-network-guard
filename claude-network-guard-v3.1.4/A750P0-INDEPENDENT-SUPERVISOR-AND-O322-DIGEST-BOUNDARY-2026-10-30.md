@@ -2,6 +2,12 @@
 
 **2026-10-30 JST. SOURCE-ONLY REVIEW. NOT AN IMPLEMENTATION. NOT AUTHORIZED FOR GUEST EXECUTION.**
 
+**2026-11-03 update:** the [supervisor/recovery follow-up](A750P0-SUPERVISOR-AND-RECOVERY-REVIEW-2026-11-03.md)
+adds an executable pure transition model and corrects synthetic restoration
+failures. The real WFP supervisor, hard deadline and post-write absence proof
+remain unimplemented/unproved. The historical design below remains the runtime
+acceptance boundary, not permission to run a Guest experiment.
+
 This packet describes two distinct acceptance problems: (a) making an active dynamic-session test fail closed on a real wall clock, and (b) understanding what the historical O322 policy-object digest actually proves. Neither problem can be solved by treating a static test PASS as an active WFP experiment. The [26-case failure-injection contract](a750p0_source_only_failure_injection_contract.json) and [30-case proposed matrix](a750p0_source_only_30_case_plan.json) remain entirely `NOT_RUN` and unapproved.
 
 ## 1. O322: exactly what its 2026-10-29 actual result covers

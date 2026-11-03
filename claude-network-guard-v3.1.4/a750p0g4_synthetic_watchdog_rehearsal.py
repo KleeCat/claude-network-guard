@@ -4,6 +4,10 @@ THIS IS NOT A REAL AUDIT POLICY ROLLBACK SUPERVISOR.
 No auditpol, PowerShell, Guest, WFP, sockets, privileged writes or network I/O.
 Only a uniquely marked tempfile directory and fixed synthetic JSON fixtures
 are accepted. The watchdog survives its synthetic producer's abrupt exit.
+The normal protocol makes the watchdog the only fake-state writer: producers
+request a change, never apply it themselves. A stale ready file consequently
+cannot let a late producer undo an already completed restoration. This is a
+cooperative tempfile protocol, not an adversarial filesystem security boundary.
 """
 import json
 import os
@@ -19,9 +23,9 @@ PRE = {"schema": "CNG_P0G4_SYNTHETIC_ONLY", "connection": "NONE",
        "packet_drop": "NONE"}
 POST = {"schema": "CNG_P0G4_SYNTHETIC_ONLY", "connection": "SUCCESS_AND_FAILURE",
         "packet_drop": "FAILURE"}
-FILES = ("marker.txt", "pre.json", "current.json", "ready.json", "result.json")
-COMPLETE_VALUES = {"SIM_RESTORED", "SIM_ALREADY_PRE", "SIM_CONFLICT_UNVERIFIED",
-                   "SIM_PRE_SNAPSHOT_CHANGED_UNVERIFIED"}
+FILES = ("marker.txt", "pre.json", "current.json", "ready.json", "result.json",
+         "request.claim", "request.json", "applied.json")
+SUCCESS_VALUES = {"SIM_RESTORED", "SIM_ALREADY_PRE"}
 
 
 def encode(o):
@@ -60,7 +64,8 @@ def initialize(root, token):
 
 def fixed_write(p, value):
     """Atomic replace of a *synthetic temp file*, never an OS policy file."""
-    if p.name not in ("current.json", "ready.json", "result.json"):
+    if p.name not in ("current.json", "ready.json", "result.json",
+                      "request.json", "applied.json"):
         raise ValueError("not a synthetic mutable field")
     if p.is_symlink():
         raise ValueError("symlink prohibited")
@@ -80,18 +85,47 @@ def fixed_write(p, value):
             tmp.unlink()
 
 
+def request_value(token):
+    return {"request": "APPLY_FIXED_SYNTHETIC_POST", "token": token}
+
+
+def ready_value(token):
+    return {"ready": True, "simulated": True, "token": token,
+            "state_writer": "WATCHDOG_ONLY"}
+
+
 def watch(root, token, delay_ms):
     p = validate(root, token)
     if type(delay_ms) is not int or not 250 <= delay_ms <= 2500:
         raise ValueError("synthetic delay outside safety bounds")
-    if (p / "ready.json").exists() or (p / "result.json").exists():
+    if any((p / name).exists() for name in
+           ("ready.json", "result.json", "request.claim", "request.json", "applied.json")):
         raise ValueError("replayed watchdog not permitted")
     if (p / "pre.json").read_bytes() != encode(PRE) or (p / "current.json").read_bytes() != encode(PRE):
         raise ValueError("initial synthetic prestate mismatch")
-    started = time.monotonic()
-    # The independent process is ready BEFORE the fake producer may change state.
-    fixed_write(p / "ready.json", encode({"ready": True, "simulated": True}))
-    while (time.monotonic() - started) * 1000 < delay_ms:
+    deadline = time.monotonic() + delay_ms / 1000.0
+    accepted = False
+    request_error = None
+    fixed_write(p / "ready.json", encode(ready_value(token)))
+    while time.monotonic() < deadline:
+        if not accepted and (p / "request.json").exists():
+            try:
+                validate(root, token)
+                if ((p / "request.claim").read_bytes() != token.encode("ascii") or
+                        (p / "request.json").read_bytes() != encode(request_value(token)) or
+                        (p / "pre.json").read_bytes() != encode(PRE) or
+                        (p / "current.json").read_bytes() != encode(PRE)):
+                    raise ValueError("synthetic request or fresh prestate mismatch")
+                # Only this process can apply a normal-protocol change, and it
+                # never accepts another request once restoration starts.
+                if time.monotonic() >= deadline:
+                    break
+                fixed_write(p / "current.json", encode(POST))
+                accepted = True
+                fixed_write(p / "applied.json", encode({"applied": True, "token": token}))
+            except (OSError, ValueError):
+                request_error = "SIM_REQUEST_REJECTED"
+                break
         time.sleep(0.025)
     try:
         validate(root, token)
@@ -111,6 +145,8 @@ def watch(root, token, delay_ms):
         code = "SIM_CONFLICT_UNVERIFIED"
     result = {
         "code": code,
+        "request_accepted": accepted,
+        "primary_error": request_error,
         "simulated": True,
         "synthetic_file_restore_observed": code == "SIM_RESTORED",
         "actual_guest_audit_policy_changed": False,
@@ -120,7 +156,45 @@ def watch(root, token, delay_ms):
         "wfp_writer_or_network_executed": False,
     }
     fixed_write(p / "result.json", encode(result))
-    return 0 if code in COMPLETE_VALUES else 15
+    return 0 if code in SUCCESS_VALUES and request_error is None else 15
+
+
+def request_change(root, token, timeout_ms=2500):
+    """Request one fake change; a producer never writes current.json."""
+    p = validate(root, token)
+    if type(timeout_ms) is not int or not 250 <= timeout_ms <= 2500:
+        raise ValueError("synthetic request timeout outside safety bounds")
+    if ((p / "ready.json").read_bytes() != encode(ready_value(token)) or
+            (p / "result.json").exists()):
+        raise RuntimeError("synthetic watchdog not accepting requests")
+    # Exclusive creation prevents two producers from replacing each other's
+    # request. A crash between claim and publication cannot change fake state.
+    with open(p / "request.claim", "xb") as claim:
+        claim.write(token.encode("ascii"))
+        claim.flush()
+        os.fsync(claim.fileno())
+    fixed_write(p / "request.json", encode(request_value(token)))
+    until = time.monotonic() + timeout_ms / 1000.0
+    while time.monotonic() < until:
+        validate(root, token)
+        if (p / "result.json").exists():
+            raise RuntimeError("synthetic request expired before acknowledgement")
+        if (p / "applied.json").exists():
+            if (p / "applied.json").read_bytes() != encode({"applied": True, "token": token}):
+                raise ValueError("synthetic acknowledgement mismatch")
+            return
+        time.sleep(0.02)
+    raise RuntimeError("synthetic change acknowledgement timeout")
+
+
+def reap(watcher):
+    """Reap only the process handle created by this caller, even on failure."""
+    try:
+        # Let a live watchdog finish its bounded fake restoration first.
+        watcher.wait(timeout=4.0)
+    except subprocess.TimeoutExpired:
+        watcher.kill()
+        watcher.wait(timeout=4.0)
 
 
 def crash_producer(root, token, delay_ms):
@@ -130,29 +204,35 @@ def crash_producer(root, token, delay_ms):
     watcher = subprocess.Popen(command, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                close_fds=True)
-    until = time.monotonic() + 4.0
-    while time.monotonic() < until:
-        if (p / "ready.json").exists():
-            break
-        if watcher.poll() is not None:
-            raise RuntimeError("synthetic watchdog did not start")
-        time.sleep(0.02)
-    else:
-        watcher.terminate()
-        raise RuntimeError("synthetic watchdog readiness timeout")
-    # Only a fake JSON value, followed by the producer abruptly exiting
-    # without running any cleanup or restoring the fake state.
-    fixed_write(p / "current.json", encode(POST))
-    os._exit(29)
+    try:
+        until = time.monotonic() + 4.0
+        while time.monotonic() < until:
+            if watcher.poll() is not None:
+                raise RuntimeError("synthetic watchdog did not start")
+            if (p / "ready.json").exists():
+                break
+            time.sleep(0.02)
+        else:
+            raise RuntimeError("synthetic watchdog readiness timeout")
+        request_change(root, token)
+        # Abrupt producer exit deliberately skips finally. The independent
+        # watchdog owns the pending fake-state restoration and survives.
+        os._exit(29)
+    finally:
+        # A startup/protocol failure must not abandon the child process.
+        reap(watcher)
 
 
 def main(argv):
-    if len(argv) != 5 or argv[1] not in ("watch", "crash-producer"):
+    if len(argv) != 5 or argv[1] not in ("watch", "crash-producer", "request"):
         return 12
     try:
         delay = int(argv[4])
         if argv[1] == "watch":
             return watch(argv[2], argv[3], delay)
+        if argv[1] == "request":
+            request_change(argv[2], argv[3], delay)
+            return 0
         crash_producer(argv[2], argv[3], delay)
     except (OSError, ValueError, RuntimeError):
         return 12

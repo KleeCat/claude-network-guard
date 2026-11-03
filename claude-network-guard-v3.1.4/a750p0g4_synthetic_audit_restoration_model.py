@@ -14,6 +14,7 @@ FAILURES = {
     "READBACK_MISMATCH", "RESTORE_CONNECTION_FAILED",
     "RESTORE_PACKET_DROP_FAILED", "SIM_SUPERVISOR_LOST",
 }
+RESTORE_FAILURES = {"RESTORE_CONNECTION_FAILED", "RESTORE_PACKET_DROP_FAILED"}
 
 
 @dataclass(frozen=True)
@@ -31,10 +32,14 @@ class SyntheticAuditRestoration:
     actual_guest_executed: bool = False
     actual_wfp_attribution: bool = False
     production_authorized: bool = False
+    cleanup_errors: tuple = ()
+    simulated_restore_order: tuple = ()
 
 
 def simulate_two_guid_review_trial(proposal, fresh_before, *,
-                                   simulated_approval=False, fail_at="NONE"):
+                                   simulated_approval=False, fail_at="NONE",
+                                   restore_failures=(),
+                                   observed_before_restore=None):
     """Use exact two synthetic values, fail closed with original-state restoration.
 
     No real approval can be obtained through this function: even if
@@ -54,12 +59,24 @@ def simulate_two_guid_review_trial(proposal, fresh_before, *,
         raise ValueError("unexpected temporary audit modes")
     if type(simulated_approval) is not bool or fail_at not in FAILURES:
         raise ValueError("invalid synthetic control")
+    if not isinstance(restore_failures, (tuple, list)) or any(
+        not isinstance(value, str) or value not in RESTORE_FAILURES
+        for value in restore_failures
+    ) or len(set(restore_failures)) != len(restore_failures):
+        raise ValueError("invalid independent synthetic cleanup failures")
     if not isinstance(fresh_before, dict) or set(fresh_before) != set(EXACT_GUIDS) or any(
         value not in MODES for value in fresh_before.values()
     ):
         raise ValueError("invalid exactly-two-GUID fresh prestate")
     before = dict(fresh_before)
     current = dict(before)
+    if observed_before_restore is not None and (
+        not isinstance(observed_before_restore, dict)
+        or set(observed_before_restore) != set(EXACT_GUIDS)
+        or any(not isinstance(value, str) or value not in MODES
+               for value in observed_before_restore.values())
+    ):
+        raise ValueError("invalid synthetic cleanup readback")
     if not simulated_approval:
         return SyntheticAuditRestoration(
             "SIM_NO_APPROVAL_NO_WRITE", current, 0, False, False,
@@ -84,28 +101,41 @@ def simulate_two_guid_review_trial(proposal, fresh_before, *,
             change_count += 1
             if fail_at == "READBACK_MISMATCH":
                 primary_error = "SIM_NEW_SETTING_READBACK_MISMATCH"
+    expected = dict(current)
+    if observed_before_restore is not None:
+        current = dict(observed_before_restore)
     # Simulate a main worker losing its companion supervisor; a real, separate
     # process test covers this case, and this model MUST NOT claim recovery.
     if fail_at == "SIM_SUPERVISOR_LOST":
         return SyntheticAuditRestoration(
             "SIM_RECOVERY_UNVERIFIED", current, change_count, False, False,
-            "SIM_WATCHDOG_LOST", "SIM_NO_INDEPENDENT_RESTORE")
-    cleanup_error = "NONE"
-    # Reverse order and exact captured prior values, never a hardcoded reset.
-    if current[DROP] != before[DROP]:
-        if fail_at == "RESTORE_PACKET_DROP_FAILED":
-            cleanup_error = "SIM_PACKET_DROP_RESTORE_FAILED"
+            "SIM_WATCHDOG_LOST", "SIM_NO_INDEPENDENT_RESTORE",
+            cleanup_errors=("SIM_NO_INDEPENDENT_RESTORE",))
+    failed_restores = set(restore_failures)
+    if fail_at in RESTORE_FAILURES:
+        failed_restores.add(fail_at)
+    cleanup_errors = []
+    restore_order = []
+    # Reverse order, only our own changed values. A different observed value
+    # belongs to an unknown writer: retain it and report recovery unverified.
+    # Independent errors must not prevent the other owned setting's cleanup.
+    for key, role in ((DROP, "PACKET_DROP"), (CONNECTION, "CONNECTION")):
+        if current[key] == before[key]:
+            continue
+        if current[key] != expected[key] or expected[key] == before[key]:
+            cleanup_errors.append("SIM_" + role + "_RESTORE_CONFLICT")
+            continue
+        restore_order.append(key)
+        if "RESTORE_" + role + "_FAILED" in failed_restores:
+            cleanup_errors.append("SIM_" + role + "_RESTORE_FAILED")
         else:
-            current[DROP] = before[DROP]
-    if current[CONNECTION] != before[CONNECTION]:
-        if fail_at == "RESTORE_CONNECTION_FAILED":
-            cleanup_error = "SIM_CONNECTION_RESTORE_FAILED"
-        else:
-            current[CONNECTION] = before[CONNECTION]
+            current[key] = before[key]
     restored = current == before
     status = ("SIMULATED_STATE_RESTORED_UNVERIFIED_IN_GUEST"
-              if restored and cleanup_error == "NONE"
+              if restored and not cleanup_errors
               else "SIM_RECOVERY_UNVERIFIED")
     return SyntheticAuditRestoration(
         status, current, change_count, True, restored,
-        primary_error, cleanup_error)
+        primary_error, cleanup_errors[0] if cleanup_errors else "NONE",
+        cleanup_errors=tuple(cleanup_errors),
+        simulated_restore_order=tuple(restore_order))

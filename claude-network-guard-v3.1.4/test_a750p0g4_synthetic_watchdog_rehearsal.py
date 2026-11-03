@@ -11,6 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 import unittest
+from unittest import mock
 
 import a750p0g4_synthetic_watchdog_rehearsal as watchdog
 
@@ -37,12 +38,14 @@ class P0G4IndependentProcessSyntheticRehearsalTests(unittest.TestCase):
         watchdog.initialize(str(self.root), self.token)
 
     def spawn(self, mode, delay=500):
-        return subprocess.Popen(
+        process = subprocess.Popen(
             [sys.executable, "-I", str(PROGRAM), mode, str(self.root),
              self.token, str(delay)],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, close_fds=True,
         )
+        self.addCleanup(watchdog.reap, process)
+        return process
 
     def result(self):
         data = json.loads(await_file(self.root / "result.json"))
@@ -55,12 +58,14 @@ class P0G4IndependentProcessSyntheticRehearsalTests(unittest.TestCase):
         return data
 
     def test_real_independent_synthetic_watchdog_survives_abrupt_producer_exit(self):
-        producer = self.spawn("crash-producer", 650)
+        producer = self.spawn("crash-producer", 1000)
         self.assertEqual(producer.wait(timeout=5), 29)
         # The producer exited non-gracefully; the other watchdog process still
         # restores a fixed *fake* config using only synthetic tempfile writes.
         status = self.result()
         self.assertEqual(status["code"], "SIM_RESTORED")
+        self.assertTrue(status["request_accepted"])
+        self.assertIsNone(status["primary_error"])
         self.assertTrue(status["synthetic_file_restore_observed"])
         self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.PRE))
 
@@ -77,7 +82,7 @@ class P0G4IndependentProcessSyntheticRehearsalTests(unittest.TestCase):
         await_file(self.root / "ready.json")
         different = watchdog.encode({**watchdog.POST, "connection": "UNKNOWN_EXTERNAL_CHANGE"})
         watchdog.fixed_write(self.root / "current.json", different)
-        self.assertEqual(watcher.wait(timeout=5), 0)
+        self.assertEqual(watcher.wait(timeout=5), 15)
         r = self.result()
         self.assertEqual(r["code"], "SIM_CONFLICT_UNVERIFIED")
         self.assertFalse(r["synthetic_file_restore_observed"])
@@ -88,7 +93,7 @@ class P0G4IndependentProcessSyntheticRehearsalTests(unittest.TestCase):
         await_file(self.root / "ready.json")
         watchdog.fixed_write(self.root / "current.json", watchdog.encode(watchdog.POST))
         (self.root / "pre.json").write_bytes(b'{"wrong":"baseline"}\n')
-        self.assertEqual(watcher.wait(timeout=5), 0)
+        self.assertEqual(watcher.wait(timeout=5), 15)
         r = self.result()
         self.assertEqual(r["code"], "SIM_PRE_SNAPSHOT_CHANGED_UNVERIFIED")
         self.assertFalse(r["synthetic_file_restore_observed"])
@@ -110,12 +115,125 @@ class P0G4IndependentProcessSyntheticRehearsalTests(unittest.TestCase):
         await_file(self.root / "ready.json")
         watchdog.fixed_write(self.root / "current.json", watchdog.encode(watchdog.POST))
         (self.root / "marker.txt").write_bytes(b"INVALID_MARKER\n")
-        self.assertEqual(watcher.wait(timeout=5), 0)
+        self.assertEqual(watcher.wait(timeout=5), 15)
         result = self.result()
         self.assertEqual(result["code"], "SIM_CONFLICT_UNVERIFIED")
         self.assertFalse(result["synthetic_file_restore_observed"])
         self.assertEqual((self.root / "current.json").read_bytes(),
                          watchdog.encode(watchdog.POST))
+
+    def test_late_producer_cannot_change_state_after_watchdog_expiry(self):
+        watcher = self.spawn("watch", 250)
+        await_file(self.root / "ready.json")
+        self.assertEqual(watcher.wait(timeout=5), 0)
+        # The stale ready marker previously allowed producer-side writes after
+        # the watchdog had already exited and reported SIM_ALREADY_PRE.
+        producer = self.spawn("request", 350)
+        self.assertEqual(producer.wait(timeout=5), 12)
+        self.assertFalse((self.root / "request.json").exists())
+        self.assertFalse((self.root / "applied.json").exists())
+        self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.PRE))
+        self.assertEqual(self.result()["code"], "SIM_ALREADY_PRE")
+
+    def test_late_producer_cannot_undo_completed_restore(self):
+        watcher = self.spawn("watch", 1500)
+        await_file(self.root / "ready.json")
+        first = self.spawn("request", 1000)
+        self.assertEqual(first.wait(timeout=5), 0)
+        self.assertEqual(watcher.wait(timeout=5), 0)
+        before = (self.root / "result.json").read_bytes()
+        late = self.spawn("request", 350)
+        self.assertEqual(late.wait(timeout=5), 12)
+        self.assertEqual((self.root / "result.json").read_bytes(), before)
+        self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.PRE))
+        self.assertEqual(self.result()["code"], "SIM_RESTORED")
+
+    def test_dead_watchdog_cannot_acknowledge_or_apply_late_request(self):
+        watcher = self.spawn("watch", 1800)
+        await_file(self.root / "ready.json")
+        watcher.kill()
+        watcher.wait(timeout=5)
+        producer = self.spawn("request", 350)
+        self.assertEqual(producer.wait(timeout=5), 12)
+        self.assertFalse((self.root / "applied.json").exists())
+        self.assertFalse((self.root / "result.json").exists())
+        self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.PRE))
+
+    def test_two_producers_cannot_replace_or_replay_each_others_request(self):
+        watcher = self.spawn("watch", 1800)
+        await_file(self.root / "ready.json")
+        producers = [self.spawn("request", 1000), self.spawn("request", 1000)]
+        self.assertEqual(sorted(p.wait(timeout=5) for p in producers), [0, 12])
+        self.assertEqual(watcher.wait(timeout=5), 0)
+        self.assertEqual(self.result()["code"], "SIM_RESTORED")
+        self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.PRE))
+
+    def test_invalid_request_is_nonzero_even_when_no_restore_is_needed(self):
+        watcher = self.spawn("watch", 1800)
+        await_file(self.root / "ready.json")
+        watchdog.fixed_write(self.root / "request.json", b'{"request":"UNTRUSTED"}\n')
+        self.assertEqual(watcher.wait(timeout=5), 15)
+        result = self.result()
+        self.assertEqual(result["code"], "SIM_ALREADY_PRE")
+        self.assertEqual(result["primary_error"], "SIM_REQUEST_REJECTED")
+        self.assertFalse(result["request_accepted"])
+        self.assertFalse(result["synthetic_file_restore_observed"])
+
+    def test_startup_failure_reaps_the_created_watchdog(self):
+        children = []
+        popen = subprocess.Popen
+
+        def record_child(*args, **kwargs):
+            child = popen(*args, **kwargs)
+            children.append(child)
+            self.addCleanup(watchdog.reap, child)
+            return child
+
+        with mock.patch.object(watchdog.subprocess, "Popen", side_effect=record_child):
+            with self.assertRaises(RuntimeError):
+                watchdog.crash_producer(str(self.root), self.token, 9999)
+        self.assertEqual(len(children), 1)
+        self.assertEqual(children[0].poll(), 12)
+        self.assertFalse((self.root / "request.json").exists())
+        self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.PRE))
+
+    def test_producer_error_after_apply_waits_for_restore_and_reaps_watchdog(self):
+        children = []
+        popen = subprocess.Popen
+        request_change = watchdog.request_change
+
+        def record_child(*args, **kwargs):
+            child = popen(*args, **kwargs)
+            children.append(child)
+            self.addCleanup(watchdog.reap, child)
+            return child
+
+        def fail_after_apply(*args):
+            request_change(*args)
+            self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.POST))
+            raise RuntimeError("injected producer failure after fake apply")
+
+        with mock.patch.object(watchdog.subprocess, "Popen", side_effect=record_child):
+            with mock.patch.object(watchdog, "request_change", side_effect=fail_after_apply):
+                with self.assertRaisesRegex(RuntimeError, "injected producer failure"):
+                    watchdog.crash_producer(str(self.root), self.token, 1000)
+        self.assertEqual(len(children), 1)
+        self.assertEqual(children[0].poll(), 0)
+        self.assertEqual(self.result()["code"], "SIM_RESTORED")
+        self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.PRE))
+
+    def test_acknowledgement_failure_restores_but_preserves_failure_exit(self):
+        watcher = self.spawn("watch", 1800)
+        await_file(self.root / "ready.json")
+        (self.root / ".applied.json.safe-new").write_bytes(b"injected stale temporary file")
+        producer = self.spawn("request", 1000)
+        self.assertEqual(watcher.wait(timeout=5), 15)
+        self.assertEqual(producer.wait(timeout=5), 12)
+        result = self.result()
+        self.assertTrue(result["request_accepted"])
+        self.assertEqual(result["code"], "SIM_RESTORED")
+        self.assertEqual(result["primary_error"], "SIM_REQUEST_REJECTED")
+        self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.PRE))
 
     def test_unmarked_dir_and_wrong_token_abort_before_touch(self):
         self.assertRaises(ValueError, watchdog.validate, str(self.root), "0" * 32)

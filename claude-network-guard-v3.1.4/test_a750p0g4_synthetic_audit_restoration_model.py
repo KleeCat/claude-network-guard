@@ -93,6 +93,87 @@ class SyntheticAuditTwoGuidRestorationTests(unittest.TestCase):
         self.assertFalse(r.simulated_exact_prestate_restored)
         self.no_real_claim(r)
 
+    def test_primary_failure_survives_both_independent_cleanup_failures(self):
+        r = simulate_two_guid_review_trial(
+            self.scope, self.before(), simulated_approval=True,
+            fail_at="READBACK_MISMATCH",
+            restore_failures=("RESTORE_CONNECTION_FAILED", "RESTORE_PACKET_DROP_FAILED"))
+        self.assertEqual(r.primary_error, "SIM_NEW_SETTING_READBACK_MISMATCH")
+        self.assertEqual(r.cleanup_errors, (
+            "SIM_PACKET_DROP_RESTORE_FAILED", "SIM_CONNECTION_RESTORE_FAILED"))
+        self.assertEqual(r.cleanup_error, r.cleanup_errors[0])
+        self.assertEqual(r.simulated_restore_order, (DROP, CONNECTION))
+        self.assertEqual(r.code, "SIM_RECOVERY_UNVERIFIED")
+        self.assertFalse(r.simulated_exact_prestate_restored)
+        self.no_real_claim(r)
+
+    def test_partial_apply_failure_preserves_original_and_cleanup_errors(self):
+        r = simulate_two_guid_review_trial(
+            self.scope, self.before(), simulated_approval=True,
+            fail_at="SECOND_SET_FAILED",
+            restore_failures=("RESTORE_CONNECTION_FAILED",))
+        self.assertEqual(r.primary_error, "SIM_SECOND_SET_FAILED")
+        self.assertEqual(r.cleanup_errors, ("SIM_CONNECTION_RESTORE_FAILED",))
+        self.assertEqual(r.simulated_restore_order, (CONNECTION,))
+        self.assertEqual(r.simulated_current[DROP], "NONE")
+        self.assertEqual(r.simulated_current[CONNECTION], "SUCCESS_AND_FAILURE")
+        self.no_real_claim(r)
+
+    def test_external_change_is_preserved_while_other_owned_setting_is_restored(self):
+        observed = {CONNECTION: "SUCCESS_AND_FAILURE", DROP: "SUCCESS"}
+        r = simulate_two_guid_review_trial(
+            self.scope, self.before(), simulated_approval=True,
+            observed_before_restore=observed)
+        self.assertEqual(r.cleanup_errors, ("SIM_PACKET_DROP_RESTORE_CONFLICT",))
+        self.assertEqual(r.simulated_restore_order, (CONNECTION,))
+        self.assertEqual(r.simulated_current, {CONNECTION: "NONE", DROP: "SUCCESS"})
+        self.assertEqual(r.code, "SIM_RECOVERY_UNVERIFIED")
+        self.assertEqual(observed[CONNECTION], "SUCCESS_AND_FAILURE")
+        self.no_real_claim(r)
+
+    def test_never_restore_a_guid_not_changed_by_this_trial(self):
+        r = simulate_two_guid_review_trial(
+            self.scope, self.before(), simulated_approval=True,
+            fail_at="SECOND_SET_FAILED",
+            observed_before_restore={CONNECTION: "SUCCESS_AND_FAILURE", DROP: "FAILURE"})
+        self.assertEqual(r.primary_error, "SIM_SECOND_SET_FAILED")
+        self.assertEqual(r.simulated_current[DROP], "FAILURE")
+        self.assertEqual(r.simulated_restore_order, (CONNECTION,))
+        self.assertEqual(r.cleanup_errors, ("SIM_PACKET_DROP_RESTORE_CONFLICT",))
+        self.no_real_claim(r)
+
+    def test_already_restored_values_do_not_trigger_another_write(self):
+        r = simulate_two_guid_review_trial(
+            self.scope, self.before(), simulated_approval=True,
+            observed_before_restore=self.before(),
+            restore_failures=("RESTORE_CONNECTION_FAILED", "RESTORE_PACKET_DROP_FAILED"))
+        self.assertEqual(r.simulated_restore_order, ())
+        self.assertEqual(r.cleanup_errors, ())
+        self.assertTrue(r.simulated_exact_prestate_restored)
+        self.no_real_claim(r)
+
+    def test_cleanup_failure_does_not_skip_remaining_owned_guid(self):
+        r = simulate_two_guid_review_trial(
+            self.scope, self.before(), simulated_approval=True,
+            restore_failures=("RESTORE_PACKET_DROP_FAILED",))
+        self.assertEqual(r.simulated_restore_order, (DROP, CONNECTION))
+        self.assertEqual(r.simulated_current, {CONNECTION: "NONE", DROP: "FAILURE"})
+        self.assertEqual(r.code, "SIM_RECOVERY_UNVERIFIED")
+        self.no_real_claim(r)
+
+    def test_reject_ambiguous_cleanup_injection_and_readback(self):
+        for failures in ("RESTORE_CONNECTION_FAILED", ("OTHER",),
+                         ("RESTORE_CONNECTION_FAILED",) * 2, ([],)):
+            with self.subTest(failures=failures), self.assertRaises(ValueError):
+                simulate_two_guid_review_trial(
+                    self.scope, self.before(), restore_failures=failures)
+        for observed in ({CONNECTION: "NONE"},
+                         {**self.before(), "OTHER": "NONE"},
+                         {CONNECTION: "NONE", DROP: []}):
+            with self.subTest(observed=observed), self.assertRaises(ValueError):
+                simulate_two_guid_review_trial(
+                    self.scope, self.before(), observed_before_restore=observed)
+
     def test_reject_out_of_scope_guid_or_mode_or_bad_control(self):
         scope = json.loads(PROPOSAL.read_text(encoding="utf-8"))
         for changed in (
