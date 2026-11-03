@@ -2,12 +2,12 @@
 #include "a750p0_supervised_worker_windows.hpp"
 #include <iostream>
 using namespace cng::p0::native;
-constexpr Settings settings{L"CNG-A750P0-shared-supervisor-fixture.exe",2000,3000};
+constexpr Settings kFixtureSettings{L"CNG-A750P0-shared-supervisor-fixture.exe",2000,3000};
 struct Payload {DWORD mode=0;LONG entered=0;DWORD descendant_pid=0;DWORD observed_budget=0;};
 
 // Fixture-only fixed self descendant. Its 15s lifetime exceeds every test wait.
 Child SpawnFixtureRole(const wchar_t* role,HANDLE stop=nullptr,Job* assign=nullptr) {
-    const std::wstring exe=OwnExe(settings);
+    const std::wstring exe=OwnExe(kFixtureSettings);
     Require(wcscmp(role,L"--fixture-descendant")==0 || wcscmp(role,L"--fixture-sentinel")==0 ||
             wcscmp(role,L"--fixture-parent")==0,"fixed_fixture_role");
     std::wstring command=L"\""+exe+L"\" "+role;
@@ -33,7 +33,7 @@ Child SpawnFixtureRole(const wchar_t* role,HANDLE stop=nullptr,Job* assign=nullp
     Require(CreateProcessW(exe.c_str(),buffer.data(),nullptr,nullptr,stop?TRUE:FALSE,flags,
                           nullptr,nullptr,&si.StartupInfo,&pi)!=FALSE,"fixture_self_role_create");
     Child child;child.process=Handle(pi.hProcess);child.thread=Handle(pi.hThread);child.pid=pi.dwProcessId;
-    VerifyImage(child.process.value,settings);
+    VerifyImage(child.process.value,kFixtureSettings);
     if(assign) Require(AssignProcessToJobObject(assign->handle.value,child.process.value)!=FALSE,
                        "fixture_parent_assign_before_resume");
     Require(ResumeThread(child.thread.value)==1,"fixture_role_resume");return child;
@@ -54,7 +54,7 @@ void ParentDeathCase() {
     Child parent=SpawnFixtureRole(L"--fixture-parent",nullptr,&observer);
     const auto started=GetTickCount64();
     while(observer.Active()!=4) {
-        Require(Remaining(started,settings.execution_ms)>0 &&
+        Require(Remaining(started,kFixtureSettings.execution_ms)>0 &&
                 WaitForSingleObject(parent.process.value,0)==WAIT_TIMEOUT,"parent_active_tree_ready");
         Sleep(1);
     }
@@ -69,7 +69,7 @@ void ParentDeathCase() {
         Require(process.Valid() && GetProcessId(process.value)==pid &&
             Created(process.value)!=0 && InJob(process.value,observer.handle.value) &&
             WaitForSingleObject(process.value,0)==WAIT_TIMEOUT,"pin_parent_tree_identity");
-        VerifyImage(process.value,settings);
+        VerifyImage(process.value,kFixtureSettings);
         parent_seen=parent_seen || pid==parent.pid;
         pinned.push_back(std::move(process));
     }
@@ -77,28 +77,28 @@ void ParentDeathCase() {
     Require(TerminateProcess(parent.process.value,96)!=FALSE,"kill_exact_synthetic_parent");
     const auto cleanup_started=GetTickCount64();
     for(const auto& process:pinned)
-        Require(WaitForSingleObject(process.value,Remaining(cleanup_started,settings.cleanup_ms))==WAIT_OBJECT_0,
+        Require(WaitForSingleObject(process.value,Remaining(cleanup_started,kFixtureSettings.cleanup_ms))==WAIT_OBJECT_0,
                 "parent_death_pinned_process_exit");
-    Require(observer.EmptyBefore(cleanup_started,settings.cleanup_ms),"parent_death_observer_empty_while_open");
+    Require(observer.EmptyBefore(cleanup_started,kFixtureSettings.cleanup_ms),"parent_death_observer_empty_while_open");
     Require(observer.handle.Close(),"parent_death_empty_observer_close");
 }
 int wmain(int argc,wchar_t** argv) {
     try {
-        (void)OwnExe(settings);
+        (void)OwnExe(kFixtureSettings);
         if(argc==2 && wcscmp(argv[1],L"--fixture-descendant")==0) {Sleep(15000);return 80;}
         if(argc==3 && wcscmp(argv[1],L"--fixture-sentinel")==0) {
             Require(WaitForSingleObject(ParseHandle(argv[2]),15000)==WAIT_OBJECT_0,"sentinel_stop");return 0;
         }
         if(argc==2 && wcscmp(argv[1],L"--fixture-parent")==0) {
-            (void)Run(settings,Payload{6,0,0});return 91;
+            (void)Run(kFixtureSettings,Payload{6,0,0});return 91;
         }
-        int code=0;if(Dispatch<Payload>(argc,argv,settings,Callback,code)) return code;
+        int code=0;if(Dispatch<Payload>(argc,argv,kFixtureSettings,Callback,code)) return code;
         Require(argc==1,"no_external_arguments");
         Handle stop=Event();Child sentinel=SpawnFixtureRole(L"--fixture-sentinel",stop.value);
         for(DWORD mode=0;mode<6;++mode) {
             const auto injection=mode==3?Injection::SupervisorDeath:
                                  mode==5?Injection::SupervisorDeathAfterActivity:Injection::None;
-            const auto result=Run(settings,Payload{mode,0,0},injection);
+            const auto result=Run(kFixtureSettings,Payload{mode,0,0},injection);
             Require(result.worker_exit_observed && result.job_empty,"independent_owned_tree_exit");
             if(mode==0) Require(result.Succeeded() && result.payload.entered==1,"normal_callback");
             if(mode==1) Require(!result.Succeeded() && result.outcome==Outcome::WorkerError &&
@@ -117,7 +117,7 @@ int wmain(int argc,wchar_t** argv) {
         ParentDeathCase();
         Require(WaitForSingleObject(sentinel.process.value,0)==WAIT_TIMEOUT,"sentinel_survived_parent_death");
         std::cout<<"SHARED_SUPERVISOR_CASE_PASSED=6\n"<<std::flush;
-        auto reduced=settings;reduced.execution_ms=1000;reduced.cleanup_ms=1000;
+        auto reduced=kFixtureSettings;reduced.execution_ms=1000;reduced.cleanup_ms=1000;
         const auto reduced_result=Run(reduced,Payload{7,0,0});
         Require(reduced_result.Succeeded() && reduced_result.payload.observed_budget==1000,
                 "compiled_child_limits_accept_only_reduced_budget");
