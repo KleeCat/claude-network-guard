@@ -1,8 +1,13 @@
 # A750 P0 V3 shared lifecycle integration — 2026-11-03 JST
 
-**CI #83 passed all three jobs on code commit `e445850`. V3 remains a source-only
-candidate: its Writer branch is not compiled or executed, A732 is NOT_GRANTED,
-and production is NO_GO.** V1/V2 are byte-identical to their prior reviewed copies.
+**CI #85 passed all four jobs on workflow commit `f3a171b`, including the newly
+authorized complete V3 Writer object compilation. Candidate C++ remains identical
+to `e445850`; no Writer executable was linked or run. A732 is NOT_GRANTED and
+production is NO_GO.** V1/V2 are byte-identical to their prior reviewed copies.
+
+The [authorized Writer object result](A750P0-V3-AUTHORIZED-WRITER-OBJECT-COMPILE-RESULT-2026-11-03.md)
+records original/temp/object hashes, 388 Python checks and successful cleanup.
+The earlier CI #83 validation is preserved below as its historical stage.
 
 ## Shared implementation actually used by V3
 
@@ -121,10 +126,11 @@ and V3. Current V3 SHA-256 is
 (76,965 bytes). Manifest SHA-256 is
 `624FDE8C04628ABFED70E0620BED4646655C1ECAFA35DC7B0E6A41860B3D25E8`.
 
-## Immediate next boundary
+## Current boundary after the approved compiler review
 
-The full Writer integration cannot be syntax/type-checked by default compilation.
-A [concrete compile-only review request](A750P0-V3-WRITER-COMPILE-ONLY-REVIEW-REQUEST-2026-11-03.md)
-is prepared, pinned to these sources. The existing explicit prohibition still
-requires a human decision before that check. No barrier, authorization manifest,
-audit setting, WFP state, network state or Guest configuration was changed.
+The previously proposed [compile-only review](A750P0-V3-WRITER-COMPILE-ONLY-REVIEW-REQUEST-2026-11-03.md)
+was explicitly approved and completed. The full Writer branch now passes strict
+MSVC object compilation through an exact temporary one-line barrier removal.
+The repository barrier and all runtime authorization controls remain unchanged.
+This closes the compiler integration gap only. Linking or executing a candidate,
+real listener/traffic tests and active WFP experiments remain outside this grant.

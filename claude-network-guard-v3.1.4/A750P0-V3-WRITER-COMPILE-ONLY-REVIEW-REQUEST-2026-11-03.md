@@ -8,8 +8,9 @@ network probes or audit changes. A732 remains `NOT_GRANTED`.
 
 The original proposal and original hashes are preserved below. The new manual
 `windows-v3-writer-object-review` job and `a750p0_v3_compile_review.py` implement
-this scope. At this approval-record commit, the first authorized compile result
-is still pending; later result records will identify each actual source revision.
+this scope. The authorized review is now complete: [CI #85 and exact object evidence](A750P0-V3-AUTHORIZED-WRITER-OBJECT-COMPILE-RESULT-2026-11-03.md)
+passed on the original candidate without a C++ source correction. The original
+proposal below remains the historical approved scope; it is not a new request.
 
 The remaining immediate integration check is syntax/type compilation of the V3
 Writer branch. Default-read-only compilation excludes that branch. Shared-module
