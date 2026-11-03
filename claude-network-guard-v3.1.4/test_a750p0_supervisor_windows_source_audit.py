@@ -38,6 +38,14 @@ class WindowsSupervisorSourceAuditTests(unittest.TestCase):
         changed = self.source.replace(b"AssignProcessToJobObject(", b"SkippedAssignment(")
         self.assertIn("ASSIGN_BEFORE_RESUME_MISSING", audit.audit_source(changed))
 
+    def test_console_hosts_cannot_be_reintroduced_into_exact_job_counts(self):
+        for flag in (b"CREATE_NO_WINDOW", b"CREATE_NEW_CONSOLE"):
+            changed = self.source.replace(b"DETACHED_PROCESS", flag)
+            with self.subTest(flag=flag):
+                findings = audit.audit_source(changed)
+                self.assertIn("FORBIDDEN_CAPABILITY", findings)
+                self.assertIn("MISSING_SCOPE_CONTRACT", findings)
+
     def test_rescue_job_close_cannot_replace_independent_observation(self):
         changed = self.source.replace(b"rescue.AwaitEmpty()", b"rescue.handle.Close()", 1)
         self.assertIn("PARENT_OBSERVATION_AFTER_RESCUE_CLOSE", audit.audit_source(changed))

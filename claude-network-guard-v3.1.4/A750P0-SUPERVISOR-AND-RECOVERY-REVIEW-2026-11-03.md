@@ -126,7 +126,23 @@ per-role startup stages and the first error in the existing anonymous shared
 mapping, and waits on readiness versus the supervisor process exit. It does not
 enlarge handle inheritance or treat a startup timeout as success.
 
-The relevant local Python suite passes **352 tests**, including the separate
+CI [#76](https://github.com/KleeCat/claude-network-guard/actions/runs/41563839324)
+on `f006635` localized the failure to `exact_two_inner_processes`, after both
+child roles reported ready and the descendant's inner Job membership matched.
+CI [#77](https://github.com/KleeCat/claude-network-guard/actions/runs/41564612637)
+on `244df6b` then recorded **four** inner Job members: the two fixture roles and
+two `C:\Windows\System32\conhost.exe` processes. These failed runs remain evidence
+of the startup defect, not successful lifecycle validation.
+
+The fixed self-spawn now uses `DETACHED_PROCESS` in place of `CREATE_NO_WINDOW`.
+All child IPC uses the explicit event/mapping handles, so no child console is
+needed. Microsoft documents that [detached console processes have no attached console](https://learn.microsoft.com/en-us/windows/console/creation-of-a-console).
+Job inheritance and the exact inner/rescue/sentinel counts **2/3/1** remain
+unchanged; there is no breakaway flag or relaxed process-count test. Read-only
+owned-Job diagnostics are retained and now also print on an unexpected
+supervisor exit code, preserving errors during cleanup as well as startup.
+
+The relevant local Python suite passes **353 tests**, including the separate
 Windows fixture's static source checks. The workflow remains `workflow_dispatch`-only with
 read-only repository permissions. Final CI results and native process evidence
 are recorded below after execution; local Python results are not Windows results.

@@ -280,7 +280,7 @@ Child SpawnOwn(Role role, Mode mode, std::vector<HANDLE> allowed, Job* assign) {
     start.lpAttributeList = attributes.list;
     PROCESS_INFORMATION info{};
     Require(CreateProcessW(exe.c_str(), mutableCommand.data(), nullptr, nullptr, TRUE,
-                CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
+                CREATE_SUSPENDED | DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT,
                 nullptr, nullptr, &start.StartupInfo, &info) != FALSE,
             "create_exact_self_suspended");
     Child child;
@@ -437,6 +437,24 @@ int Supervisor(Mode mode, const std::vector<HANDLE>& h) {
     return result == 1 ? 0 : result == 2 ? kReportedWorkerError : kReportedDeadline;
 }
 
+void PrintDiagnostics(const Shared& shared) {
+    std::cout << "A750P0_SUPERVISOR_INNER_JOB active=" << shared.innerActive
+              << " listed=" << shared.innerListed << '\n';
+    for (DWORD i = 0; i < shared.innerListed && i < 8; ++i) {
+        const auto& record = shared.innerProcesses[i];
+        std::wcout << L"A750P0_SUPERVISOR_INNER_PROCESS pid=" << record.pid
+                   << L" error=" << record.error << L" image=" << record.image << L'\n';
+    }
+    for (int i = 0; i < 3; ++i) {
+        const auto& failure = shared.failures[i];
+        std::cout << "A750P0_SUPERVISOR_CHILD_DIAGNOSTIC role=" << i
+                  << " stage=" << shared.stages[i]
+                  << " error=" << failure.win32
+                  << " label=" << failure.label << '\n';
+    }
+    std::cout << std::flush;
+}
+
 void ParentCase(Mode mode, const char* marker) {
     SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     Handle mapping(CreateFileMappingW(INVALID_HANDLE_VALUE, &security, PAGE_READWRITE,
@@ -461,21 +479,7 @@ void ParentCase(Mode mode, const char* marker) {
                   << " supervisor_exit=" << ExitCode(supervisor.process.value)
                   << " worker_pid=" << view.data->workerPid
                   << " descendant_pid=" << view.data->descendantPid << '\n';
-        std::cout << "A750P0_SUPERVISOR_INNER_JOB active=" << view.data->innerActive
-                  << " listed=" << view.data->innerListed << '\n';
-        for (DWORD i = 0; i < view.data->innerListed && i < 8; ++i) {
-            const auto& record = view.data->innerProcesses[i];
-            std::wcout << L"A750P0_SUPERVISOR_INNER_PROCESS pid=" << record.pid
-                       << L" error=" << record.error << L" image=" << record.image << L'\n';
-        }
-        for (int i = 0; i < 3; ++i) {
-            const auto& failure = view.data->failures[i];
-            std::cout << "A750P0_SUPERVISOR_CHILD_DIAGNOSTIC role=" << i
-                      << " stage=" << view.data->stages[i]
-                      << " error=" << failure.win32
-                      << " label=" << failure.label << '\n';
-        }
-        std::cout << std::flush;
+        PrintDiagnostics(*view.data);
     }
     Require(ready == WAIT_OBJECT_0, "independent_supervisor_ready");
     Handle worker = PinObserved(view.data->workerPid, view.data->workerCreated,
@@ -500,7 +504,13 @@ void ParentCase(Mode mode, const char* marker) {
     const DWORD expected = mode == Mode::Normal ? 0 :
                            mode == Mode::WorkerError ? kReportedWorkerError :
                            mode == Mode::Timeout ? kReportedDeadline : kKilledSupervisorExit;
-    Require(ExitCode(supervisor.process.value) == expected, "expected_supervisor_status");
+    const DWORD actual = ExitCode(supervisor.process.value);
+    if (actual != expected) {
+        std::cout << "A750P0_SUPERVISOR_STATUS_FAILED actual=" << actual
+                  << " expected=" << expected << '\n';
+        PrintDiagnostics(*view.data);
+    }
+    Require(actual == expected, "expected_supervisor_status");
     // A successful status alone is insufficient: the independent parent waits
     // on the previously pinned identities and queries its still-open Job.
     Await(worker.value, kWaitMs, "parent_observed_worker_exit");
