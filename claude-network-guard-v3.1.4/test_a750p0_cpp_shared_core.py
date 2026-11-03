@@ -20,7 +20,7 @@ class SharedCppCoreTests(unittest.TestCase):
         cls.work = tempfile.TemporaryDirectory(prefix="cng-shared-core-")
         cls.addClassCleanup(cls.work.cleanup)
         cls.binaries = {}
-        for name in ("matrix", "sixkey_recovery", "experiment"):
+        for name in ("matrix", "sixkey_recovery", "experiment", "event_attribution"):
             destination = Path(cls.work.name) / name
             subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic",
                             str(ROOT / f"a750p0_{name}_test.cpp"), "-o", str(destination)],
@@ -50,6 +50,12 @@ class SharedCppCoreTests(unittest.TestCase):
         self.assertRegex(result.stdout, r"EXPERIMENT_SHARED_CORE_CASES=[1-9][0-9]*\n")
         self.assertIn("REAL_WFP_EXECUTED=False\n", result.stdout)
 
+    def test_actual_event_matcher_rejects_unavailable_and_ambiguous_fabricated_records(self):
+        result = subprocess.run([self.binaries["event_attribution"]], check=True,
+                                capture_output=True, text=True, timeout=10)
+        self.assertRegex(result.stdout, r"EVENT_ATTRIBUTION_SHARED_CORE_CASES=[1-9][0-9]*\n")
+        self.assertIn("REAL_WFP_EXECUTED=False\n", result.stdout)
+
 
 class SharedCppScopeTests(unittest.TestCase):
     def test_exact_shared_sources_match_reviewed_manifest(self):
@@ -58,7 +64,10 @@ class SharedCppScopeTests(unittest.TestCase):
                     "a750p0_sixkey_recovery_test.cpp", "a750p0_sixkey_recovery_windows.hpp",
                     "a750p0_sixkey_recovery_windows_compile.cpp", "a750p0_supervised_worker_windows.hpp",
                     "a750p0_supervised_worker_fixture.cpp", "a750p0_experiment.hpp",
-                    "a750p0_experiment_test.cpp"}
+                    "a750p0_experiment_test.cpp", "a750p0_owned_listener_windows.hpp",
+                    "a750p0_owned_listener_windows_compile.cpp", "a750p0_event_attribution.hpp",
+                    "a750p0_event_attribution_test.cpp", "a750p0_event_attribution_windows.hpp",
+                    "a750p0_event_attribution_windows_compile.cpp"}
         self.assertEqual(set(manifest["sources"]), expected)
         for name, identity in manifest["sources"].items():
             with self.subTest(name=name):
@@ -81,11 +90,34 @@ class SharedCppScopeTests(unittest.TestCase):
         self.assertIn("PROC_THREAD_ATTRIBUTE_HANDLE_LIST", source)
         self.assertIn("CREATE_SUSPENDED|DETACHED_PROCESS|EXTENDED_STARTUPINFO_PRESENT", source)
         spawn = source[source.index("template<class BeforeResume>"):source.index("template<class Payload> struct Shared")]
-        self.assertLess(spawn.index("AssignProcessToJobObject"), spawn.index("ResumeThread"))
+        self.assertLess(spawn.index("PROC_THREAD_ATTRIBUTE_JOB_LIST"), spawn.index("CreateProcessW("))
+        self.assertLess(spawn.index("created_in_owned_job_before_resume"), spawn.index("ResumeThread"))
         run = source[source.index("template<class Payload> RunResult<Payload> Run"):]
         self.assertLess(run.index("rescue.EmptyBefore"), run.index("rescue.handle.Close"))
         self.assertIn("if (result.payload_stable) result.payload=s.payload;", run)
         self.assertIn("FILE_SHARE_READ,nullptr", run)
+
+    def test_existing_event_adapter_has_no_policy_or_collection_writes(self):
+        source = (ROOT / "a750p0_event_attribution_windows.hpp").read_text()
+        self.assertEqual(set(re.findall(r"\b(Fwpm\w+)\s*\(", source)), {
+            "FwpmEngineOpen0", "FwpmEngineClose0", "FwpmEngineGetOption0", "FwpmGetAppIdFromFileName0",
+            "FwpmLayerGetByKey0", "FwpmNetEventCreateEnumHandle0", "FwpmNetEventEnum2",
+            "FwpmNetEventDestroyEnumHandle0", "FwpmFreeMemory0"})
+
+    def test_owned_listener_has_fixed_endpoints_and_observation_before_job_close(self):
+        source = (ROOT / "a750p0_owned_listener_windows.hpp").read_text()
+        self.assertNotRegex(source, r"\bFwpm\w+|CREATE_BREAKAWAY_FROM_JOB|BREAKAWAY_OK|"
+                            r"ShellExecute|WinExec|OpenJobObject|DuplicateHandle")
+        for token in ("SO_EXCLUSIVEADDRUSE", "IPV6_V6ONLY", "GetExtendedTcpTable", "GetExtendedUdpTable",
+                      "PROC_THREAD_ATTRIBUTE_HANDLE_LIST", "CNG_LAB_PING_001", "CNG_LAB_ACK_001"):
+            self.assertIn(token, source)
+        start = source[source.index("    void Start()"):source.index("    void Verify()")]
+        self.assertLess(start.index("PROC_THREAD_ATTRIBUTE_JOB_LIST"), start.index("CreateProcessW("))
+        self.assertLess(start.index("listener_created_in_job_before_resume"), start.index("ResumeThread"))
+        stop = source[source.index("    ListenerStopReport Stop()"):]
+        self.assertLess(stop.index("EmptyBefore"), stop.index("job_->handle.Close"))
+        self.assertIn("ObserveEndpoints(0,true).Released()", stop)
+        self.assertIn("TCP_TABLE_OWNER_PID_ALL", source)
 
 
 if __name__ == "__main__":

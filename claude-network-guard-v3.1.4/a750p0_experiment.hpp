@@ -48,7 +48,7 @@ template<class Observed> RecoveryReport BindRecoveryEvidence(const Observed& obs
     return result;
 }
 enum class PipelineError : std::uint32_t {
-    None,Preflight,InitialAbsence,Baseline,Active,Close,Recovery,Deadline,Recovered
+    None,Preflight,InitialAbsence,Baseline,Active,Close,Recovery,Deadline,Recovered,Listener
 };
 enum CleanupFailure : std::uint32_t {
     NoCleanupFailure=0,WorkerStopUnverified=1,WriterCloseFailed=2,
@@ -63,6 +63,7 @@ struct ExperimentReport {
     bool behavior_matrix_matched=false;
     bool attribution_proved=false,listener_identity_proved=false;
     bool hard_deadline_proved=false,production_authorized=false;
+    std::uint32_t listener_checks_passed=0;
     std::uint64_t active_to_absence_ms=0;
     void Latch(PipelineError error) noexcept {if(primary==PipelineError::None) primary=error;}
 };
@@ -103,11 +104,15 @@ template<class Backend> ExperimentReport RunThreePhases(Backend& api) noexcept {
     try {report.initial_absence=api.ObserveRecovery();}
     catch(...) {report.Latch(PipelineError::InitialAbsence);return report;}
     if(!report.initial_absence.AllAbsent()) {report.Latch(PipelineError::InitialAbsence);return report;}
+    try {api.VerifyListeners();++report.listener_checks_passed;}
+    catch(...) {report.Latch(PipelineError::Listener);return report;}
     try {report.phases[0]=api.RunPhase(Phase::Baseline);}
     catch(...) {report.Latch(PipelineError::Baseline);return report;}
     if(!PhaseTraceMatches(report.phases[0],Phase::Baseline)) {
         report.Latch(PipelineError::Baseline);return report;
     }
+    try {api.VerifyListeners();++report.listener_checks_passed;}
+    catch(...) {report.Latch(PipelineError::Listener);return report;}
     report.active_attempted=true;
     try {report.phases[1]=api.RunPhase(Phase::Active);}
     catch(...) {report.Latch(PipelineError::Active);}
@@ -129,6 +134,8 @@ template<class Backend> ExperimentReport RunThreePhases(Backend& api) noexcept {
         if(report.active_to_absence_ms>=60000) report.Latch(PipelineError::Deadline);
     } catch(...) {report.Latch(PipelineError::Deadline);}
     if(report.primary!=PipelineError::None || report.cleanup_failures) return report;
+    try {api.VerifyListeners();++report.listener_checks_passed;}
+    catch(...) {report.Latch(PipelineError::Listener);return report;}
     try {report.phases[2]=api.RunPhase(Phase::Recovered);}
     catch(...) {report.Latch(PipelineError::Recovered);return report;}
     if(!PhaseTraceMatches(report.phases[2],Phase::Recovered)) {

@@ -36,10 +36,12 @@ PhaseExecution Trace(Phase phase) {
 struct Fake {
     std::vector<int> calls;
     bool throw_preflight=false,throw_active=false,throw_recovery=false,throw_clock=false;
-    bool fail_initial=false;
+    bool fail_initial=false;int listener_checks=0,fail_listener_check=0;
     std::array<PhaseExecution,3> phases{Trace(Phase::Baseline),Trace(Phase::Active),Trace(Phase::Recovered)};
     RecoveryReport recovery=Absent();std::uint64_t elapsed=100;int reads=0;
     void Preflight(){calls.push_back(0);if(throw_preflight)throw 1;}
+    void VerifyListeners(){calls.push_back(6);++listener_checks;
+        if(listener_checks==fail_listener_check)throw 6;}
     RecoveryReport ObserveRecovery(){calls.push_back(1);++reads;
         if(reads==2 && throw_recovery)throw 2;
         return reads==1?(fail_initial?RecoveryReport{}:Absent()):recovery;}
@@ -90,7 +92,15 @@ int main(){std::size_t count=0;
            BindRecoveryEvidence(observed,true).AllAbsent());++count;}
     {Fake f;auto r=RunThreePhases(f);Check(r.behavior_matrix_matched && r.primary==PipelineError::None &&
       !r.attribution_proved && !r.listener_identity_proved && !r.hard_deadline_proved && !r.production_authorized &&
-      f.calls==std::vector<int>({0,1,2,3,1,5,4}));++count;}
+      r.listener_checks_passed==3 && f.calls==std::vector<int>({0,1,6,2,6,3,1,5,6,4}));++count;}
+    for(int point=1;point<=3;++point){Fake f;f.fail_listener_check=point;
+        const auto r=RunThreePhases(f);
+        Check(r.primary==PipelineError::Listener && !r.behavior_matrix_matched &&
+            r.listener_checks_passed==static_cast<std::uint32_t>(point-1) &&
+            r.active_attempted==(point==3) && r.final_observer_attempted==(point==3));
+        if(point<3)Check(std::find(f.calls.begin(),f.calls.end(),3)==f.calls.end());
+        Check(std::find(f.calls.begin(),f.calls.end(),4)==f.calls.end());++count;
+    }
     for(int failure=0;failure<12;++failure){Fake f;
         switch(failure){
         case 0:f.throw_active=true;break;

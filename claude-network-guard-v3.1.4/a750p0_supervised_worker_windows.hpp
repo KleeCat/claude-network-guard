@@ -120,11 +120,11 @@ template<class BeforeResume> Child Spawn(const Settings& settings,const wchar_t*
     Require(wcscmp(role,L"--p0-supervisor")==0 || wcscmp(role,L"--p0-worker")==0,
             "only_fixed_internal_roles");
     SIZE_T bytes=0;
-    Require(!InitializeProcThreadAttributeList(nullptr,1,0,&bytes) &&
+    Require(!InitializeProcThreadAttributeList(nullptr,2,0,&bytes) &&
             GetLastError()==ERROR_INSUFFICIENT_BUFFER && bytes>0,"handle_list_size");
     std::vector<std::max_align_t> storage((bytes+sizeof(std::max_align_t)-1)/sizeof(std::max_align_t));
     auto* list=reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
-    Require(InitializeProcThreadAttributeList(list,1,0,&bytes)!=FALSE,"handle_list_initialize");
+    Require(InitializeProcThreadAttributeList(list,2,0,&bytes)!=FALSE,"handle_list_initialize");
     struct DeleteList {LPPROC_THREAD_ATTRIBUTE_LIST value;~DeleteList(){DeleteProcThreadAttributeList(value);}} cleanup{list};
     for (HANDLE h:allowed) {
         DWORD flags=0;
@@ -132,6 +132,11 @@ template<class BeforeResume> Child Spawn(const Settings& settings,const wchar_t*
     }
     Require(UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                 allowed.data(),allowed.size()*sizeof(HANDLE),nullptr,nullptr)!=FALSE,"exact_handle_allowlist");
+    // Creation-time assignment closes the documented crash window between
+    // CreateProcess and a later AssignProcessToJobObject call. This does not
+    // give the child a Job handle; only the explicit allowlist is inherited.
+    Require(UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                &job.handle.value,sizeof(HANDLE),nullptr,nullptr)!=FALSE,"job_assigned_at_creation");
     const auto exe=OwnExe(settings);
     std::wstring command=L"\""+exe+L"\" "+role;
     for(HANDLE h:allowed) command+=L" "+std::to_wstring(reinterpret_cast<ULONG_PTR>(h));
@@ -144,8 +149,7 @@ template<class BeforeResume> Child Spawn(const Settings& settings,const wchar_t*
     Child child;child.process=Handle(pi.hProcess);child.thread=Handle(pi.hThread);child.pid=pi.dwProcessId;
     VerifyImage(child.process.value,settings);
     Require(GetProcessId(child.process.value)==child.pid && child.pid!=GetCurrentProcessId(),"created_child_identity");
-    Require(AssignProcessToJobObject(job.handle.value,child.process.value)!=FALSE &&
-            InJob(child.process.value,job.handle.value),"assign_owned_job_before_resume");
+    Require(InJob(child.process.value,job.handle.value),"created_in_owned_job_before_resume");
     before_resume(child.pid,Created(child.process.value));
     Require(ResumeThread(child.thread.value)==1,"resume_suspended_child_once");
     Require(child.thread.Close(),"child_thread_close");return child;

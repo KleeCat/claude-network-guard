@@ -9,7 +9,8 @@ struct Payload {DWORD mode=0;LONG entered=0;DWORD descendant_pid=0;DWORD observe
 Child SpawnFixtureRole(const wchar_t* role,HANDLE stop=nullptr,Job* assign=nullptr) {
     const std::wstring exe=OwnExe(kFixtureSettings);
     Require(wcscmp(role,L"--fixture-descendant")==0 || wcscmp(role,L"--fixture-sentinel")==0 ||
-            wcscmp(role,L"--fixture-parent")==0,"fixed_fixture_role");
+            wcscmp(role,L"--fixture-parent")==0 || wcscmp(role,L"--fixture-suspended-parent")==0,
+            "fixed_fixture_role");
     std::wstring command=L"\""+exe+L"\" "+role;
     if(stop) command+=L" "+std::to_wstring(reinterpret_cast<ULONG_PTR>(stop));
     std::vector<wchar_t> buffer(command.begin(),command.end());buffer.push_back(L'\0');
@@ -17,25 +18,28 @@ Child SpawnFixtureRole(const wchar_t* role,HANDLE stop=nullptr,Job* assign=nullp
     std::vector<std::max_align_t> storage;
     LPPROC_THREAD_ATTRIBUTE_LIST list=nullptr;
     struct Cleanup {LPPROC_THREAD_ATTRIBUTE_LIST& list;~Cleanup(){if(list)DeleteProcThreadAttributeList(list);}} cleanup{list};
-    if(stop) {
+    if(stop || assign) {
         SIZE_T bytes=0;
-        Require(!InitializeProcThreadAttributeList(nullptr,1,0,&bytes) &&
+        const DWORD attributes=(stop?1u:0u)+(assign?1u:0u);
+        Require(!InitializeProcThreadAttributeList(nullptr,attributes,0,&bytes) &&
                 GetLastError()==ERROR_INSUFFICIENT_BUFFER,"fixture_handle_list_size");
         storage.resize((bytes+sizeof(std::max_align_t)-1)/sizeof(std::max_align_t));
         auto* prepared=reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
-        Require(InitializeProcThreadAttributeList(prepared,1,0,&bytes)!=FALSE,"fixture_handle_list_init");list=prepared;
-        Require(UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,&stop,sizeof(stop),nullptr,nullptr)!=FALSE,
-                "fixture_only_stop_handle");si.lpAttributeList=list;
+        Require(InitializeProcThreadAttributeList(prepared,attributes,0,&bytes)!=FALSE,"fixture_handle_list_init");list=prepared;
+        if(stop) Require(UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,&stop,sizeof(stop),nullptr,nullptr)!=FALSE,
+                "fixture_only_stop_handle");
+        if(assign) Require(UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                &assign->handle.value,sizeof(HANDLE),nullptr,nullptr)!=FALSE,"fixture_creation_job");
+        si.lpAttributeList=list;
     }
     PROCESS_INFORMATION pi{};
-    const DWORD flags=DETACHED_PROCESS|CREATE_SUSPENDED|(stop?EXTENDED_STARTUPINFO_PRESENT:0u);
-    if(!stop) si.StartupInfo.cb=sizeof(STARTUPINFOW);
+    const DWORD flags=DETACHED_PROCESS|CREATE_SUSPENDED|((stop||assign)?EXTENDED_STARTUPINFO_PRESENT:0u);
+    if(!stop && !assign) si.StartupInfo.cb=sizeof(STARTUPINFOW);
     Require(CreateProcessW(exe.c_str(),buffer.data(),nullptr,nullptr,stop?TRUE:FALSE,flags,
                           nullptr,nullptr,&si.StartupInfo,&pi)!=FALSE,"fixture_self_role_create");
     Child child;child.process=Handle(pi.hProcess);child.thread=Handle(pi.hThread);child.pid=pi.dwProcessId;
     VerifyImage(child.process.value,kFixtureSettings);
-    if(assign) Require(AssignProcessToJobObject(assign->handle.value,child.process.value)!=FALSE,
-                       "fixture_parent_assign_before_resume");
+    if(assign) Require(InJob(child.process.value,assign->handle.value),"fixture_parent_created_in_job");
     Require(ResumeThread(child.thread.value)==1,"fixture_role_resume");return child;
 }
 int Callback(Payload& payload,const WorkerContext& context) {
@@ -49,18 +53,19 @@ int Callback(Payload& payload,const WorkerContext& context) {
     if(payload.mode==1) ExitProcess(29); // Bypass destructor, leave descendant alive.
     Sleep(15000);return 81;
 }
-void ParentDeathCase() {
+void ParentDeathCase(bool suspended=false) {
     Job observer;
-    Child parent=SpawnFixtureRole(L"--fixture-parent",nullptr,&observer);
+    Child parent=SpawnFixtureRole(suspended?L"--fixture-suspended-parent":L"--fixture-parent",nullptr,&observer);
+    const DWORD expected=suspended?2u:4u;
     const auto started=GetTickCount64();
-    while(observer.Active()!=4) {
+    while(observer.Active()!=expected) {
         Require(Remaining(started,kFixtureSettings.execution_ms)>0 &&
                 WaitForSingleObject(parent.process.value,0)==WAIT_TIMEOUT,"parent_active_tree_ready");
         Sleep(1);
     }
     struct List {DWORD assigned,listed;ULONG_PTR pids[8];} list{};
     Require(QueryInformationJobObject(observer.handle.value,JobObjectBasicProcessIdList,
-        &list,sizeof(list),nullptr)!=FALSE && list.listed==4,"exact_parent_tree_list");
+        &list,sizeof(list),nullptr)!=FALSE && list.listed==expected,"exact_parent_tree_list");
     std::vector<Handle> pinned;
     bool parent_seen=false;
     for(DWORD i=0;i<list.listed;++i) {
@@ -92,6 +97,14 @@ int wmain(int argc,wchar_t** argv) {
         if(argc==2 && wcscmp(argv[1],L"--fixture-parent")==0) {
             (void)Run(kFixtureSettings,Payload{6,0,0});return 91;
         }
+        if(argc==2 && wcscmp(argv[1],L"--fixture-suspended-parent")==0) {
+            Job inner;Handle event=Event();
+            // Pause the real shared Spawn after creation/identity checks and
+            // before ResumeThread. Parent death must reap the suspended child.
+            (void)Spawn(kFixtureSettings,L"--p0-worker",{event.value},inner,
+                        [](DWORD,ULONGLONG){Sleep(15000);});
+            return 92;
+        }
         int code=0;if(Dispatch<Payload>(argc,argv,kFixtureSettings,Callback,code)) return code;
         Require(argc==1,"no_external_arguments");
         Handle stop=Event();Child sentinel=SpawnFixtureRole(L"--fixture-sentinel",stop.value);
@@ -122,9 +135,12 @@ int wmain(int argc,wchar_t** argv) {
         Require(reduced_result.Succeeded() && reduced_result.payload.observed_budget==1000,
                 "compiled_child_limits_accept_only_reduced_budget");
         std::cout<<"SHARED_SUPERVISOR_CASE_PASSED=7\n"<<std::flush;
+        ParentDeathCase(true);
+        Require(WaitForSingleObject(sentinel.process.value,0)==WAIT_TIMEOUT,"sentinel_survived_suspended_parent_death");
+        std::cout<<"SHARED_SUPERVISOR_CASE_PASSED=8\n"<<std::flush;
         Require(SetEvent(stop.value)!=FALSE && WaitForSingleObject(sentinel.process.value,3000)==WAIT_OBJECT_0,
                 "sentinel_graceful_exit");
-        std::cout<<"SHARED_SUPERVISOR_CASE_COUNT=8\nREAL_WFP_EXECUTED=False\nHARD_DEADLINE_PROVED=False\n";
+        std::cout<<"SHARED_SUPERVISOR_CASE_COUNT=9\nREAL_WFP_EXECUTED=False\nHARD_DEADLINE_PROVED=False\n";
         return 0;
     } catch(const Error& error) {
         std::cerr<<"SHARED_SUPERVISOR_FAILED "<<error.what()<<" win32="<<error.code<<"\n";return 12;

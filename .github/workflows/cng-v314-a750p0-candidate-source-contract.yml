@@ -353,6 +353,12 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\sixkey-readonly-compile-only.obj" "claude-network-guard-v3.1.4\a750p0_sixkey_recovery_windows_compile.cpp"
           if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\event-core.obj" /Fe:"%RUNNER_TEMP%\event-core.exe" "claude-network-guard-v3.1.4\a750p0_event_attribution_test.cpp"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\events-readonly-compile-only.obj" "claude-network-guard-v3.1.4\a750p0_event_attribution_windows_compile.cpp"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\listener-compile-only.obj" "claude-network-guard-v3.1.4\a750p0_owned_listener_windows_compile.cpp"
+          if errorlevel 1 exit /b 1
       - name: Verify WFP-free imports and all four real process lifecycle cases
         shell: pwsh
         run: |
@@ -387,10 +393,10 @@ jobs:
           $code = $LASTEXITCODE
           $lines | ForEach-Object { Write-Host $_ }
           if ($code -ne 0) { throw ('SHARED_SUPERVISOR_FAILED: ' + $code) }
-          foreach ($case in 0..7) {
+          foreach ($case in 0..8) {
             if (@($lines | Where-Object { $_ -ceq ('SHARED_SUPERVISOR_CASE_PASSED=' + $case) }).Count -ne 1) { throw 'SHARED_SUPERVISOR_CASE_MISSING' }
           }
-          foreach ($claim in @('SHARED_SUPERVISOR_CASE_COUNT=8', 'REAL_WFP_EXECUTED=False', 'HARD_DEADLINE_PROVED=False')) {
+          foreach ($claim in @('SHARED_SUPERVISOR_CASE_COUNT=9', 'REAL_WFP_EXECUTED=False', 'HARD_DEADLINE_PROVED=False')) {
             if (@($lines | Where-Object { $_ -ceq $claim }).Count -ne 1) { throw 'SHARED_SUPERVISOR_CLAIM_MISSING' }
           }
           & (Join-Path $env:RUNNER_TEMP 'matrix-core.exe')
@@ -399,7 +405,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'SIXKEY_SHARED_CORE_FAILED' }
           & (Join-Path $env:RUNNER_TEMP 'experiment-core.exe')
           if ($LASTEXITCODE -ne 0) { throw 'EXPERIMENT_SHARED_CORE_FAILED' }
+          & (Join-Path $env:RUNNER_TEMP 'event-core.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'EVENT_SHARED_CORE_FAILED' }
           Write-Host 'SHARED_CORE_WINDOWS_VALIDATED=True'
+          Write-Host 'EVENT_ADAPTER_AND_LISTENER_COMPILE_ONLY_NOT_LINKED_OR_EXECUTED=True'
           Write-Host 'REAL_SIXKEY_ADAPTER_COMPILE_ONLY_NOT_EXECUTED=True'
       - name: Confirm tracked source remains unchanged
         if: always()

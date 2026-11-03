@@ -32,6 +32,8 @@
 #include "../a750p0_experiment.hpp"
 #include "../a750p0_sixkey_recovery_windows.hpp"
 #include "../a750p0_supervised_worker_windows.hpp"
+#include "../a750p0_owned_listener_windows.hpp"
+#include "../a750p0_event_attribution_windows.hpp"
 
 #pragma comment(lib, "Fwpuclnt.lib")
 #pragma comment(lib, "Rpcrt4.lib")
@@ -1138,9 +1140,12 @@ void InstallTemporaryFilters(Session& s, const std::wstring& path, const std::ws
 constexpr cng::p0::native::Settings kV3Settings{
     L"CNG-A750P0-Candidate-V3.exe", 50000, 10000};
 struct V3Payload {
-    DWORD action = 0; // 0 baseline, 1 active, 2 recovered, 3 read-only recovery.
+    DWORD action = 0; // 0 baseline, 1 active, 2 recovered, 3 recovery, 4 existing events.
     cng::p0::PhaseExecution phase{};
+    cng::p0::listener::ListenerIdentity listener{};
     cng::p0::RecoveryReport recovery{};
+    cng::p0::EventWindow event_window{};
+    cng::p0::EventObservation events{};
     LONG completed = 0;
 };
 
@@ -1154,13 +1159,15 @@ void RecordPrimary(cng::p0::PhaseExecution& report, const char* text) noexcept {
 
 void RunWorkerMatrix(cng::p0::Phase phase, const std::wstring& target,
                      const std::wstring& nonTarget, cng::p0::PhaseExecution& report,
-                     const cng::p0::native::WorkerContext& context) {
+                     const cng::p0::native::WorkerContext& context,
+                     const cng::p0::listener::ListenerIdentity& listener) {
     const std::size_t offset = static_cast<std::size_t>(phase) * 10;
     if (offset >= cng::p0::kPlan.size())
         throw std::runtime_error("A750P0_INVALID_FIXED_PHASE");
     for (std::size_t i = 0; i < 10; ++i) {
         context.RequireAlive();
         RequireNoLiveNetworkAdapters();
+        cng::p0::listener::VerifyOwnedListener(listener, kV3Settings.executable_name);
         const auto& planned = cng::p0::kPlan[offset + i];
         const DWORD budget = cng::p0::ProbeBudget(context.started, GetTickCount64());
         if (!budget) throw std::runtime_error("A750P0_NO_PROBE_BUDGET_AFTER_CLEANUP_RESERVE");
@@ -1181,6 +1188,7 @@ void RunWorkerMatrix(cng::p0::Phase phase, const std::wstring& target,
         const auto decision = cng::p0::EvaluateProbe(planned, observed.exitCode, observed.output);
         if (!decision.matched)
             throw std::runtime_error(std::string("A750P0_FIRST_CASE_MISMATCH:") + decision.reason);
+        cng::p0::listener::VerifyOwnedListener(listener, kV3Settings.executable_name);
         RequireNoLiveNetworkAdapters();
         context.RequireAlive();
     }
@@ -1196,6 +1204,19 @@ int V3Worker(V3Payload& payload, const cng::p0::native::WorkerContext& context) 
         InterlockedExchange(&payload.completed, 1);
         return payload.recovery.AllAbsent() ? 0 : 40;
     }
+    if (payload.action == 4) {
+        RequireHyperVGuest();
+        RequireNoLiveNetworkAdapters();
+        const auto target = LabExePath();
+        ScopedHandle targetPinned;
+        RequirePinnedProbeHash(target, kExpectedTargetProbeSha256, targetPinned);
+        context.RequireAlive();
+        if (!payload.event_window.valid) return 44;
+        payload.events = cng::p0::events::ObserveExistingEvents(target.c_str(),
+            payload.event_window.start, payload.event_window.end);
+        InterlockedExchange(&payload.completed, 1);
+        return payload.events.Complete() ? 0 : 43;
+    }
     if (payload.action > 2) return 41;
     auto& report = payload.phase;
     report.phase = static_cast<cng::p0::Phase>(payload.action);
@@ -1205,9 +1226,11 @@ int V3Worker(V3Payload& payload, const cng::p0::native::WorkerContext& context) 
         ScopedHandle targetPinned, nonTargetPinned;
         VerifyLabOnlyPreconditions(path, nonTarget, targetPinned, nonTargetPinned, false);
         context.RequireAlive();
+        cng::p0::listener::VerifyOwnedListener(payload.listener, kV3Settings.executable_name);
+        context.RequireAlive();
         if (report.phase == cng::p0::Phase::Active)
             InstallTemporaryFilters(session, path, nonTarget, report, context);
-        RunWorkerMatrix(report.phase, path, nonTarget, report, context);
+        RunWorkerMatrix(report.phase, path, nonTarget, report, context, payload.listener);
         report.completed = true;
     } catch (const std::exception& primary) {
         RecordPrimary(report, primary.what());
@@ -1228,12 +1251,17 @@ class V3Backend {
     std::wstring target = LabExePath(), nonTarget = NonTargetExePath();
     ScopedHandle targetPinned, nonTargetPinned;
     ULONGLONG activeStarted = 0;
+    cng::p0::listener::ListenerSession listeners{kV3Settings.executable_name};
 public:
     void Preflight() {
         VerifyLabOnlyPreconditions(target, nonTarget, targetPinned, nonTargetPinned);
+        listeners.Start();
     }
+    void VerifyListeners() const { listeners.Verify(); }
+    cng::p0::listener::ListenerStopReport StopListeners() noexcept { return listeners.Stop(); }
     cng::p0::PhaseExecution RunPhase(cng::p0::Phase phase) {
         V3Payload initial; initial.action = static_cast<DWORD>(phase);
+        initial.listener = listeners.Identity();
         if (phase == cng::p0::Phase::Active) activeStarted = GetTickCount64();
         const auto observed = cng::p0::native::Run(kV3Settings, initial);
         const bool expectedControlExit =
@@ -1262,6 +1290,30 @@ public:
             (observed.outcome == cng::p0::native::Outcome::WorkerError &&
              observed.worker_exit == 40 && observed.supervisor_exit == 33);
         return cng::p0::BindRecoveryEvidence(observed, expectedControlExit);
+    }
+    cng::p0::EventObservation ObserveEvents(const cng::p0::PhaseExecution& active) noexcept {
+        cng::p0::EventObservation report;
+        V3Payload initial; initial.action = 4;
+        initial.event_window = cng::p0::ActiveEventWindow(active);
+        if (!initial.event_window.valid) return report;
+        try {
+            auto budget = kV3Settings; budget.execution_ms = 5000; budget.cleanup_ms = 1000;
+            const auto observed = cng::p0::native::Run(budget, initial);
+            if (observed.payload_stable) report = observed.payload.events;
+            const bool expectedExit =
+                (observed.outcome == cng::p0::native::Outcome::Completed &&
+                 observed.worker_exit == 0 && observed.supervisor_exit == 0) ||
+                (observed.outcome == cng::p0::native::Outcome::WorkerError &&
+                 observed.worker_exit == 43 && observed.supervisor_exit == 33);
+            report.process = cng::p0::BindProcessEvidence(observed,
+                observed.payload_stable && observed.payload.completed != 0, expectedExit);
+        } catch (const cng::p0::native::Error& error) {
+            report.process.attempted = true;
+            report.process.error = error.code ? error.code : ERROR_INVALID_DATA;
+        } catch (...) {
+            report.process.attempted = true; report.process.error = ERROR_UNHANDLED_EXCEPTION;
+        }
+        return report;
     }
     std::uint64_t ActiveElapsedMs() const {
         const auto now = GetTickCount64();
@@ -1295,6 +1347,54 @@ void PrintRecoveryEvidence(const char* name, const cng::p0::RecoveryReport& repo
                   << " attempted=" << statuses[i].attempted << " error=" << statuses[i].error << '\n';
 }
 
+void PrintEventAppId(const cng::p0::EventAppId& appId) {
+    constexpr char digits[] = "0123456789ABCDEF";
+    for (std::size_t i = 0; i < appId.size && i < appId.bytes.size(); ++i) {
+        const auto value = appId.bytes[i];
+        std::cout << digits[value >> 4] << digits[value & 15];
+    }
+}
+void PrintEventEvidence(const cng::p0::EventObservation& report,
+                        const cng::p0::EventCorrelation& correlation) {
+    PrintProcessEvidence("existing_events", report.process);
+    std::cout << "A750P0_V3_EVENT_OBSERVATION count=" << report.count
+              << " complete=" << report.Complete() << " truncated=" << report.truncated
+              << " timed_out=" << report.timed_out << " malformed=" << report.malformed
+              << " collection_enabled=" << report.collection_enabled << " keyword_mask=" << report.keyword_mask
+              << " options_typed=" << report.options_typed << " options_unchanged=" << report.options_unchanged
+              << " window_start=" << report.window_start << " window_end=" << report.window_end << '\n';
+    std::cout << "A750P0_V3_EVENT_TARGET_APPID bytes=" << report.target_app_id.size << " hex=";
+    PrintEventAppId(report.target_app_id); std::cout << '\n';
+    for (std::size_t i = 0; i < report.count && i < report.records.size(); ++i) {
+        const auto& event = report.records[i];
+        std::cout << "A750P0_V3_EVENT_RECORD index=" << i << " type=" << event.raw_type
+                  << " flags=" << event.raw_flags << " fields=" << event.fields
+                  << " timestamp=" << event.timestamp << " filter_id=" << event.filter_id
+                  << " layer_id=" << event.layer_id << " direction=" << event.direction
+                  << " loopback=" << event.loopback << " ip_version=" << static_cast<unsigned>(event.ip_version)
+                  << " protocol=" << static_cast<unsigned>(event.protocol) << " remote_port=" << event.remote_port
+                  << " remote_v4=" << event.remote_v4 << " remote_v6=";
+        for (const auto value : event.remote_v6) std::cout << static_cast<unsigned>(value) << ':';
+        std::cout << " app_id_bytes=" << event.app_id.size << " app_id_hex=";
+        PrintEventAppId(event.app_id); std::cout << '\n';
+    }
+    const cng::p0::ApiStatus* statuses[] = {&report.engine_open, &report.app_id_query,
+        &report.collection_query, &report.keyword_query, &report.layer_v4_query, &report.layer_v6_query,
+        &report.enum_create, &report.enumeration, &report.collection_after_query, &report.keyword_after_query,
+        &report.enum_destroy, &report.engine_close};
+    const char* names[] = {"open", "app_id", "collection", "keywords", "layer_v4", "layer_v6",
+        "enum_create", "enum", "collection_after", "keywords_after", "enum_destroy", "close"};
+    for (std::size_t i = 0; i < 12; ++i)
+        std::cout << "A750P0_V3_EVENT_API=" << names[i] << " attempted=" << statuses[i]->attempted
+                  << " error=" << statuses[i]->error << '\n';
+    for (const auto& match : correlation.cases)
+        std::cout << "A750P0_V3_EVENT_MATCH invocation=" << match.invocation << " matches=" << match.matches
+                  << " code=" << static_cast<unsigned>(match.code) << " event_index=" << match.event_index << '\n';
+    std::cout << "A750P0_V3_DROP_METADATA_MATCHED=" << correlation.metadata_matched << '\n'
+              << "A750P0_V3_EVENT_PROCESS_IDENTITY_PROVED=False\n"
+              << "A750P0_V3_COMPLETE_FILTER_COVERAGE=False\n";
+}
+
 void PrintExperimentReport(const cng::p0::ExperimentReport& report) {
     std::cout << "A750P0_V3_PRIMARY=" << static_cast<unsigned>(report.primary)
               << " CLEANUP_FLAGS=" << report.cleanup_failures << '\n';
@@ -1321,6 +1421,7 @@ void PrintExperimentReport(const cng::p0::ExperimentReport& report) {
     for (std::size_t p = 0; p < report.phases.size(); ++p)
         PrintProcessEvidence(p == 0 ? "baseline" : p == 1 ? "active" : "recovered", report.phases[p].process);
     std::cout              << "A750P0_V3_BEHAVIOR_MATRIX_MATCHED=" << report.behavior_matrix_matched << '\n'
+              << "A750P0_V3_LISTENER_CHECKS_PASSED=" << report.listener_checks_passed << '\n'
               << "A750P0_V3_ACTIVE_TO_ABSENCE_MS=" << report.active_to_absence_ms << '\n'
               << "A750P0_V3_ATTRIBUTION_PROVED=False\n"
               << "A750P0_V3_LISTENER_IDENTITY_PROVED=False\n"
@@ -1334,6 +1435,12 @@ int wmain(int argc, wchar_t** argv) {
 #if defined(CNG_ENABLE_LAB_APPLY)
     try {
         int internalExit = 0;
+        if (argc > 1 && wcscmp(argv[1], L"--p0-listener") == 0) {
+            RequireHyperVGuest();
+            RequireNoLiveNetworkAdapters();
+            if (cng::p0::listener::ListenerSession::Dispatch(argc, argv, kV3Settings.executable_name, internalExit))
+                return internalExit;
+        }
         if (cng::p0::native::Dispatch<V3Payload>(argc, argv, kV3Settings, V3Worker, internalExit))
             return internalExit;
     } catch (const std::exception& error) {
@@ -1368,7 +1475,24 @@ int wmain(int argc, wchar_t** argv) {
     try {
         V3Backend backend;
         const auto report = cng::p0::RunThreePhases(backend);
+        const auto cleanup = backend.StopListeners();
+        // Existing-event observation occurs after recovery/cleanup; it cannot
+        // consume or postpone the active-to-absence safety budget.
+        const auto events = backend.ObserveEvents(report.phases[1]);
+        const auto correlation = cng::p0::CorrelateBlockedTargetDrops(report.phases[1], events);
         PrintExperimentReport(report);
+        PrintEventEvidence(events, correlation);
+        std::cout << "A750P0_V3_LISTENER_CLEANUP attempted=" << cleanup.attempted
+                  << " no_child_created=" << cleanup.no_child_created
+                  << " stopped=" << cleanup.process_stopped << " job_empty=" << cleanup.job_empty
+                  << " endpoints_released=" << cleanup.endpoints_released << " forced=" << cleanup.forced_termination
+                  << " exit=" << cleanup.exit_code << " signal_error=" << cleanup.signal_error
+                  << " terminate_error=" << cleanup.terminate_error << " wait_error=" << cleanup.wait_error
+                  << " job_error=" << cleanup.job_error << " close_error=" << cleanup.close_error
+                  << " service_error=" << cleanup.service_error << " socket_close_error=" << cleanup.socket_close_error
+                  << " winsock_cleanup_error=" << cleanup.winsock_cleanup_error
+                  << " endpoint_query_error=" << cleanup.endpoint_query_error << '\n';
+        if (!cleanup.Succeeded()) return 2;
         // Behavioral consistency alone is inconclusive until independent
         // filter attribution and listener identity are reviewed and observed.
         return report.behavior_matrix_matched ? 3 : 2;

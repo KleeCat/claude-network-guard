@@ -83,6 +83,28 @@ class V3CandidateContractTests(unittest.TestCase):
         self.assertIn('PrintRecoveryEvidence("initial", report.initial_absence);', self.source)
         self.assertIn('PrintRecoveryEvidence("final", report.final_absence);', self.source)
 
+    def test_owned_listener_gates_write_and_every_probe_and_has_explicit_cleanup(self):
+        worker = self.source[self.source.index("int V3Worker("):self.source.index("class V3Backend")]
+        self.assertLess(worker.index("VerifyOwnedListener(payload.listener"), worker.index("InstallTemporaryFilters("))
+        matrix = self.source[self.source.index("void RunWorkerMatrix("):self.source.index("int V3Worker(")]
+        self.assertEqual(matrix.count("VerifyOwnedListener("), 2)
+        self.assertLess(matrix.index("VerifyOwnedListener("), matrix.index("RunPinnedProbe("))
+        self.assertGreater(matrix.rindex("VerifyOwnedListener("), matrix.index("RunPinnedProbe("))
+        self.assertIn("void VerifyListeners() const { listeners.Verify(); }", self.source)
+        self.assertIn("const auto cleanup = backend.StopListeners();", self.source)
+        self.assertIn("if (!cleanup.Succeeded()) return 2;", self.source)
+
+    def test_existing_events_read_only_after_pipeline_and_listener_cleanup(self):
+        main = self.source[self.source.index("        V3Backend backend;"):]
+        self.assertLess(main.index("RunThreePhases(backend)"), main.index("backend.ObserveEvents("))
+        self.assertLess(main.index("backend.StopListeners()"), main.index("backend.ObserveEvents("))
+        self.assertIn("cng::p0::events::ObserveExistingEvents(target.c_str(),", self.source)
+        self.assertIn("cng::p0::CorrelateBlockedTargetDrops(report.phases[1], events)", self.source)
+        self.assertIn("EVENT_PROCESS_IDENTITY_PROVED=False", self.source)
+        self.assertIn("A750P0_V3_EVENT_RECORD index=", self.source)
+        self.assertIn("PrintEventAppId(report.target_app_id)", self.source)
+        self.assertIn("PrintEventAppId(event.app_id)", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
