@@ -1,6 +1,15 @@
 # V3 Writer-branch object-compilation review request — 2026-11-03 JST
 
-**Prepared proposal, not authorization. No Writer-enabled compilation has occurred.**
+**Object-compilation scope explicitly approved by the user on 2026-11-03 JST.**
+The user selected “授权” in response to this exact request. Approval covers only
+the temporary-copy cloud MSVC `/c` review and necessary source corrections/retests;
+it does not grant linking, execution, deployment, Guest access, WFP operations,
+network probes or audit changes. A732 remains `NOT_GRANTED`.
+
+The original proposal and original hashes are preserved below. The new manual
+`windows-v3-writer-object-review` job and `a750p0_v3_compile_review.py` implement
+this scope. At this approval-record commit, the first authorized compile result
+is still pending; later result records will identify each actual source revision.
 
 The remaining immediate integration check is syntax/type compilation of the V3
 Writer branch. Default-read-only compilation excludes that branch. Shared-module
