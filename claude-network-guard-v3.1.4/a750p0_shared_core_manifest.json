@@ -1,0 +1,37 @@
+{
+  "schema": "CNG_A750P0_SHARED_CORE_SOURCE_V1",
+  "sources": {
+    "a750p0_matrix.hpp": {
+      "sha256": "4FC07B9D4039A1250E2123D85B9BAE027C320643A0A49CD9D2F5D1E739786D32",
+      "bytes": 6779
+    },
+    "a750p0_matrix_test.cpp": {
+      "sha256": "5E18E9D39C8129AC8DBE20D7E57FE8046B372B6F276AC74AEA5B67B1AFB24FB0",
+      "bytes": 2698
+    },
+    "a750p0_sixkey_recovery.hpp": {
+      "sha256": "832B3A934B16C38B56BBDB45DD6046FFE6F4C1BBDC01657095F8FDCE8A70121B",
+      "bytes": 3870
+    },
+    "a750p0_sixkey_recovery_test.cpp": {
+      "sha256": "54311D4AAF147F7BB70571D5C3F2ABB638FA6240B8A3F5D442F1FD7CBE644145",
+      "bytes": 3505
+    },
+    "a750p0_sixkey_recovery_windows.hpp": {
+      "sha256": "64F613B49200C3BA747C62C4D955871038F69C8C4F32698A780E224CA21C5C83",
+      "bytes": 2169
+    },
+    "a750p0_sixkey_recovery_windows_compile.cpp": {
+      "sha256": "62D78405FC533492A097A6D9CD8D77241D6804596682E67A4ED097B4FE187852",
+      "bytes": 260
+    },
+    "a750p0_supervised_worker_windows.hpp": {
+      "sha256": "81803E03123BC1849DD49B4814B72043DEAA11CE2BEC81220C865BEFED9F2288",
+      "bytes": 19861
+    },
+    "a750p0_supervised_worker_fixture.cpp": {
+      "sha256": "09EFE3D2E8B72E68B407B5F8D3A681BE144435A631E170E7D9184958B9D08B3B",
+      "bytes": 5686
+    }
+  }
+}
