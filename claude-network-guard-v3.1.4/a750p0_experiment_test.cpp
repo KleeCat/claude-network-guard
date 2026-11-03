@@ -48,7 +48,46 @@ struct Fake {
         return phases[static_cast<std::size_t>(p)];}
     std::uint64_t ActiveElapsedMs(){calls.push_back(5);if(throw_clock)throw 4;return elapsed;}
 };
+struct FabricatedPayload {PhaseExecution phase{};RecoveryReport recovery{};int completed=1;};
+struct FabricatedRun {
+    FabricatedPayload payload{};
+    bool payload_stable=true,worker_exit_observed=true,job_empty=true;
+    std::uint32_t outcome=1,worker_exit=0,supervisor_exit=0;
+    std::uint32_t error=0,worker_error=0,supervisor_error=0,cleanup_error=0;
+};
 int main(){std::size_t count=0;
+    for(int failure=0;failure<10;++failure){
+        FabricatedRun observed;observed.payload.phase=Trace(Phase::Active);
+        observed.payload.recovery=Absent();bool expected_exit=true;
+        switch(failure){
+        case 0:observed.payload.completed=0;break;
+        case 1:observed.worker_exit=29;expected_exit=false;break;
+        case 2:observed.supervisor_exit=97;expected_exit=false;break;
+        case 3:observed.worker_error=123;break;
+        case 4:observed.supervisor_error=456;break;
+        case 5:observed.cleanup_error=789;break;
+        case 6:observed.error=13;break;
+        case 7:observed.payload_stable=false;break;
+        case 8:observed.worker_exit_observed=false;break;
+        case 9:observed.job_empty=false;break;}
+        const auto phase=BindPhaseEvidence(Phase::Active,observed,expected_exit);
+        const auto recovery=BindRecoveryEvidence(observed,expected_exit);
+        Check(!PhaseTraceMatches(phase,Phase::Active) && !recovery.AllAbsent());
+        Check(phase.process.worker_exit==observed.worker_exit &&
+            phase.process.supervisor_exit==observed.supervisor_exit && phase.process.error==observed.error &&
+            recovery.process.cleanup_error==observed.cleanup_error);
+        Check(phase.count==(observed.payload_stable?10u:0u));
+        Check(recovery.keys[3].query.attempted==observed.payload_stable);++count;
+    }
+    {FabricatedRun observed;observed.payload.phase=Trace(Phase::Active);
+     observed.payload.phase.close_error=5;observed.payload.phase.transaction_abort={true,6};
+     observed.payload.phase.primary_label[0]='E';observed.payload.completed=0;
+     auto phase=BindPhaseEvidence(Phase::Active,observed,false);
+     Check(phase.filter_ids[2]==103 && phase.close_error==5 && phase.transaction_abort.error==6 &&
+           phase.primary_label[0]=='E' && !phase.completed);++count;}
+    {FabricatedRun observed;observed.payload.phase=Trace(Phase::Active);observed.payload.recovery=Absent();
+     Check(PhaseTraceMatches(BindPhaseEvidence(Phase::Active,observed,true),Phase::Active) &&
+           BindRecoveryEvidence(observed,true).AllAbsent());++count;}
     {Fake f;auto r=RunThreePhases(f);Check(r.behavior_matrix_matched && r.primary==PipelineError::None &&
       !r.attribution_proved && !r.listener_identity_proved && !r.hard_deadline_proved && !r.production_authorized &&
       f.calls==std::vector<int>({0,1,2,3,1,5,4}));++count;}

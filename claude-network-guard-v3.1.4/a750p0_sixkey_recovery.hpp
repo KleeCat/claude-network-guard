@@ -19,6 +19,25 @@ inline constexpr std::array<KeySpec, 6> kSixKeys{{
     {ObjectKind::Filter, 0x14, 0x80320003u},
 }};
 struct ApiStatus { bool attempted = false; std::uint32_t error = 0; };
+// Raw process delivery evidence is separate from the API observations. A
+// stopped worker may have supplied useful partial observations before failing.
+struct ProcessEvidence {
+    bool attempted=false,payload_stable=false,completed=false;
+    bool worker_stopped=false,job_empty=false,expected_exit=false;
+    std::uint32_t outcome=0,worker_exit=0xFFFFFFFFu,supervisor_exit=0xFFFFFFFFu;
+    std::uint32_t error=0,worker_error=0,supervisor_error=0,cleanup_error=0;
+    bool VerifiedDelivery() const noexcept {
+        return attempted && payload_stable && completed && worker_stopped && job_empty &&
+               expected_exit && !error && !worker_error && !supervisor_error && !cleanup_error;
+    }
+};
+template<class Observed> ProcessEvidence BindProcessEvidence(const Observed& observed,
+        bool completed,bool expected_exit) noexcept {
+    return {true,observed.payload_stable,completed,observed.worker_exit_observed,
+            observed.job_empty,expected_exit,static_cast<std::uint32_t>(observed.outcome),
+            observed.worker_exit,observed.supervisor_exit,observed.error,
+            observed.worker_error,observed.supervisor_error,observed.cleanup_error};
+}
 struct KeyObservation {
     ObjectKind kind = ObjectKind::Provider;
     std::uint8_t suffix = 0;
@@ -27,10 +46,12 @@ struct KeyObservation {
     bool result_returned = false;
 };
 struct RecoveryReport {
+    ProcessEvidence process{};
     ApiStatus engine_open{}, snapshot_begin{}, snapshot_end{}, engine_close{};
     bool engine_returned = false;
     std::array<KeyObservation, 6> keys{};
     bool AllAbsent() const noexcept {
+        if (process.attempted && !process.VerifiedDelivery()) return false;
         if (!engine_open.attempted || engine_open.error || !engine_returned ||
             !snapshot_begin.attempted || snapshot_begin.error ||
             !snapshot_end.attempted || snapshot_end.error ||

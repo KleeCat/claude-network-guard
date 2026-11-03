@@ -76,6 +76,13 @@ class V3CandidateContractTests(unittest.TestCase):
         manifest = json.loads((ROOT / "a732_wfp_guest_approval_manifest.json").read_text())
         self.assertEqual(manifest["authorization"]["state"], "NOT_GRANTED")
 
+    def test_actual_adapter_preserves_partial_stable_evidence_and_both_snapshots(self):
+        self.assertIn("return cng::p0::BindPhaseEvidence(phase, observed, expectedControlExit);", self.source)
+        self.assertIn("return cng::p0::BindRecoveryEvidence(observed, expectedControlExit);", self.source)
+        self.assertNotIn("A750P0_PHASE_PAYLOAD_NOT_STABLE_AFTER_EXIT", self.source)
+        self.assertIn('PrintRecoveryEvidence("initial", report.initial_absence);', self.source)
+        self.assertIn('PrintRecoveryEvidence("final", report.final_absence);', self.source)
+
 
 if __name__ == "__main__":
     unittest.main()

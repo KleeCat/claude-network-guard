@@ -1236,29 +1236,12 @@ public:
         V3Payload initial; initial.action = static_cast<DWORD>(phase);
         if (phase == cng::p0::Phase::Active) activeStarted = GetTickCount64();
         const auto observed = cng::p0::native::Run(kV3Settings, initial);
-        if (!observed.payload_stable || !observed.payload.completed)
-            throw std::runtime_error("A750P0_PHASE_PAYLOAD_NOT_STABLE_AFTER_EXIT");
-        auto result = observed.payload.phase;
-        result.process_stopped = observed.worker_exit_observed;
-        result.job_empty = observed.job_empty;
-        result.worker_error = observed.worker_error;
-        result.supervisor_error = observed.supervisor_error;
-        result.cleanup_error = observed.cleanup_error;
-        if (observed.outcome != cng::p0::native::Outcome::Completed &&
-            observed.outcome != cng::p0::native::Outcome::WorkerError)
-            result.supervisor_error = result.supervisor_error ? result.supervisor_error : WAIT_TIMEOUT;
         const bool expectedControlExit =
             (observed.outcome == cng::p0::native::Outcome::Completed &&
              observed.worker_exit == 0 && observed.supervisor_exit == 0) ||
             (observed.outcome == cng::p0::native::Outcome::WorkerError &&
              observed.worker_exit == 42 && observed.supervisor_exit == 33);
-        if (!expectedControlExit)
-            result.supervisor_error = result.supervisor_error ? result.supervisor_error : ERROR_INVALID_DATA;
-        if (observed.worker_exit != 0 && observed.worker_exit != 42)
-            result.worker_error = result.worker_error ? result.worker_error : observed.worker_exit;
-        if (observed.worker_exit == 42 && result.completed && !result.close_error)
-            result.worker_error = result.worker_error ? result.worker_error : 42;
-        return result;
+        return cng::p0::BindPhaseEvidence(phase, observed, expectedControlExit);
     }
     cng::p0::RecoveryReport ObserveRecovery() {
         V3Payload initial; initial.action = 3;
@@ -1273,14 +1256,12 @@ public:
                 (std::min)(static_cast<DWORD>(5000), remaining - static_cast<DWORD>(1000)) : 1000;
         }
         const auto observed = cng::p0::native::Run(budget, initial);
-        if (!observed.payload_stable || !observed.payload.completed ||
-            observed.worker_error || observed.supervisor_error || observed.cleanup_error ||
-            !((observed.outcome == cng::p0::native::Outcome::Completed &&
-               observed.worker_exit == 0 && observed.supervisor_exit == 0) ||
-              (observed.outcome == cng::p0::native::Outcome::WorkerError &&
-               observed.worker_exit == 40 && observed.supervisor_exit == 33)))
-            throw std::runtime_error("A750P0_INDEPENDENT_RECOVERY_PROCESS_UNVERIFIED");
-        return observed.payload.recovery;
+        const bool expectedControlExit =
+            (observed.outcome == cng::p0::native::Outcome::Completed &&
+             observed.worker_exit == 0 && observed.supervisor_exit == 0) ||
+            (observed.outcome == cng::p0::native::Outcome::WorkerError &&
+             observed.worker_exit == 40 && observed.supervisor_exit == 33);
+        return cng::p0::BindRecoveryEvidence(observed, expectedControlExit);
     }
     std::uint64_t ActiveElapsedMs() const {
         const auto now = GetTickCount64();
@@ -1289,6 +1270,30 @@ public:
         return now - activeStarted;
     }
 };
+
+void PrintProcessEvidence(const char* name, const cng::p0::ProcessEvidence& process) {
+    std::cout << "A750P0_V3_PROCESS=" << name << " attempted=" << process.attempted
+              << " payload_stable=" << process.payload_stable << " completed=" << process.completed
+              << " stopped=" << process.worker_stopped << " job_empty=" << process.job_empty
+              << " expected_exit=" << process.expected_exit << " outcome=" << process.outcome
+              << " worker_exit=" << process.worker_exit << " supervisor_exit=" << process.supervisor_exit
+              << " error=" << process.error << " worker_error=" << process.worker_error
+              << " supervisor_error=" << process.supervisor_error << " cleanup_error=" << process.cleanup_error << '\n';
+}
+void PrintRecoveryEvidence(const char* name, const cng::p0::RecoveryReport& report) {
+    PrintProcessEvidence(name, report.process);
+    for (std::size_t i = 0; i < report.keys.size(); ++i) {
+        const auto& key = report.keys[i];
+        std::cout << "A750P0_V3_RECOVERY=" << name << " key=" << i << " attempted=" << key.query.attempted
+                  << " state=" << static_cast<unsigned>(key.state) << " error=" << key.query.error
+                  << " result_returned=" << key.result_returned << '\n';
+    }
+    const cng::p0::ApiStatus statuses[] = {report.engine_open, report.snapshot_begin, report.snapshot_end, report.engine_close};
+    const char* names[] = {"engine_open", "snapshot_begin", "snapshot_end", "engine_close"};
+    for (std::size_t i = 0; i < 4; ++i)
+        std::cout << "A750P0_V3_RECOVERY=" << name << " api=" << names[i]
+                  << " attempted=" << statuses[i].attempted << " error=" << statuses[i].error << '\n';
+}
 
 void PrintExperimentReport(const cng::p0::ExperimentReport& report) {
     std::cout << "A750P0_V3_PRIMARY=" << static_cast<unsigned>(report.primary)
@@ -1311,16 +1316,11 @@ void PrintExperimentReport(const cng::p0::ExperimentReport& report) {
                       << " exit=" << probe.exit_code << " output_bytes=" << probe.output_size << '\n';
         }
     }
-    for (std::size_t i = 0; i < report.final_absence.keys.size(); ++i) {
-        const auto& key = report.final_absence.keys[i];
-        std::cout << "A750P0_V3_RECOVERY_KEY=" << i << " attempted=" << key.query.attempted
-                  << " state=" << static_cast<unsigned>(key.state) << " error=" << key.query.error << '\n';
-    }
-    std::cout << "A750P0_V3_RECOVERY_OPEN_ERROR=" << report.final_absence.engine_open.error
-              << " SNAPSHOT_BEGIN_ERROR=" << report.final_absence.snapshot_begin.error
-              << " SNAPSHOT_END_ERROR=" << report.final_absence.snapshot_end.error
-              << " ENGINE_CLOSE_ERROR=" << report.final_absence.engine_close.error << '\n'
-              << "A750P0_V3_BEHAVIOR_MATRIX_MATCHED=" << report.behavior_matrix_matched << '\n'
+    PrintRecoveryEvidence("initial", report.initial_absence);
+    PrintRecoveryEvidence("final", report.final_absence);
+    for (std::size_t p = 0; p < report.phases.size(); ++p)
+        PrintProcessEvidence(p == 0 ? "baseline" : p == 1 ? "active" : "recovered", report.phases[p].process);
+    std::cout              << "A750P0_V3_BEHAVIOR_MATRIX_MATCHED=" << report.behavior_matrix_matched << '\n'
               << "A750P0_V3_ACTIVE_TO_ABSENCE_MS=" << report.active_to_absence_ms << '\n'
               << "A750P0_V3_ATTRIBUTION_PROVED=False\n"
               << "A750P0_V3_LISTENER_IDENTITY_PROVED=False\n"

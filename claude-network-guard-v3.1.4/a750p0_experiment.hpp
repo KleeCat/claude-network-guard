@@ -11,6 +11,7 @@ struct ProbeRecord {
     std::array<char,1024> output{};
 };
 struct PhaseExecution {
+    ProcessEvidence process{};
     Phase phase=Phase::Baseline;
     bool completed=false,process_stopped=false,job_empty=false;
     bool close_attempted=false;
@@ -21,6 +22,31 @@ struct PhaseExecution {
     std::array<ProbeRecord,10> records{};
     std::array<char,256> primary_label{};
 };
+// Copy only independently stable payloads, including incomplete ones. Never
+// turn an abnormal exit into an exception that erases prior API/probe evidence.
+template<class Observed> PhaseExecution BindPhaseEvidence(Phase expected,
+        const Observed& observed,bool expected_exit) noexcept {
+    PhaseExecution result;
+    result.phase=expected;
+    if(observed.payload_stable) result=observed.payload.phase;
+    result.process=BindProcessEvidence(observed,
+        observed.payload_stable && observed.payload.completed!=0,expected_exit);
+    result.process_stopped=observed.worker_exit_observed;
+    result.job_empty=observed.job_empty;
+    result.worker_error=observed.worker_error;
+    result.supervisor_error=observed.supervisor_error;
+    result.cleanup_error=observed.cleanup_error;
+    if(!result.process.VerifiedDelivery()) result.completed=false;
+    return result;
+}
+template<class Observed> RecoveryReport BindRecoveryEvidence(const Observed& observed,
+        bool expected_exit) noexcept {
+    RecoveryReport result;
+    if(observed.payload_stable) result=observed.payload.recovery;
+    result.process=BindProcessEvidence(observed,
+        observed.payload_stable && observed.payload.completed!=0,expected_exit);
+    return result;
+}
 enum class PipelineError : std::uint32_t {
     None,Preflight,InitialAbsence,Baseline,Active,Close,Recovery,Deadline,Recovered
 };
@@ -42,6 +68,7 @@ struct ExperimentReport {
 };
 inline bool PhaseTraceMatches(const PhaseExecution& trace,Phase expected) noexcept {
     if(static_cast<std::uint32_t>(expected)>=3 || trace.phase!=expected || trace.primary_label[0] ||
+       (trace.process.attempted && !trace.process.VerifiedDelivery()) ||
        !trace.completed || !trace.process_stopped || !trace.job_empty ||
        trace.worker_error || trace.supervisor_error || trace.cleanup_error ||
        trace.transaction_abort.attempted || trace.count!=10) return false;
