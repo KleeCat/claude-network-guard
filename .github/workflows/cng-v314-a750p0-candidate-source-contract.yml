@@ -1,5 +1,6 @@
 # Manual-only checks; the separately authorized Writer review produces only a temporary object.
-# No Writer executable may be linked, executed, uploaded or deployed.
+# The separate link-review job is disabled pending a new explicit grant.
+# No Writer executable may be executed, uploaded or deployed.
 name: CNG A750 P0 corrected-candidate source contract
 on:
   workflow_dispatch:
@@ -20,7 +21,7 @@ jobs:
           set -eu
           cd claude-network-guard-v3.1.4
           python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750p0_source_only_supervisor_model test_a750p0_supervisor_windows_source_audit test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
-          python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract test_a750p0_v3_compile_review
+          python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract test_a750p0_v3_compile_review test_a750p0_v3_link_review test_a750p0_v3_link_workflow
           python3 -B a732_wfp_guest_approval_gate.py
           cd ..
           python3 - <<'PY'
@@ -76,6 +77,15 @@ jobs:
           } finally { Pop-Location }
           if ($LASTEXITCODE -ne 0) { throw 'P0G4_SYNTHETIC_WATCHDOG_TEST_FAILED' }
           Write-Host 'P0G4_SYNTHETIC_TEMPFILE_WATCHDOG_TESTS_PASSED=True'
+      - name: Test pending link review with fabricated files and imports only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location 'claude-network-guard-v3.1.4'
+          try { & python -B -m unittest -v test_a750p0_v3_link_review test_a750p0_v3_link_workflow }
+          finally { Pop-Location }
+          if ($LASTEXITCODE -ne 0) { throw 'PENDING_LINK_REVIEW_SCOPE_TEST_FAILED' }
+          Write-Host 'V3_LINK_REVIEW_PREPARATION_TESTED_NOT_LINKED=True'
       - name: Locate MSVC
         shell: pwsh
         run: |
@@ -418,6 +428,66 @@ jobs:
           & git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'SUPERVISOR_SOURCE_TREE_CHANGED' }
 
+
+  windows-v3-writer-link-review:
+    # Preparation only. Enabling this and the helper's grant requires approval.
+    if: ${{ false }}
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare the separately approved pinned temporary source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_v3_link_review.py prepare
+          if ($LASTEXITCODE -ne 0) { throw 'V3_LINK_REVIEW_PREPARATION_FAILED' }
+      - name: Locate Microsoft compiler and linker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'V3_LINK_REVIEW_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'V3_LINK_REVIEW_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "V3_LINK_REVIEW_VCVARS=$setup" -Encoding utf8
+      - name: Compile and link the temporary Writer without execution
+        shell: cmd
+        run: |
+          @echo off
+          call "%V3_LINK_REVIEW_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          cl /nologo /W4 /WX /EHsc /std:c++17 /c /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /Fo:"%RUNNER_TEMP%\cng-a750p0-v3-pending-link-review\writer-review.obj" "%RUNNER_TEMP%\cng-a750p0-v3-pending-link-review\wfp_lab\CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V3.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /MANIFEST:EMBED /OUT:"%RUNNER_TEMP%\cng-a750p0-v3-pending-link-review\writer-review.exe" "%RUNNER_TEMP%\cng-a750p0-v3-pending-link-review\writer-review.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\cng-a750p0-v3-pending-link-review\writer-review.exe" > "%RUNNER_TEMP%\cng-a750p0-v3-pending-link-review\writer-imports.txt"
+          if errorlevel 1 exit /b 1
+      - name: Verify linked format imports and unchanged tracked source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_v3_link_review.py verify
+          if ($LASTEXITCODE -ne 0) { throw 'V3_LINK_REVIEW_POSTCHECK_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'V3_LINK_REVIEW_TRACKED_SOURCE_CHANGED' }
+      - name: Remove only the owned temporary source object executable and import list
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_v3_link_review.py cleanup
+          if ($LASTEXITCODE -ne 0) { throw 'V3_LINK_REVIEW_CLEANUP_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'V3_LINK_REVIEW_TRACKED_SOURCE_CHANGED' }
 
   windows-v3-writer-object-review:
     needs: static-contracts-and-approval-guard
