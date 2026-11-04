@@ -18,7 +18,7 @@ import struct
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = "a750p0_shared_core_manifest.json"
-MANIFEST_SHA256 = "624FDE8C04628ABFED70E0620BED4646655C1ECAFA35DC7B0E6A41860B3D25E8"
+MANIFEST_SHA256 = "8B009503F8346547BC8B563B5F8D7B1419FEA3A0925E7D4F783EA23363281F79"
 CANDIDATE = "wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V3.cpp"
 BARRIER = (b"#error CNG_A750P0_WRITER_NOT_READY: V3 integration is not writer-compiled, "
            b"runtime-reviewed, or authorized; hard deadline and attribution remain unproved.\n")

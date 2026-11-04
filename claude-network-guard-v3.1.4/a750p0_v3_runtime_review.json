@@ -1,0 +1,522 @@
+{
+  "schema": "A750P0_V3_RUNTIME_REVIEW_V1",
+  "authorization": {
+    "state": "NOT_GRANTED",
+    "decision_token": null,
+    "authorizing_human": null,
+    "approved_scope_digest": null,
+    "automatic_execution_allowed": false
+  },
+  "inputs": {
+    "manifest_path": "a750p0_shared_core_manifest.json",
+    "manifest_sha256": "8B009503F8346547BC8B563B5F8D7B1419FEA3A0925E7D4F783EA23363281F79",
+    "candidate_path": "wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V3.cpp",
+    "input_count": 17,
+    "tracked_writer_barrier_retained": true,
+    "runtime_artifact_identity": null
+  },
+  "environment": {
+    "vm_id": "4fd64c9b-5e10-401a-a834-d3996200e315",
+    "vm_name": "CNG-A7-Disposable-Offline-20261028",
+    "baseline_checkpoint_id": "b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f",
+    "baseline_checkpoint_name": "A7-Clean-Win11-Offline-Baseline",
+    "original_vm_name": "CNG-WFP-Lab",
+    "original_checkpoint_id": "ab477f2d-9128-49e1-925b-4986a78e5d5b",
+    "expected_guest_computer_name": "DESKTOP-PKUS0NG",
+    "expected_guest_build": 26300,
+    "expected_guest_timezone": "China Standard Time",
+    "required_host_vm_adapter_count": 0,
+    "required_guest_physical_adapter_count": 0,
+    "expected_original_vm_state": "Off",
+    "fresh_host_and_guest_guards": null,
+    "fresh_guest_clock_utc": null,
+    "fresh_guest_timezone": null
+  },
+  "identities": [
+    {
+      "id": "TARGET",
+      "guest_path_template": "%LOCALAPPDATA%\\CNG-A750-ReadOnlyBuild\\CNG-LabProbe.exe",
+      "exe_sha256": "9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF",
+      "appid_sha256": "B16C81C7B49386963A655DEA4A6929C88F95833141D0793A7672E0C10983C802",
+      "appid_bytes": 184
+    },
+    {
+      "id": "NONTARGET",
+      "guest_path_template": "%LOCALAPPDATA%\\CNG-A750L-NonTarget-L1\\CNG-NonTargetProbe.exe",
+      "exe_sha256": "E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE",
+      "appid_sha256": "8583AF65FC9A0EC6C806A5DC698529B9A1D5DF0D92B2F9DEDF635EC23E5679A2",
+      "appid_bytes": 196
+    }
+  ],
+  "wfp": {
+    "session": "FWPM_SESSION_FLAG_DYNAMIC",
+    "persistent_objects": false,
+    "provider_guid": "a7503220-7a32-4d00-8000-000000000001",
+    "sublayer_guid": "a7503220-7a32-4d00-8000-000000000002",
+    "sublayer_weight": 256,
+    "filters": [
+      {
+        "key": "a7503220-7a32-4d00-8000-000000000011",
+        "layer": "FWPM_LAYER_ALE_AUTH_CONNECT_V4",
+        "action": "FWP_ACTION_BLOCK",
+        "flags": 0,
+        "weight_type": "FWP_EMPTY",
+        "conditions": [
+          {
+            "field": "FWPM_CONDITION_ALE_APP_ID",
+            "match": "FWP_MATCH_EQUAL",
+            "value": "TARGET_APPID"
+          },
+          {
+            "field": "FWPM_CONDITION_IP_REMOTE_ADDRESS",
+            "match": "FWP_MATCH_NOT_EQUAL",
+            "value": "127.0.0.1"
+          }
+        ]
+      },
+      {
+        "key": "a7503220-7a32-4d00-8000-000000000012",
+        "layer": "FWPM_LAYER_ALE_AUTH_CONNECT_V4",
+        "action": "FWP_ACTION_BLOCK",
+        "flags": 0,
+        "weight_type": "FWP_EMPTY",
+        "conditions": [
+          {
+            "field": "FWPM_CONDITION_ALE_APP_ID",
+            "match": "FWP_MATCH_EQUAL",
+            "value": "TARGET_APPID"
+          },
+          {
+            "field": "FWPM_CONDITION_IP_REMOTE_PORT",
+            "match": "FWP_MATCH_NOT_EQUAL",
+            "value": 7898
+          }
+        ]
+      },
+      {
+        "key": "a7503220-7a32-4d00-8000-000000000013",
+        "layer": "FWPM_LAYER_ALE_AUTH_CONNECT_V4",
+        "action": "FWP_ACTION_BLOCK",
+        "flags": 0,
+        "weight_type": "FWP_EMPTY",
+        "conditions": [
+          {
+            "field": "FWPM_CONDITION_ALE_APP_ID",
+            "match": "FWP_MATCH_EQUAL",
+            "value": "TARGET_APPID"
+          },
+          {
+            "field": "FWPM_CONDITION_IP_PROTOCOL",
+            "match": "FWP_MATCH_NOT_EQUAL",
+            "value": 6
+          }
+        ]
+      },
+      {
+        "key": "a7503220-7a32-4d00-8000-000000000014",
+        "layer": "FWPM_LAYER_ALE_AUTH_CONNECT_V6",
+        "action": "FWP_ACTION_BLOCK",
+        "flags": 0,
+        "weight_type": "FWP_EMPTY",
+        "conditions": [
+          {
+            "field": "FWPM_CONDITION_ALE_APP_ID",
+            "match": "FWP_MATCH_EQUAL",
+            "value": "TARGET_APPID"
+          }
+        ]
+      }
+    ],
+    "prewrite_sixkey_absence": null,
+    "numeric_filter_ids": null,
+    "numeric_layer_ids": null,
+    "committed_readback": null,
+    "final_sixkey_absence": null
+  },
+  "traffic": {
+    "fixed_endpoints": [
+      {
+        "id": "TCP4_PROXY_7898",
+        "transport": "TCP",
+        "address": "127.0.0.1",
+        "port": 7898,
+        "expected_active_target": "PASS_EXPECTED"
+      },
+      {
+        "id": "TCP4_OTHERPORT_7899",
+        "transport": "TCP",
+        "address": "127.0.0.1",
+        "port": 7899,
+        "expected_active_target": "BLOCK_EXPECTED"
+      },
+      {
+        "id": "UDP4_7898",
+        "transport": "UDP",
+        "address": "127.0.0.1",
+        "port": 7898,
+        "expected_active_target": "BLOCK_EXPECTED"
+      },
+      {
+        "id": "TCP6_7898",
+        "transport": "TCP",
+        "address": "::1",
+        "port": 7898,
+        "expected_active_target": "BLOCK_EXPECTED"
+      },
+      {
+        "id": "UDP6_7898",
+        "transport": "UDP",
+        "address": "::1",
+        "port": 7898,
+        "expected_active_target": "BLOCK_EXPECTED"
+      }
+    ],
+    "phase_order": [
+      "BASELINE",
+      "ACTIVE",
+      "RECOVERED"
+    ],
+    "identity_order": [
+      "TARGET",
+      "NONTARGET"
+    ],
+    "planned_invocations": [
+      {
+        "invocation_id": "BASELINE_TARGET_TCP4_PROXY_7898",
+        "phase": "BASELINE",
+        "identity": "TARGET",
+        "case_id": "TCP4_PROXY_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_NONTARGET_TCP4_PROXY_7898",
+        "phase": "BASELINE",
+        "identity": "NONTARGET",
+        "case_id": "TCP4_PROXY_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_TARGET_TCP4_OTHERPORT_7899",
+        "phase": "BASELINE",
+        "identity": "TARGET",
+        "case_id": "TCP4_OTHERPORT_7899",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_NONTARGET_TCP4_OTHERPORT_7899",
+        "phase": "BASELINE",
+        "identity": "NONTARGET",
+        "case_id": "TCP4_OTHERPORT_7899",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_TARGET_UDP4_7898",
+        "phase": "BASELINE",
+        "identity": "TARGET",
+        "case_id": "UDP4_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_NONTARGET_UDP4_7898",
+        "phase": "BASELINE",
+        "identity": "NONTARGET",
+        "case_id": "UDP4_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_TARGET_TCP6_7898",
+        "phase": "BASELINE",
+        "identity": "TARGET",
+        "case_id": "TCP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_NONTARGET_TCP6_7898",
+        "phase": "BASELINE",
+        "identity": "NONTARGET",
+        "case_id": "TCP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_TARGET_UDP6_7898",
+        "phase": "BASELINE",
+        "identity": "TARGET",
+        "case_id": "UDP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "BASELINE_NONTARGET_UDP6_7898",
+        "phase": "BASELINE",
+        "identity": "NONTARGET",
+        "case_id": "UDP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_TARGET_TCP4_PROXY_7898",
+        "phase": "ACTIVE",
+        "identity": "TARGET",
+        "case_id": "TCP4_PROXY_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_NONTARGET_TCP4_PROXY_7898",
+        "phase": "ACTIVE",
+        "identity": "NONTARGET",
+        "case_id": "TCP4_PROXY_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_TARGET_TCP4_OTHERPORT_7899",
+        "phase": "ACTIVE",
+        "identity": "TARGET",
+        "case_id": "TCP4_OTHERPORT_7899",
+        "expected_outcome": "BLOCK_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_NONTARGET_TCP4_OTHERPORT_7899",
+        "phase": "ACTIVE",
+        "identity": "NONTARGET",
+        "case_id": "TCP4_OTHERPORT_7899",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_TARGET_UDP4_7898",
+        "phase": "ACTIVE",
+        "identity": "TARGET",
+        "case_id": "UDP4_7898",
+        "expected_outcome": "BLOCK_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_NONTARGET_UDP4_7898",
+        "phase": "ACTIVE",
+        "identity": "NONTARGET",
+        "case_id": "UDP4_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_TARGET_TCP6_7898",
+        "phase": "ACTIVE",
+        "identity": "TARGET",
+        "case_id": "TCP6_7898",
+        "expected_outcome": "BLOCK_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_NONTARGET_TCP6_7898",
+        "phase": "ACTIVE",
+        "identity": "NONTARGET",
+        "case_id": "TCP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_TARGET_UDP6_7898",
+        "phase": "ACTIVE",
+        "identity": "TARGET",
+        "case_id": "UDP6_7898",
+        "expected_outcome": "BLOCK_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "ACTIVE_NONTARGET_UDP6_7898",
+        "phase": "ACTIVE",
+        "identity": "NONTARGET",
+        "case_id": "UDP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_TARGET_TCP4_PROXY_7898",
+        "phase": "RECOVERED",
+        "identity": "TARGET",
+        "case_id": "TCP4_PROXY_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_NONTARGET_TCP4_PROXY_7898",
+        "phase": "RECOVERED",
+        "identity": "NONTARGET",
+        "case_id": "TCP4_PROXY_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_TARGET_TCP4_OTHERPORT_7899",
+        "phase": "RECOVERED",
+        "identity": "TARGET",
+        "case_id": "TCP4_OTHERPORT_7899",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_NONTARGET_TCP4_OTHERPORT_7899",
+        "phase": "RECOVERED",
+        "identity": "NONTARGET",
+        "case_id": "TCP4_OTHERPORT_7899",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_TARGET_UDP4_7898",
+        "phase": "RECOVERED",
+        "identity": "TARGET",
+        "case_id": "UDP4_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_NONTARGET_UDP4_7898",
+        "phase": "RECOVERED",
+        "identity": "NONTARGET",
+        "case_id": "UDP4_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_TARGET_TCP6_7898",
+        "phase": "RECOVERED",
+        "identity": "TARGET",
+        "case_id": "TCP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_NONTARGET_TCP6_7898",
+        "phase": "RECOVERED",
+        "identity": "NONTARGET",
+        "case_id": "TCP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_TARGET_UDP6_7898",
+        "phase": "RECOVERED",
+        "identity": "TARGET",
+        "case_id": "UDP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      },
+      {
+        "invocation_id": "RECOVERED_NONTARGET_UDP6_7898",
+        "phase": "RECOVERED",
+        "identity": "NONTARGET",
+        "case_id": "UDP6_7898",
+        "expected_outcome": "PASS_EXPECTED",
+        "run_state": "NOT_RUN",
+        "evidence_state": "NOT_OBSERVED"
+      }
+    ],
+    "planned_call_count": 30,
+    "actual_call_count": 0,
+    "listener_ownership": "EXACT_SELF_IMAGE_PID_CREATION_TIME_AND_ENDPOINT_TABLES",
+    "listener_cleanup": "EXACT_PROCESS_EXIT_JOB_EMPTY_AND_ALL_TCP_UDP_ENDPOINT_ROWS",
+    "additional_addresses_allowed": false,
+    "external_egress_allowed": false
+  },
+  "timing": {
+    "per_probe_maximum_ms": 8000,
+    "worker_execution_ms": 50000,
+    "cleanup_reserve_ms": 10000,
+    "requested_active_to_absence_bound_ms": 60000,
+    "hard_deadline_proved": false,
+    "ten_maximum_probe_budgets_fit": false,
+    "admission": "MIN_8000_AND_REMAINING_EXECUTION_BUDGET",
+    "incomplete_calls_remain_incomplete": true
+  },
+  "evidence": {
+    "run_state": "NOT_RUN",
+    "behavior_matrix": null,
+    "raw_probe_outputs": null,
+    "process_identity_evidence": null,
+    "close_attempt_and_completion": null,
+    "independent_cleanup_evidence": null,
+    "listener_cleanup_evidence": null,
+    "existing_event_metadata_matches": null,
+    "event_collection_or_audit_changes_allowed": false,
+    "independent_pid_attribution_proved": false,
+    "address_mismatch_rule_covered": false,
+    "production_state": "NO_GO",
+    "historical_policy_digest": {
+      "sha256": "5AFC384A8E43B97DD2CBF4B437E5B46EC35575F782EF76AE5ACC5B1A872B2473",
+      "scope": "SIX_POLICY_COLLECTIONS_AND_NETEVENTS_OPTION_FINGERPRINT",
+      "fresh_for_this_run": false,
+      "full_wfp_state_hash": false
+    },
+    "fresh_policy_digest_before": null,
+    "fresh_policy_digest_after": null,
+    "postrun_evidence": null
+  },
+  "operation_protocol": {
+    "writer_image_name": "CNG-A750P0-Candidate-V3.exe",
+    "arguments": [
+      "--lab-apply"
+    ],
+    "environment_name": "CNG_VM_LAB",
+    "environment_value": "I_ACKNOWLEDGE_ISOLATED_VM",
+    "exact_stdin_confirmation": "A750 P0 DRAFT - NOT APPROVED - NO RUN",
+    "build_in_disposable_guest_only": true,
+    "cloud_writer_artifact_reuse_allowed": false,
+    "automatic_snapshot_restore_allowed": false,
+    "unrelated_process_termination_allowed": false,
+    "additional_failure_injection_allowed": false
+  },
+  "readiness": {
+    "state": "PREPARED_REQUIRES_EXPLICIT_RUNTIME_APPROVAL",
+    "static_checks_are_runtime_permission": false,
+    "required_before_execution": [
+      "EXPLICIT_HUMAN_RUNTIME_SCOPE_APPROVAL",
+      "EXACT_OPERATION_PACKAGE_BINDING",
+      "FRESH_HOST_AND_GUEST_ISOLATION_GUARDS",
+      "FRESH_PROBE_AND_APPID_IDENTITIES",
+      "FRESH_LIVE_SIXKEY_ABSENCE",
+      "INDEPENDENT_HOST_RESCUE_AND_EVIDENCE_CAPTURE"
+    ],
+    "operation_package_binding": null
+  }
+}

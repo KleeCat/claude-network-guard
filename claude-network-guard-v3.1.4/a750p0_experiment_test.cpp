@@ -1,6 +1,7 @@
 #include "a750p0_experiment.hpp"
 #include <algorithm>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <vector>
 using namespace cng::p0;
@@ -58,6 +59,28 @@ struct FabricatedRun {
     std::uint32_t error=0,worker_error=0,supervisor_error=0,cleanup_error=0;
 };
 int main(){std::size_t count=0;
+    for(int example=0;example<5;++example) {
+        ProbeRecord probe;probe.invocation=12;probe.process_id=123;probe.process_created=100;
+        probe.started_utc=101;probe.finished_utc=102;probe.exit_code=1;
+        std::fill(probe.output.begin(),probe.output.end(),static_cast<char>(0xFF));
+        const char binary[]={'A','\r','\n','\0',static_cast<char>(0x80)};
+        if(example==0){std::copy(std::begin(binary),std::end(binary),probe.output.begin());probe.output_size=5;}
+        if(example==1)probe.output_size=1024;
+        if(example==2)probe.output_size=1025;
+        if(example==3)probe.output_size=0;
+        if(example==4){probe=Trace(Phase::Active).records[2];}
+        std::ostringstream out;
+        const bool valid=WriteProbeRecord(out,1,probe);const auto text=out.str();
+        Check(valid==(example==0||example==1||example==4));
+        const auto start=text.find(" output_hex=");Check(start!=std::string::npos);
+        const auto hex=text.substr(start+12,text.size()-start-13);
+        const auto encoded=std::min<std::size_t>(probe.output_size,probe.output.size());
+        Check(hex.size()==encoded*2 && text.back()=='\n' && std::count(text.begin(),text.end(),'\n')==1);
+        for(std::size_t i=0;i<encoded;++i)
+            Check(std::stoul(hex.substr(i*2,2),nullptr,16)==static_cast<unsigned char>(probe.output[i]));
+        if(example==0)Check(hex=="410D0A0080");
+        Check(text.find(" output_complete="+std::string(valid?"1":"0"))!=std::string::npos);++count;
+    }
     for(int failure=0;failure<10;++failure){
         FabricatedRun observed;observed.payload.phase=Trace(Phase::Active);
         observed.payload.recovery=Absent();bool expected_exit=true;

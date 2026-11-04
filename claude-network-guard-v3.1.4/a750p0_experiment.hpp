@@ -2,6 +2,7 @@
 // Actual parent sequencing shared by V3 and the in-memory backend tests.
 #include "a750p0_matrix.hpp"
 #include "a750p0_sixkey_recovery.hpp"
+#include <ostream>
 
 namespace cng::p0 {
 struct ProbeRecord {
@@ -10,6 +11,27 @@ struct ProbeRecord {
     std::uint64_t process_created=0,started_utc=0,finished_utc=0;
     std::array<char,1024> output{};
 };
+// A detached worker has no inherited output stream. Preserve its exact bounded
+// bytes in the parent transcript, including CR/LF and malformed control data.
+// Do not let an invalid shared length read past the fixed payload or look valid.
+inline bool WriteProbeRecord(std::ostream& out, std::uint32_t phase,
+                             const ProbeRecord& probe) {
+    const bool complete = probe.output_size > 0 && probe.output_size <= probe.output.size();
+    out << "A750P0_V3_PROBE phase=" << phase << " invocation=" << probe.invocation
+        << " pid=" << probe.process_id << " creation_filetime=" << probe.process_created
+        << " started_filetime=" << probe.started_utc << " finished_filetime=" << probe.finished_utc
+        << " exit=" << probe.exit_code << " output_bytes=" << probe.output_size
+        << " output_complete=" << complete << " output_hex=";
+    constexpr char digits[] = "0123456789ABCDEF";
+    const std::size_t size = probe.output_size < probe.output.size()
+        ? probe.output_size : probe.output.size();
+    for (std::size_t i = 0; i < size; ++i) {
+        const auto value = static_cast<unsigned char>(probe.output[i]);
+        out << digits[value >> 4] << digits[value & 15];
+    }
+    out << '\n';
+    return complete;
+}
 struct PhaseExecution {
     ProcessEvidence process{};
     Phase phase=Phase::Baseline;

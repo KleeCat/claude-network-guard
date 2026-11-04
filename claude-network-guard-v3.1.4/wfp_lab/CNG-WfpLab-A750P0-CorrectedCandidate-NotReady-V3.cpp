@@ -1336,6 +1336,8 @@ void PrintProcessEvidence(const char* name, const cng::p0::ProcessEvidence& proc
 }
 void PrintRecoveryEvidence(const char* name, const cng::p0::RecoveryReport& report) {
     PrintProcessEvidence(name, report.process);
+    std::cout << "A750P0_V3_RECOVERY_SUMMARY=" << name
+              << " engine_returned=" << report.engine_returned << '\n';
     for (std::size_t i = 0; i < report.keys.size(); ++i) {
         const auto& key = report.keys[i];
         std::cout << "A750P0_V3_RECOVERY=" << name << " key=" << i << " attempted=" << key.query.attempted
@@ -1399,7 +1401,9 @@ void PrintEventEvidence(const cng::p0::EventObservation& report,
 
 void PrintExperimentReport(const cng::p0::ExperimentReport& report) {
     std::cout << "A750P0_V3_PRIMARY=" << static_cast<unsigned>(report.primary)
-              << " CLEANUP_FLAGS=" << report.cleanup_failures << '\n';
+              << " CLEANUP_FLAGS=" << report.cleanup_failures
+              << " active_attempted=" << report.active_attempted
+              << " final_observer_attempted=" << report.final_observer_attempted << '\n';
     for (std::size_t p = 0; p < report.phases.size(); ++p) {
         const auto& phase = report.phases[p];
         std::cout << "A750P0_V3_PHASE=" << p << " count=" << phase.count
@@ -1412,11 +1416,7 @@ void PrintExperimentReport(const cng::p0::ExperimentReport& report) {
             std::cout << "A750P0_V3_FILTER_ID phase=" << p << " index=" << i
                       << " id=" << phase.filter_ids[i] << '\n';
         for (std::size_t i = 0; i < phase.count && i < phase.records.size(); ++i) {
-            const auto& probe = phase.records[i];
-            std::cout << "A750P0_V3_PROBE phase=" << p << " invocation=" << probe.invocation
-                      << " pid=" << probe.process_id << " creation_filetime=" << probe.process_created
-                      << " started_filetime=" << probe.started_utc << " finished_filetime=" << probe.finished_utc
-                      << " exit=" << probe.exit_code << " output_bytes=" << probe.output_size << '\n';
+            cng::p0::WriteProbeRecord(std::cout, static_cast<std::uint32_t>(p), phase.records[i]);
         }
     }
     PrintRecoveryEvidence("initial", report.initial_absence);
