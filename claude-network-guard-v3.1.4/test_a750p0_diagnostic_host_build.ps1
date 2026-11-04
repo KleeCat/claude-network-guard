@@ -118,6 +118,20 @@ $diag=Get-A750DiagnosticJobDiagnostic $fakeJob $nonce 'guest-build'
 Check ($diag.Children[0].Errors[0].Exception.Message.Text -ceq 'fixture native failure') 'HOST_DIAGNOSTIC_CHILD_ERROR_LOST'
 Check (($diag|ConvertTo-Json -Depth 16) -notmatch 'SECRET_') 'HOST_DIAGNOSTIC_SECRET_SERIALIZATION'
 Reject {Get-A750DiagnosticJobDiagnostic $fakeJob $nonce 'arbitrary-role'} 'HOST_DIAGNOSTIC_ROLE_BYPASS'
+$inner=New-Object InvalidOperationException(('i'*1500))
+foreach($index in 1..5){$inner=New-Object InvalidOperationException(('level'+$index),$inner)}
+$hostError=New-Object Management.Automation.ErrorRecord($inner,'DIRECT_OPEN_FIXTURE',[Management.Automation.ErrorCategory]::OpenError,'SECRET_TARGET_OBJECT')
+$hostError.Exception.Data['PRIVATE_ARGUMENTS']='SECRET_EXCEPTION_DATA'
+$hostFailure=Get-A750DiagnosticHostFailure $hostError $nonce 'SESSION_OPEN'
+Check ($hostFailure.Stage -ceq 'SESSION_OPEN' -and $hostFailure.ExceptionChain.Count -eq 4 -and $hostFailure.ExceptionChainTruncated) 'HOST_PRESESSION_FAILURE_CHAIN_BOUND'
+Check ($hostFailure.Failure.Errors[0].FullyQualifiedErrorId.Text -ceq 'DIRECT_OPEN_FIXTURE' -and
+    $hostFailure.Failure.Errors[0].Category.Text -ceq 'OpenError') 'HOST_PRESESSION_FAILURE_IDENTITY'
+Check (($hostFailure|ConvertTo-Json -Depth 20) -notmatch 'SECRET_') 'HOST_PRESESSION_FAILURE_SECRET_PROJECTION'
+$longError=New-Object Management.Automation.ErrorRecord((New-Object InvalidOperationException(('m'*5000))),'LONG',[Management.Automation.ErrorCategory]::NotSpecified,$null)
+$longFailure=Get-A750DiagnosticHostFailure $longError $nonce 'GUEST_PREFLIGHT'
+Check ($longFailure.ExceptionChain[0].Message.Length -eq 1024 -and $longFailure.ExceptionChain[0].MessageTruncated -and
+    $longFailure.ExceptionChain[0].HResult -is [int]) 'HOST_PRESESSION_FAILURE_MESSAGE_BOUND'
+Reject {Get-A750DiagnosticHostFailure $hostError $nonce 'arbitrary stage'} 'HOST_PRESESSION_FAILURE_STAGE_SHAPE'
 $wide=[pscustomobject]@{State=('s'*1000);Error=@($fakeError)*9
     JobStateInfo=[pscustomobject]@{Reason=(New-Object InvalidOperationException(('r'*5000)))};ChildJobs=@($child)*9}
 $diag=Get-A750DiagnosticJobDiagnostic $wide $nonce 'guest-build'
@@ -255,7 +269,8 @@ try {
     # package, Guest state or real toolchain is required by this fixture.
     $fixturePackage=Join-Path $temp 'package'
     [IO.Directory]::CreateDirectory((Join-Path $fixturePackage 'wfp_lab'))|Out-Null
-    $indexed=@($payload|Where-Object {$_ -cne 'package.json'}|Sort-Object)
+    [string[]]$indexed=@($payload|Where-Object {$_ -cne 'package.json'})
+    [Array]::Sort($indexed,[StringComparer]::Ordinal)
     $lines=New-Object 'Collections.Generic.List[string]'
     $lines.Add('{');$lines.Add('  "contains_executables": false,');$lines.Add('  "files": {')
     for($i=0;$i -lt $indexed.Count;$i++) {

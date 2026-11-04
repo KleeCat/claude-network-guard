@@ -24,4 +24,16 @@
 
 ## 实际结果
 
-本页提交时尚未启动本次 Guest 构建。后续在这里记录实际启动、Guest 构建、静态审核、清理及失败证据，区分纯测试和真实操作。完成后继续准备独立诊断候选以定位 UDP 阶段与残留端点，不将新的诊断协议放入旧 V3 oracle。
+首次操作 nonce `08a00f022f704d7696e2db73531eae7c` 在 17:45 JST 准确启动 0 NIC Guest，但 PowerShell Direct 会话失败，未进入 Guest 预检、传输或编译。HOST 当时只记录了“出现 Windows PowerShell 无法处理的错误。远程会话可能已终止。”，不能从这段通用信息判断凭据错误或精确根因。外层正常关机，最终准确 VM Off、0 NIC、磁盘及检查点未变。
+
+随后单独进行只读会话诊断：等到心跳正常，再等待 30 秒启动就绪，同一份内存凭据完成了 Direct 调用。实际核对 `DESKTOP-PKUS0NG`、管理员、build 26300、PowerShell `5.1.26100.9444`、物理 NIC 0；会话及心跳集成服务 Running，WinRM Stopped。没有为此启动 WinRM 或修改服务、网络、审计。诊断后正常关机。这说明该次等待后的 Direct 调用可用，不能倒推首次通用错误的唯一原因。
+
+第二次构建 nonce `eb5adc6776dd4589af3a6d6d25a1fd39` 在心跳和启动就绪检查后进入 Guest。Target 编译、链接及 dumpbin 的入口进程 exit 0，但自有 Job 在三秒回收观察后仍有子进程，驱动以 `DIAGNOSTIC_BUILD_DESCENDANTS_REMAIN` 停止，后两个工具未构建。随后对确切 Job 执行终止并确认空，`ContainmentVerified=True`，Guest cleanup 错误为空；准确 VM 正常关机，没有应急断电。
+
+已产生的 Target stdout、stderr 和 imports 原始字节已经回传并在 HOST 校验落盘；未运行的两组输出及 exports 明确为 Missing，完整十文件留存检查未通过，因此整体仍失败。没有执行诊断 EXE，没有端点查询、WFP 或审计变更。旧入口没有记录残留进程 PID/映像，不能直接将其归因为 conhost、编译服务或其他进程。后续修正将先保留准确 Job 成员的受界身份，继续保留残留即失败及确切 Job 回收规则。
+
+HOST 已补充受界的阶段、错误类型、HResult、FullyQualifiedErrorId 和最多四级异常链，覆盖尚未建立 remote Job 的失败；不序列化凭据、TargetObject、InvocationInfo 或任意异常 Data。新增本机检查后，Host 纯测试为 **165** 项通过。该新版诊断留存尚未在 Guest 操作中使用，前两次不可修改的实际输入仍保留原 SHA。
+
+## CI #101 及 PowerShell 7 夹具修正
+
+[CI #101](https://github.com/KleeCat/claude-network-guard/actions/runs/41801668067) 的静态、native、诊断工具、Writer 对象和链接五作业通过；只读作业中 WinPS 5.1 的 Guest 207/Host 160 项和 PowerShell 7 的 Guest 207 项通过，但 PS7 Host 在重建精确 package fixture 时以索引哈希不符拒绝。该 fixture 原使用文化相关排序，现改为 `StringComparer.Ordinal` 与 Python 包索引一致，不改变实际包内容或哈希要求。保留失败记录，等待新 CI 对最新 Host 165 项及固定索引复验。

@@ -473,6 +473,27 @@ function Get-A750DiagnosticJobDiagnostic {
     }
 }
 
+function Get-A750DiagnosticHostFailure {
+    param([Management.Automation.ErrorRecord]$ErrorRecord,[string]$Nonce,[string]$Stage)
+    if ($null -eq $ErrorRecord -or $Stage -cnotmatch '^[A-Z0-9_]{1,64}$') {throw 'A750P0_DIAGNOSTIC_FAILURE_STAGE'}
+    # Reuse the fixed-field error projection; arbitrary ErrorRecord fields,
+    # TargetObject, invocation arguments and credentials never enter the record.
+    $node=[pscustomobject]@{Id='host';State='HostFailure';Error=@($ErrorRecord);ChildJobs=@()
+        JobStateInfo=[pscustomobject]@{Reason=$ErrorRecord.Exception}}
+    $safe=Get-A750DiagnosticJobDiagnostic $node $Nonce 'guest-build'
+    $chain=New-Object 'System.Collections.Generic.List[object]'
+    $exception=$ErrorRecord.Exception
+    for ($i=0;$i -lt 4 -and $null -ne $exception;$i++) {
+        $message=[string]$exception.Message
+        $chain.Add([pscustomobject]@{Type=$exception.GetType().FullName;HResult=[int]$exception.HResult
+            Message=$message.Substring(0,[Math]::Min(1024,$message.Length));MessageTruncated=($message.Length -gt 1024)})
+        $exception=$exception.InnerException
+    }
+    [pscustomobject]@{Schema='CNG_A750P0_DIAGNOSTIC_HOST_FAILURE_V1';RunNonce=$Nonce;Stage=$Stage
+        Utc=[DateTime]::UtcNow.ToString('o');Failure=$safe.Job;ExceptionChain=@($chain.ToArray())
+        ExceptionChainTruncated=($null -ne $exception)}
+}
+
 function Save-A750DiagnosticJobDiagnostic {
     param([object]$Job, [string]$Directory, [string]$Nonce, [string]$Role, [object]$CleanupErrors)
     try {
@@ -763,17 +784,21 @@ $session=$null;$job=$null;$result=$null;$guestBefore=$null;$guestAfter=$null;$ho
 $primaryError=$null;$timedOut=$false;$treeUnverified=$false;$returned=@();$staticExport=$null
 $guestResultSaved=$false;$rawEnvelopeSaved=$false;$rawTextExport=$null;$jobDiagnosticSaved=$false
 $cleanupErrors=New-Object 'System.Collections.Generic.List[string]'
+$operationStage='HOST_STAGE_READY'
 try {
     if ($null -eq $Credential) {
         $Credential=Get-Credential -Message 'Authorized offline disposable Guest administrator: one diagnostic build'
     }
     if ($null -eq $Credential) {throw 'A750P0_DIAGNOSTIC_CREDENTIAL_CANCELLED'}
+    $operationStage='SESSION_OPEN'
     $session=New-PSSession -VMId $vmId -Credential $Credential -ErrorAction Stop
+    $operationStage='GUEST_PREFLIGHT'
     $facts=@(Invoke-Command -Session $session -ScriptBlock (Get-A750DiagnosticGuestPreflight) -ErrorAction Stop)
     if ($facts.Count -ne 1) {throw 'A750P0_DIAGNOSTIC_GUEST_PREFLIGHT_COUNT'}
     $guestBefore=$facts[0]
     $paths=Get-A750DiagnosticGuestPaths ([string]$guestBefore.LocalAppData) $RunNonce
     Write-A750DiagnosticNewJson (Join-Path $hostStage 'guest-preflight.json') $guestBefore
+    $operationStage='GUEST_UPLOAD'
     Invoke-Command -Session $session -ArgumentList $RunNonce,$ApprovalReference,$ExpectedPackageSha256,$ExpectedGuestDriverSha256 -ScriptBlock (Get-A750DiagnosticGuestStage) -ErrorAction Stop | Out-Null
     foreach ($name in $package.Files) {
         $source=Join-Path $package.Root $name.Replace('/','\')
@@ -794,11 +819,13 @@ try {
     $null=Assert-A750DiagnosticHostGuard
     # Exactly one call. A missing/malformed result never proves the build tree empty.
     $treeUnverified=$true
+    $operationStage='GUEST_BUILD_JOB'
     $job=Invoke-Command -Session $session -AsJob -ArgumentList $paths.Driver,$paths.Package,$RunNonce,$ApprovalReference,$ExpectedPackageSha256,$ExpectedGuestDriverSha256 -ScriptBlock (Get-A750DiagnosticGuestInvocation) -ErrorAction Stop
     $done=Wait-Job -Job $job -Timeout 300 -ErrorAction Stop
     if ($null -eq $done) {$timedOut=$true}
     Save-A750DiagnosticJobDiagnostic $job $hostStage $RunNonce 'guest-build' $cleanupErrors
     $jobDiagnosticSaved=$true
+    $operationStage='BUILD_RETURN'
     $receiveErrors=@()
     $returned=@(Receive-Job -Job $job -Keep -ErrorAction SilentlyContinue -ErrorVariable receiveErrors)
     # Persist the entire bounded return before validation and before any cleanup.
@@ -831,12 +858,17 @@ try {
     }
     Assert-A750DiagnosticGuestResult $result $RunNonce $ApprovalReference $ExpectedPackageSha256 $paths
     if ($null -eq $rawTextExport -or -not $rawTextExport.Complete) {throw 'A750P0_DIAGNOSTIC_COMPLETE_RAW_TEXT_REQUIRED'}
+    $operationStage='STATIC_EXPORT'
     $staticExport=Export-A750DiagnosticArtifacts $session $hostStage $RunNonce $paths @($result.Artifacts)
+    $operationStage='GUEST_POSTCHECK'
     $after=@(Invoke-Command -Session $session -ScriptBlock (Get-A750DiagnosticGuestPreflight) -ErrorAction Stop)
     if ($after.Count -ne 1 -or $after[0].LocalAppData -cne $guestBefore.LocalAppData) {throw 'A750P0_DIAGNOSTIC_FINAL_GUEST_IDENTITY'}
     $guestAfter=$after[0]
 } catch {
     if ($null -eq $primaryError) {$primaryError=$_.Exception.Message}
+    $failureRecord=$_
+    try {Write-A750DiagnosticNewJson (Join-Path $hostStage 'host-failure-diagnostic.json') (Get-A750DiagnosticHostFailure $failureRecord $RunNonce $operationStage)}
+    catch {$cleanupErrors.Add('HOST_FAILURE_DIAGNOSTIC: '+$_.Exception.Message)}
 } finally {
     if ($null -ne $job -and -not $jobDiagnosticSaved) {
         Save-A750DiagnosticJobDiagnostic $job $hostStage $RunNonce 'guest-build' $cleanupErrors
@@ -857,7 +889,7 @@ try {
     $Credential=$null
     try {$hostAfter=Assert-A750DiagnosticHostGuard} catch {$cleanupErrors.Add('FINAL_HOST_GUARD: '+$_.Exception.Message)}
     $record=[ordered]@{Schema='CNG_A750P0_DIAGNOSTIC_HOST_BUILD_RESULT_V1';RunNonce=$RunNonce;ApprovalReference=$ApprovalReference
-        PackageSha256=$ExpectedPackageSha256;GuestDriverSha256=$ExpectedGuestDriverSha256;PrimaryError=$primaryError
+        PackageSha256=$ExpectedPackageSha256;GuestDriverSha256=$ExpectedGuestDriverSha256;PrimaryError=$primaryError;OperationStage=$operationStage
         CleanupErrors=@($cleanupErrors.ToArray());TimedOut=$timedOut;BuildTreeContainmentUnverified=$treeUnverified
         RequiresExactVmEmergencyOff=$treeUnverified;DeferredRemotingCleanup=$treeUnverified;GuestBefore=$guestBefore;GuestAfter=$guestAfter;HostAfter=$hostAfter
         GuestResultSaved=$guestResultSaved;ReturnedRawTextEnvelopeSaved=$rawEnvelopeSaved;RawTextExport=$rawTextExport;StaticExport=$staticExport
