@@ -57,3 +57,9 @@ HOST 已补充受界的阶段、错误类型、HResult、FullyQualifiedErrorId �
 后续入口恢复原 `CREATE_NO_WINDOW` 捕获 flags，继续保留受界残留身份采集及全部失败规则。331 项纯检查通过；三个新的惰性 NativeJob 场景验证外部 where.exe 及 stdout/stderr/文件重定向、根 exit 0 后残留失败与回收、超时与回收。新的 flags 和临时 helper 锁组合尚待实际构建结果验证；不得将上次空文本改写为有效证据。
 
 微软参考：[Build Tools 的 VSCEIP registry 设置](https://learn.microsoft.com/en-us/visualstudio/ide/visual-studio-experience-improvement-program?view=visualstudio#registry-settings)。该设置只在 Guest 进行负面诊断，原值已经恢复，Host registry 未修改。
+
+## 第六次实际构建完成
+
+第六次 `4853dfbaf9334919a95e3f0976f34a45` 已于 `2026-11-04T09:19:35Z` 完成：三工具的编译、链接和 dumpbin 命令均 exit 0、自有 Job 清空、十份原文完整。三个应用 COFF 及三个 PE/导入独立检查通过，临时 helper 读锁释放且文件 hash 不变，Guest OptIn 原 DWORD 1 保持，准确 VM 正常关闭。原有失败记录不改写。
+
+之后对两个 Probe 的只读准确 AppID 查询成功，不打开 engine、不修改 WFP、不执行工具；生成真实 bindings 1441 字节，SHA-256 `C336C8691F8631A155C53D29A874A29C835E19BBCB5AC12DF67342FAF3815124`。独立 V4 随后完成准确构建与静态审核，其首次执行发生栈溢出，详见[V4 首次结果](A750P0-DIAGNOSTIC-V4-FIRST-EXECUTION-RESULT-2026-11-04.md)。本三工具构建成功不等于实际网络诊断成功。

@@ -20,6 +20,7 @@ import struct
 
 import a750p0_diagnostic_coff_review as coff_review
 import a750p0_v3_link_review as linked
+import a750p0_diagnostic_v4_stack_review as stack_review
 
 ROOT = Path(__file__).resolve().parent
 COMPILE_REVIEW_AUTHORIZATION = "GRANTED"
@@ -30,7 +31,7 @@ BINDINGS = "a750p0_diagnostic_guest_bindings.hpp"
 MODES = ("readonly", "writer")
 WINSOCK_EXPORTS_NAME = "diagnostic-v4-winsock-exports.txt"
 SOURCE_MANIFEST = {
-    CANDIDATE: {"sha256": "DC3D2BA237E5851A8B33C767D4F8777A4021D02F0472A896CBF8E13E4B9CDF75", "bytes": 97308},
+    CANDIDATE: {"sha256": "AF7866A697968F138DD6BD7D84ACC06B24E328DACFF0629C2F9795294155D9BE", "bytes": 98531},
     "a750p0_diagnostic_experiment.hpp": {"sha256": "B6519443604A67921FC6CA45CC386BDA8BB49B57600DB3F37FB07185260B651B", "bytes": 13646},
     "a750p0_matrix.hpp": {"sha256": "4FC07B9D4039A1250E2123D85B9BAE027C320643A0A49CD9D2F5D1E739786D32", "bytes": 6779},
     "a750p0_probe_diagnostics_v2.hpp": {"sha256": "4ADF4D792ADF8ED81FFAFB2E4DDBE153AFFF9FF45622B65CC9A147A3048B2A24", "bytes": 17716},
@@ -426,6 +427,10 @@ def verify_copy(destination: Path, inputs: dict[str, bytes], owner: dict, *, req
             print("A750P0_DIAGNOSTIC_V4_READONLY_APPLICATION_COFF_REVIEW=" +
                   json.dumps(object_report, sort_keys=True))
         linked.verify_pe(executable)
+        if mode == "writer":
+            stack_report = stack_review.audit(object_content, executable)
+            print("A750P0_DIAGNOSTIC_V4_COMPILED_STACK_REVIEW=" +
+                  json.dumps(stack_report, sort_keys=True))
         imports = bounded_read(destination / imports_name, MAX_DUMP_BYTES).decode("utf-8-sig")
         try:
             verify_imports(imports, exports, destination / executable_name, mode,

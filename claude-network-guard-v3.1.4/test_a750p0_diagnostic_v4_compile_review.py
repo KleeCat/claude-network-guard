@@ -12,7 +12,15 @@ from unittest.mock import patch
 
 import a750p0_diagnostic_v4_compile_review as review
 from test_a750p0_diagnostic_coff_review import coff
-from test_a750p0_v3_link_review import fabricated_pe, fabricated_exports
+from test_a750p0_v3_link_review import fabricated_pe as base_fabricated_pe, fabricated_exports
+from test_a750p0_diagnostic_v4_stack_review import fixture as stack_fixture
+
+
+def fabricated_pe():
+    content = bytearray(base_fabricated_pe())
+    pe_offset = struct.unpack_from("<I", content, 60)[0]
+    struct.pack_into("<Q", content, pe_offset + 24 + 72, 1024 * 1024)
+    return bytes(content)
 
 
 def fabricated_imports(target, *, writer=True, extra=(), dll="KERNEL32.dll"):
@@ -40,7 +48,7 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
         for mode in review.MODES:
             object_name, executable_name, imports_name = review.output_names(mode)
             (self.destination / object_name).write_bytes(
-                coff() if mode == "readonly" else struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 0, 0))
+                coff() if mode == "readonly" else stack_fixture()[0])
             (self.destination / executable_name).write_bytes(fabricated_pe())
             (self.destination / imports_name).write_text(
                 fabricated_imports(self.destination / executable_name, writer=mode == "writer"), encoding="utf-8")
@@ -55,7 +63,7 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
         self.assertEqual(len(self.inputs), 12)
         self.assertEqual(set(self.inputs), set(review.SOURCE_MANIFEST))
         self.assertEqual(review.digest(self.inputs[review.CANDIDATE]),
-                         "DC3D2BA237E5851A8B33C767D4F8777A4021D02F0472A896CBF8E13E4B9CDF75")
+                         "AF7866A697968F138DD6BD7D84ACC06B24E328DACFF0629C2F9795294155D9BE")
         for relative, content in self.inputs.items():
             self.assertEqual(review.SOURCE_MANIFEST[relative], {"sha256": review.digest(content), "bytes": len(content)})
         self.assertFalse((review.ROOT / review.BINDINGS).exists())
@@ -116,7 +124,7 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
                 review.stage_copy(self.destination, inputs, self.owner)
             self.assertFalse(self.destination.exists())
         manifest = {**review.SOURCE_MANIFEST, review.CANDIDATE: {
-            **review.SOURCE_MANIFEST[review.CANDIDATE], "bytes": 97309}}
+            **review.SOURCE_MANIFEST[review.CANDIDATE], "bytes": 98532}}
         with patch.object(review, "SOURCE_MANIFEST", manifest), self.assertRaisesRegex(ValueError, "IDENTITY"):
             review.validate_inputs(self.inputs)
 
@@ -243,6 +251,14 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
         for mode in review.MODES:
             self.assertIn("A750P0_DIAGNOSTIC_V4_" + mode.upper() + "_EXE_SHA256=" + review.digest(fabricated_pe()), output)
         self.assertIn("FABRICATED_COMPILE_FIXTURE_NOT_ACTUAL_GUEST_IDENTITIES", output)
+
+    def test_writer_stack_budget_rejects_large_fixed_frames(self):
+        self.stage()
+        self.outputs()
+        path = self.destination / review.output_names("writer")[0]
+        path.write_bytes(stack_fixture(frames={"main": 1024 * 1024})[0])
+        with self.assertRaisesRegex(ValueError, "COMPILED_CHAIN_BUDGET_EXCEEDED"):
+            self.verify_linked()
 
     def test_coff_and_pe_refusals_are_reused(self):
         self.stage()

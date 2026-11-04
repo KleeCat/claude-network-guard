@@ -23,6 +23,7 @@
 #include <cstring>
 #include <exception>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -1471,30 +1472,34 @@ public:
     cng::p0::listener::ListenerStopReport StopListeners() noexcept { return listeners.Stop(); }
     const EndpointCapture& ListenerReadySnapshot() const noexcept { return listenerReady; }
     const std::array<std::array<ProbeCleanupRecord,10>,3>& ProbeCleanup() const noexcept { return probeCleanup; }
+    // Fixed evidence arrays live on the heap in V4 callers. Construct returned
+    // RunResult directly there: make_unique(Run(...)) would create a large stack
+    // argument before allocation. The shared supervisor and wire layout are unchanged.
     EndpointCapture ObserveEndpointSnapshot(bool verifyLiveListener = false) noexcept {
         EndpointCapture report;
         report.expected_listener = listeners.Identity();
-        V4Payload initial; initial.action = 5; initial.listener = report.expected_listener;
-        initial.endpoint_verify_live_listener = verifyLiveListener;
         try {
+            auto initial = std::make_unique<V4Payload>(); initial->action = 5; initial->listener = report.expected_listener;
+            initial->endpoint_verify_live_listener = verifyLiveListener;
             auto budget = kV4Settings; budget.execution_ms = 5000; budget.cleanup_ms = 1000;
-            const auto observed = cng::p0::native::Run(budget, initial);
-            if (observed.payload_stable && observed.payload.action == 5 &&
-                observed.payload.endpoint_captured == 1 &&
-                observed.payload.listener.pid == report.expected_listener.pid &&
-                observed.payload.listener.created == report.expected_listener.created) {
+            const auto observed = std::unique_ptr<cng::p0::native::RunResult<V4Payload>>(
+                new cng::p0::native::RunResult<V4Payload>(cng::p0::native::Run(budget, *initial)));
+            if (observed->payload_stable && observed->payload.action == 5 &&
+                observed->payload.endpoint_captured == 1 &&
+                observed->payload.listener.pid == report.expected_listener.pid &&
+                observed->payload.listener.created == report.expected_listener.created) {
                 report.payload_present = true;
-                report.snapshot = observed.payload.endpoint_snapshot;
-                report.started_utc = observed.payload.endpoint_started_utc;
-                report.finished_utc = observed.payload.endpoint_finished_utc;
+                report.snapshot = observed->payload.endpoint_snapshot;
+                report.started_utc = observed->payload.endpoint_started_utc;
+                report.finished_utc = observed->payload.endpoint_finished_utc;
             }
             const bool expectedExit =
-                (observed.outcome == cng::p0::native::Outcome::Completed &&
-                 observed.worker_exit == 0 && observed.supervisor_exit == 0) ||
-                (observed.outcome == cng::p0::native::Outcome::WorkerError &&
-                 observed.worker_exit == 45 && observed.supervisor_exit == 33);
-            report.process = cng::p0::BindProcessEvidence(observed,
-                report.payload_present && observed.payload.completed != 0, expectedExit);
+                (observed->outcome == cng::p0::native::Outcome::Completed &&
+                 observed->worker_exit == 0 && observed->supervisor_exit == 0) ||
+                (observed->outcome == cng::p0::native::Outcome::WorkerError &&
+                 observed->worker_exit == 45 && observed->supervisor_exit == 33);
+            report.process = cng::p0::BindProcessEvidence(*observed,
+                report.payload_present && observed->payload.completed != 0, expectedExit);
         } catch (const cng::p0::native::Error& error) {
             report.process.attempted = true;
             report.process.error = error.code ? error.code : ERROR_INVALID_DATA;
@@ -1504,21 +1509,22 @@ public:
         return report;
     }
     cng::p0::diagnostic::PhaseExecution RunPhase(cng::p0::Phase phase) {
-        V4Payload initial; initial.action = static_cast<DWORD>(phase);
-        initial.listener = listeners.Identity();
+        auto initial = std::make_unique<V4Payload>(); initial->action = static_cast<DWORD>(phase);
+        initial->listener = listeners.Identity();
         if (phase == cng::p0::Phase::Active) activeStarted = GetTickCount64();
-        const auto observed = cng::p0::native::Run(kV4Settings, initial);
-        if (observed.payload_stable && static_cast<std::size_t>(phase) < probeCleanup.size())
-            probeCleanup[static_cast<std::size_t>(phase)] = observed.payload.probe_cleanup;
+        const auto observed = std::unique_ptr<cng::p0::native::RunResult<V4Payload>>(
+            new cng::p0::native::RunResult<V4Payload>(cng::p0::native::Run(kV4Settings, *initial)));
+        if (observed->payload_stable && static_cast<std::size_t>(phase) < probeCleanup.size())
+            probeCleanup[static_cast<std::size_t>(phase)] = observed->payload.probe_cleanup;
         const bool expectedControlExit =
-            (observed.outcome == cng::p0::native::Outcome::Completed &&
-             observed.worker_exit == 0 && observed.supervisor_exit == 0) ||
-            (observed.outcome == cng::p0::native::Outcome::WorkerError &&
-             observed.worker_exit == 42 && observed.supervisor_exit == 33);
-        return cng::p0::diagnostic::BindPhaseEvidence(phase, observed, expectedControlExit);
+            (observed->outcome == cng::p0::native::Outcome::Completed &&
+             observed->worker_exit == 0 && observed->supervisor_exit == 0) ||
+            (observed->outcome == cng::p0::native::Outcome::WorkerError &&
+             observed->worker_exit == 42 && observed->supervisor_exit == 33);
+        return cng::p0::diagnostic::BindPhaseEvidence(phase, *observed, expectedControlExit);
     }
     cng::p0::RecoveryReport ObserveRecovery() {
-        V4Payload initial; initial.action = 3;
+        auto initial = std::make_unique<V4Payload>(); initial->action = 3;
         auto budget = kV4Settings;
         budget.execution_ms = 5000;
         budget.cleanup_ms = 1000;
@@ -1529,30 +1535,32 @@ public:
             budget.execution_ms = remaining > 2000 ?
                 (std::min)(static_cast<DWORD>(5000), remaining - static_cast<DWORD>(1000)) : 1000;
         }
-        const auto observed = cng::p0::native::Run(budget, initial);
+        const auto observed = std::unique_ptr<cng::p0::native::RunResult<V4Payload>>(
+                new cng::p0::native::RunResult<V4Payload>(cng::p0::native::Run(budget, *initial)));
         const bool expectedControlExit =
-            (observed.outcome == cng::p0::native::Outcome::Completed &&
-             observed.worker_exit == 0 && observed.supervisor_exit == 0) ||
-            (observed.outcome == cng::p0::native::Outcome::WorkerError &&
-             observed.worker_exit == 40 && observed.supervisor_exit == 33);
-        return cng::p0::diagnostic::BindRecoveryEvidence(observed, expectedControlExit);
+            (observed->outcome == cng::p0::native::Outcome::Completed &&
+             observed->worker_exit == 0 && observed->supervisor_exit == 0) ||
+            (observed->outcome == cng::p0::native::Outcome::WorkerError &&
+             observed->worker_exit == 40 && observed->supervisor_exit == 33);
+        return cng::p0::diagnostic::BindRecoveryEvidence(*observed, expectedControlExit);
     }
     cng::p0::EventObservation ObserveEvents(const cng::p0::diagnostic::PhaseExecution& active) noexcept {
         cng::p0::EventObservation report;
-        V4Payload initial; initial.action = 4;
-        initial.event_window = cng::p0::ActiveEventWindow(active);
-        if (!initial.event_window.valid) return report;
         try {
+            auto initial = std::make_unique<V4Payload>(); initial->action = 4;
+            initial->event_window = cng::p0::ActiveEventWindow(active);
+            if (!initial->event_window.valid) return report;
             auto budget = kV4Settings; budget.execution_ms = 5000; budget.cleanup_ms = 1000;
-            const auto observed = cng::p0::native::Run(budget, initial);
-            if (observed.payload_stable) report = observed.payload.events;
+            const auto observed = std::unique_ptr<cng::p0::native::RunResult<V4Payload>>(
+                new cng::p0::native::RunResult<V4Payload>(cng::p0::native::Run(budget, *initial)));
+            if (observed->payload_stable) report = observed->payload.events;
             const bool expectedExit =
-                (observed.outcome == cng::p0::native::Outcome::Completed &&
-                 observed.worker_exit == 0 && observed.supervisor_exit == 0) ||
-                (observed.outcome == cng::p0::native::Outcome::WorkerError &&
-                 observed.worker_exit == 43 && observed.supervisor_exit == 33);
-            report.process = cng::p0::BindProcessEvidence(observed,
-                observed.payload_stable && observed.payload.completed != 0, expectedExit);
+                (observed->outcome == cng::p0::native::Outcome::Completed &&
+                 observed->worker_exit == 0 && observed->supervisor_exit == 0) ||
+                (observed->outcome == cng::p0::native::Outcome::WorkerError &&
+                 observed->worker_exit == 43 && observed->supervisor_exit == 33);
+            report.process = cng::p0::BindProcessEvidence(*observed,
+                observed->payload_stable && observed->payload.completed != 0, expectedExit);
         } catch (const cng::p0::native::Error& error) {
             report.process.attempted = true;
             report.process.error = error.code ? error.code : ERROR_INVALID_DATA;
@@ -1759,22 +1767,25 @@ int wmain(int argc, wchar_t** argv) {
     return 2;
 #else
     try {
-        V4Backend backend;
-        const auto report = cng::p0::diagnostic::RunThreePhases(backend);
-        auto cleanup = backend.StopListeners();
+        auto backend = std::make_unique<V4Backend>();
+        const auto report = std::unique_ptr<cng::p0::diagnostic::ExperimentReport>(
+            new cng::p0::diagnostic::ExperimentReport(cng::p0::diagnostic::RunThreePhases(*backend)));
+        auto cleanup = backend->StopListeners();
         // This runs after normal OR failed behavior/cleanup, independently of
         // Probe AppId availability. All TCP states remain part of release.
-        const auto endpointAfter = backend.ObserveEndpointSnapshot();
-        cleanup.endpoints_released = endpointAfter.Released();
+        const auto endpointAfter = std::unique_ptr<EndpointCapture>(
+            new EndpointCapture(backend->ObserveEndpointSnapshot()));
+        cleanup.endpoints_released = endpointAfter->Released();
         // Existing-event observation occurs after recovery/cleanup; it cannot
         // consume or postpone the active-to-absence safety budget.
-        const auto events = backend.ObserveEvents(report.phases[1]);
-        const auto correlation = cng::p0::CorrelateBlockedTargetDrops(report.phases[1], events);
-        PrintExperimentReport(report);
-        PrintProbeCleanupEvidence(report, backend.ProbeCleanup());
-        PrintEndpointEvidence("listener_ready", backend.ListenerReadySnapshot());
-        PrintEndpointEvidence("listener_stopped", endpointAfter);
-        PrintEventEvidence(events, correlation);
+        const auto events = std::unique_ptr<cng::p0::EventObservation>(
+            new cng::p0::EventObservation(backend->ObserveEvents(report->phases[1])));
+        const auto correlation = cng::p0::CorrelateBlockedTargetDrops(report->phases[1], *events);
+        PrintExperimentReport(*report);
+        PrintProbeCleanupEvidence(*report, backend->ProbeCleanup());
+        PrintEndpointEvidence("listener_ready", backend->ListenerReadySnapshot());
+        PrintEndpointEvidence("listener_stopped", *endpointAfter);
+        PrintEventEvidence(*events, correlation);
         std::cout << "A750P0_DIAGNOSTIC_V4_LISTENER_CLEANUP attempted=" << cleanup.attempted
                   << " no_child_created=" << cleanup.no_child_created
                   << " stopped=" << cleanup.process_stopped << " job_empty=" << cleanup.job_empty
@@ -1787,11 +1798,11 @@ int wmain(int argc, wchar_t** argv) {
                   << " endpoint_query_error=" << cleanup.endpoint_query_error
                   << " parent_endpoint_query_attempted=0"
                   << " release_source=SUPERVISED_ALL_STATE_SNAPSHOT"
-                  << " endpoint_snapshot_complete=" << endpointAfter.Complete() << '\n';
+                  << " endpoint_snapshot_complete=" << endpointAfter->Complete() << '\n';
         if (!cleanup.Succeeded()) return 2;
         // Behavioral consistency alone is inconclusive until independent
         // filter attribution and listener identity are reviewed and observed.
-        return report.behavior_matrix_matched ? 3 : 2;
+        return report->behavior_matrix_matched ? 3 : 2;
     } catch (const std::exception& e) {
         std::cerr << "CNG_LAB_ABORT: " << e.what() << "\n";
         return 2;
