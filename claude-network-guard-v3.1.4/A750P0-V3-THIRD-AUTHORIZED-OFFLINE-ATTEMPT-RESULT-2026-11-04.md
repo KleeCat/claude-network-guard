@@ -117,6 +117,8 @@ CI 通过证明源码修复的受测行为，不证明新入口已在真实 Gues
 
 ## 仍需处理的实际问题
 
+后续源码工作已继续完成独立版本诊断工具及受界编译审核，见[诊断源码与下一步构建范围](A750P0-DIAGNOSTIC-SOURCE-PREPARATION-REVIEW-2026-11-04.md)。它们尚未在 Guest 构建或运行，也没有接入本页实际运行的旧 V3。下列问题的实际根因仍未被新工具观察。
+
 UDP 现有输出只有最终 WSA error，无法确定 connect/send/recv 的具体失败阶段。3040.8751 ms 与三秒接收等待一致，但这只是线索，不能据此确定根因。后续应通过版本化、受界诊断保留各阶段返回值、即时 WSA error、字节数、耗时和本地 tuple；V3 合并 stdout/stderr，当前 oracle 严格要求三/四行，不能随意追加输出而不更新协议。修改 Probe 后必须绑定新 Probe hash 和新的运行 scope。
 
 端点释放检查当前只输出布尔值，没有残留行的 TCP state、tuple、owner PID 明细，因此不能断言本次就是 TIME_WAIT。后续应输出同一快照中的受界端点残留明细与截断标记，再根据实际证据处理生命周期；不能通过忽略 closing/TIME_WAIT、只数 LISTEN 或允许地址复用来掩盖失败。

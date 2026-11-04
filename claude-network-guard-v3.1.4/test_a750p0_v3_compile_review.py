@@ -1,6 +1,7 @@
 """Test only file preparation and COFF shape; never compile or run a Writer."""
 import json
 from pathlib import Path
+import re
 import struct
 import tempfile
 import unittest
@@ -112,7 +113,9 @@ class WriterCompileReviewTests(unittest.TestCase):
 
     def test_workflow_has_only_literal_object_compile_and_always_cleanup(self):
         workflow = (review.ROOT.parent / ".github/workflows/cng-v314-a750p0-candidate-source-contract.yml").read_text()
-        job = workflow.split("  windows-v3-writer-object-review:", 1)[1]
+        match = re.search(r"(?ms)^  windows-v3-writer-object-review:\n(.*?)(?=^  [\w-]+:\n|\Z)", workflow)
+        self.assertIsNotNone(match)
+        job = match.group(1)
         commands = [line.strip() for line in job.splitlines() if line.strip().startswith("cl ")]
         self.assertEqual(len(commands), 1)
         self.assertIn(" /c ", commands[0])

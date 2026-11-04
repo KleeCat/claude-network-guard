@@ -1,0 +1,85 @@
+{
+  "authorization": {
+    "automatic_retry_allowed": false,
+    "diagnostic_tool_execution": "NOT_GRANTED",
+    "guest_build": "NOT_GRANTED",
+    "vm_start": "NOT_GRANTED",
+    "wfp_runtime": "NOT_GRANTED"
+  },
+  "claims": {
+    "endpoint_residue_observed": false,
+    "hard_deadline_proved": false,
+    "production_authorized": false,
+    "udp_failure_stage_observed": false
+  },
+  "cloud_validation": "COMPILE_LINK_IMPORT_CHECK_DELETE_AND_FABRICATED_FIXTURES_ONLY",
+  "guest_preparation": {
+    "endpoint_query_allowed": false,
+    "existing_candidate_modification_allowed": false,
+    "existing_probe_replacement_allowed": false,
+    "msvc": "14.44.35207",
+    "observed_binary_identities": null,
+    "operation": "ONE_BUILD_ONLY_NO_TOOL_EXECUTION",
+    "probe_execution_allowed": false,
+    "required_vm_adapters": 0,
+    "vm_id": "4fd64c9b-5e10-401a-a834-d3996200e315",
+    "wfp_or_audit_changes_allowed": false,
+    "windows_sdk": "10.0.26100.0"
+  },
+  "purpose": "PREPARE_VERSIONED_PROBE_AND_ENDPOINT_DIAGNOSTICS",
+  "schema": "CNG_A750P0_DIAGNOSTIC_SOURCE_REVIEW_V1",
+  "sources": {
+    "a750p0_endpoint_snapshot_v1.hpp": {
+      "bytes": 11877,
+      "sha256": "CDE21C7860107ED97DC2969EE71E83426EA254FF212FE7A0763A572A2E48E19B"
+    },
+    "a750p0_endpoint_snapshot_v1_test.cpp": {
+      "bytes": 9805,
+      "sha256": "B66C0C1FCF7BAE33930334E63CF04BB5146A179ECE398DE90E9D82E99090C12C"
+    },
+    "a750p0_endpoint_snapshot_v1_windows.hpp": {
+      "bytes": 5521,
+      "sha256": "BBAFFC65048B13E9A989234801C7494AD113217F0FBF6E6AA949DE8B87534AF4"
+    },
+    "a750p0_endpoint_snapshot_v1_windows_compile.cpp": {
+      "bytes": 281,
+      "sha256": "0315434F6996A7D6BCDA6371154B109768D5FA70AD262A1E3B5FC674686478CD"
+    },
+    "a750p0_endpoint_snapshot_v1_windows_test.cpp": {
+      "bytes": 8341,
+      "sha256": "CD3E8BE84481A4C6E74F7EFA9B38BA52182A8FC3A0B7A0D116DFDA215097F16E"
+    },
+    "a750p0_probe_diagnostics_v2.hpp": {
+      "bytes": 17716,
+      "sha256": "4ADF4D792ADF8ED81FFAFB2E4DDBE153AFFF9FF45622B65CC9A147A3048B2A24"
+    },
+    "a750p0_probe_diagnostics_v2_test.cpp": {
+      "bytes": 12566,
+      "sha256": "0272818E17B06DBE4661961EC0F46921179BF5124471564CB6826619EBF7830B"
+    },
+    "wfp_lab/CNG-EndpointSnapshot-Diagnostic-V1.cpp": {
+      "bytes": 1504,
+      "sha256": "DDDFCC0BACD44095128EF61714B63BD074FF9F817F8B2C32A6D0D0AFC47511AA"
+    },
+    "wfp_lab/CNG-LabProbe-Diagnostic-V2.cpp": {
+      "bytes": 9739,
+      "sha256": "80CF3F4FF5AF61F9882EA91635B4F7FF85C2926C2673A4EF4346C9461C242FCD"
+    }
+  },
+  "traffic_scope": {
+    "actual_tool_calls": 0,
+    "addresses": [
+      "127.0.0.1",
+      "::1"
+    ],
+    "fixed_endpoints": [
+      "TCP4:7898",
+      "TCP4:7899",
+      "UDP4:7898",
+      "TCP6:7898",
+      "UDP6:7898"
+    ],
+    "legacy_v3_oracle_compatibility": false,
+    "new_probe_hashes_required": true
+  }
+}

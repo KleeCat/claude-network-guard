@@ -22,6 +22,7 @@ jobs:
           cd claude-network-guard-v3.1.4
           python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750p0_source_only_supervisor_model test_a750p0_supervisor_windows_source_audit test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract test_a750p0_v3_compile_review test_a750p0_v3_link_review test_a750p0_v3_link_workflow test_a750p0_v3_runtime_review test_a750p0_v3_runtime_evidence test_a750p0_v3_runtime_bundle test_a750p0_v3_host_runtime_contract
+          python3 -B -m unittest -v test_a750p0_diagnostic_source_review
           python3 -B a732_wfp_guest_approval_gate.py
           python3 -B a750p0_v3_runtime_review.py
           cd ..
@@ -579,3 +580,88 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'V3_COMPILE_REVIEW_CLEANUP_FAILED' }
           & git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'V3_TRACKED_SOURCE_CHANGED' }
+
+  windows-diagnostic-tools-compile-only:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin independent diagnostic sources without Guest access
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location 'claude-network-guard-v3.1.4'
+          try { & python -B -m unittest -v test_a750p0_diagnostic_source_review }
+          finally { Pop-Location }
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_SOURCE_REVIEW_TEST_FAILED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_diagnostic_source_review.py prepare
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_SOURCE_STAGE_FAILED' }
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'DIAGNOSTIC_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'DIAGNOSTIC_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "DIAGNOSTIC_VCVARS=$setup" -Encoding utf8
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ('DIAGNOSTIC_WINSOCK_SHA256=' + (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash) -Encoding utf8
+      - name: Compile independent tools and fabricated-data fixtures without running tools
+        shell: cmd
+        run: |
+          @echo off
+          call "%DIAGNOSTIC_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          set "CNG_DIAG_STAGE=%RUNNER_TEMP%\cng-a750p0-diagnostic-compile-review"
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MD /Fo:"%CNG_DIAG_STAGE%\probe-target.obj" /Fe:"%CNG_DIAG_STAGE%\probe-target.exe" "%CNG_DIAG_STAGE%\wfp_lab\CNG-LabProbe-Diagnostic-V2.cpp" Ws2_32.lib /link /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /MANIFEST:EMBED
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MD /DCNG_DIAGNOSTIC_NONTARGET /Fo:"%CNG_DIAG_STAGE%\probe-nontarget.obj" /Fe:"%CNG_DIAG_STAGE%\probe-nontarget.exe" "%CNG_DIAG_STAGE%\wfp_lab\CNG-LabProbe-Diagnostic-V2.cpp" Ws2_32.lib /link /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /MANIFEST:EMBED
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MD /Fo:"%CNG_DIAG_STAGE%\endpoint-snapshot.obj" /Fe:"%CNG_DIAG_STAGE%\endpoint-snapshot.exe" "%CNG_DIAG_STAGE%\wfp_lab\CNG-EndpointSnapshot-Diagnostic-V1.cpp" Iphlpapi.lib /link /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /MANIFEST:EMBED
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MD /c /Fo:"%CNG_DIAG_STAGE%\endpoint-adapter.obj" "%CNG_DIAG_STAGE%\a750p0_endpoint_snapshot_v1_windows_compile.cpp"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MD /Fo:"%CNG_DIAG_STAGE%\probe-core.obj" /Fe:"%CNG_DIAG_STAGE%\probe-core.exe" "%CNG_DIAG_STAGE%\a750p0_probe_diagnostics_v2_test.cpp" /link /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /MANIFEST:EMBED
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MD /Fo:"%CNG_DIAG_STAGE%\endpoint-core.obj" /Fe:"%CNG_DIAG_STAGE%\endpoint-core.exe" "%CNG_DIAG_STAGE%\a750p0_endpoint_snapshot_v1_test.cpp" /link /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /MANIFEST:EMBED
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /MD /Fo:"%CNG_DIAG_STAGE%\endpoint-adapter-core.obj" /Fe:"%CNG_DIAG_STAGE%\endpoint-adapter-core.exe" "%CNG_DIAG_STAGE%\a750p0_endpoint_snapshot_v1_windows_test.cpp" /link /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /MANIFEST:EMBED
+          if errorlevel 1 exit /b 1
+          for %%F in (probe-target probe-nontarget endpoint-snapshot probe-core endpoint-core endpoint-adapter-core) do (
+            dumpbin /imports "%CNG_DIAG_STAGE%\%%F.exe" > "%CNG_DIAG_STAGE%\%%F-imports.txt"
+            if errorlevel 1 exit /b 1
+          )
+          dumpbin /exports "%SystemRoot%\System32\ws2_32.dll" > "%CNG_DIAG_STAGE%\winsock-exports.txt"
+          if errorlevel 1 exit /b 1
+      - name: Audit all executable imports then run only portable fabricated fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -cne $env:DIAGNOSTIC_WINSOCK_SHA256) { throw 'DIAGNOSTIC_WINSOCK_CHANGED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_diagnostic_source_review.py verify
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_STATIC_ARTIFACT_REVIEW_FAILED' }
+          $stage = Join-Path $env:RUNNER_TEMP 'cng-a750p0-diagnostic-compile-review'
+          & (Join-Path $stage 'probe-core.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_PROBE_FABRICATED_FIXTURE_FAILED' }
+          & (Join-Path $stage 'endpoint-core.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_ENDPOINT_FABRICATED_FIXTURE_FAILED' }
+          & (Join-Path $stage 'endpoint-adapter-core.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_ENDPOINT_ADAPTER_FAKE_QUERY_FIXTURE_FAILED' }
+          Write-Host 'DIAGNOSTIC_REAL_TOOLS_EXECUTED=False'
+          Write-Host 'DIAGNOSTIC_GUEST_ACCESSED=False'
+          Write-Host 'DIAGNOSTIC_WFP_OR_AUDIT_CHANGED=False'
+      - name: Delete only the owned diagnostic compile tree
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_diagnostic_source_review.py cleanup
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_OWNED_CLEANUP_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_TRACKED_SOURCE_CHANGED' }
