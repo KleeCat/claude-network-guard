@@ -209,6 +209,14 @@ try {
         }
         $built=Invoke-DiagnosticV4Guest 'BuildOnly' $fixtureRoot $requestHash '' '' ''
         if($null -ne $built.PrimaryError -or @($built.CleanupErrors).Count){throw ('V4_TEST_BUILD_FLOW:'+($built|ConvertTo-Json -Depth 8))}
+        # Inspect the real security descriptor in both supported runtimes.
+        $directoryAcl=Get-Acl -LiteralPath $built.EvidenceDirectory
+        Check $directoryAcl.AreAccessRulesProtected
+        $currentSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        Equal ($directoryAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value) $currentSid
+        $rules=@($directoryAcl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+        Equal $rules.Count 2
+        foreach($rule in $rules){Check (-not $rule.IsInherited -and $rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -cin @($currentSid,'S-1-5-18') -and ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl)}
         Equal $fixtureState.Calls 1
         Check $built.BuildOnlyCompleted;Check $built.RawTextEvidence.Complete;Check $built.PostGuestGuardPassed
         Check (-not $built.ExecutionCommandStarted -and -not $built.RequiresExactVmEmergencyOff)

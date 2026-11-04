@@ -167,7 +167,13 @@ function New-V4OwnedDirectory {
             $rule=New-Object Security.AccessControl.FileSystemAccessRule($principal,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
             $acl.AddAccessRule($rule)
         }
-        [IO.Directory]::CreateDirectory($Path,$acl)|Out-Null
+        # .NET Framework exposes the ACL overload on Directory; modern .NET
+        # exposes the same atomic ACL creation through FileSystemAclExtensions.
+        if($PSVersionTable.PSEdition -ceq 'Core') {
+            [IO.FileSystemAclExtensions]::Create((New-Object IO.DirectoryInfo($Path)),$acl)
+        } else {
+            [IO.Directory]::CreateDirectory($Path,$acl)|Out-Null
+        }
         Write-DiagnosticNewJson (Join-Path $Path 'owner.json') $Owner
     } finally {$reservation.Dispose()}
 }

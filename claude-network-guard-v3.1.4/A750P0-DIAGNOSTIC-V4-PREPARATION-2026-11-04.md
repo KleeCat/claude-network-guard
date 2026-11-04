@@ -35,3 +35,11 @@ V4 是独立诊断入口，使用 Probe V2 的分阶段错误、原始记录、�
 独立 Guest 入口 `A750P0-DIAGNOSTIC-V4-GUEST.ps1` 已完成 186 项 Windows PowerShell 5.1 纯检查及只读审查。BuildOnly 和 Execute 分别调用；Execute 必须重新核对准确请求、构建结果 hash、EXE、源码副本、bindings 和三个工具，另用独立执行 nonce。stdout/stderr 各保留最多 1 MiB，exit 2/3 与原文及清理错误一同返回。进程树无法确认时要求外层关闭准确 VM，生产、归因和硬期限证明始终为 false。该纯检查同时纳入 Windows PowerShell 5.1 和 PowerShell 7 云端作业。
 
 已准备真实 V4 BuildOnly 请求 `988b0648a84c4938be99e928662ecaf9`，原始请求 SHA-256 `FDD517DC43DC5AA6E6F7917FC32F0EABBB67F912B2DED0BBF255182DD447806A`。本节尚不声称该次构建或 V4 运行成功；以之后的准确返回值、产物审核及运行原文为准。
+
+## CI #106 的 V4 审核通过及 PS7 兼容修正
+
+[CI #106](https://github.com/KleeCat/claude-network-guard/actions/runs/41809284180) 的独立 V4 作业已通过：两模式对象编译、链接、PE 和导入审核均成功，两个输出未执行，owned 清理成功。只读应用 COFF 为 21364 字节，严格符号审核通过；最终 PE 的 `TerminateProcess` 来自 Kernel32，依照准确应用对象无直接引用的规则记录为链接新增导入。Writer 对象 1245495 字节、EXE 214016 字节。
+
+该 run 仍整体失败：新加入的 Guest 纯检查在 WinPS 5.1 通过 186 项，但 PS7 缺少 `[IO.Directory]::CreateDirectory(path, acl)` 重载。现分别使用 .NET Framework 的原重载和现代 .NET 的 `FileSystemAclExtensions.Create(DirectoryInfo, DirectorySecurity)`，均在创建时设置相同受保护 ACL；没有先宽松创建再补权限的路径。新增五项真实目录安全描述符检查，WinPS 5.1 的 191 项通过，PS7 等待新 CI 验证。已实际构建的 Guest 包仍保留原 7156853C... 入口，不回写历史输入或结果。
+
+真实 V4 BuildOnly `988b0648a84c4938be99e928662ecaf9` 已完成：命令 exit 0、Job 清空、四份原文完整，PostGuestGuardPassed=true。准确 EXE 为 214016 字节，SHA-256 `05C8B6C47E1CB32A2BC42E326C110E5A9A0FFA447012CBB56EA79DC5DF587413`；对象为 1245405 字节。仅为 HOST 数据审核取回的副本使用 `.bin` 文件名，未在宿主执行。准确对象格式、PE 防护和同 Guest Winsock 导出解析后的 imports 审核通过；Guest 持久化构建结果 SHA-256 `C2B51DD95A80AED04FD9DE47811539A626515F420C24D5D97EEAB2CBE46EC128`。可选 helper 文件未改变，临时锁已释放，虚拟机正常关闭，尚未执行 V4。
