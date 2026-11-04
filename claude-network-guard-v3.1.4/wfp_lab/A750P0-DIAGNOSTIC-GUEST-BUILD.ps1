@@ -436,9 +436,9 @@ namespace Cng.DiagnosticPreparation {
     SIX startup=new SIX(); startup.Info.Size=Marshal.SizeOf(typeof(SIX)); startup.Info.Flags=0x100;
     startup.Info.Input=input; startup.Info.Output=outFile; startup.Info.Error=errFile; startup.Attributes=attrs;
     env=Marshal.StringToHGlobalUni(environment);
-    // DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
+    // CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
     // | CREATE_SUSPENDED. Explicit capture handles remain in the restricted list.
-    Check(CreateProcessW(cmd,new StringBuilder(command),IntPtr.Zero,IntPtr.Zero,true,0x0008040C,env,directory,ref startup,out pi),"CreateSuspendedCompiler");
+    Check(CreateProcessW(cmd,new StringBuilder(command),IntPtr.Zero,IntPtr.Zero,true,0x08080404,env,directory,ref startup,out pi),"CreateSuspendedCompiler");
     r.Started=true; r.ProcessId=pi.ProcessId;
     long exit,kernel,user; Check(GetProcessTimes(pi.Process,out r.CreationFileTime,out exit,out kernel,out user),"OwnedProcessIdentity");
     Check(AssignProcessToJobObject(job,pi.Process),"AssignSuspendedCompilerToJob"); assigned=true;

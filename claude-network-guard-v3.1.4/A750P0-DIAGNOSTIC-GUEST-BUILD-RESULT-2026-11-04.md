@@ -45,3 +45,15 @@ HOST 已补充受界的阶段、错误类型、HResult、FullyQualifiedErrorId �
 新版 Guest 纯检查 **331** 项通过，另有三个惰性 Windows 进程场景：正常退出和原始 stdout/stderr 重定向；根进程 exit 0 但后代仍存活时保留失败并回收确切 Job；超时前保留成员并回收确切 Job。故意启动 PowerShell 后代的夹具捕获到 `powershell.exe` 和 `conhost.exe`，这是该夹具证据，不能倒推前一次实际 Guest 构建的残留身份。新版入口尚待独立 nonce 实跑。
 
 [CI #102](https://github.com/KleeCat/claude-network-guard/actions/runs/41803527405) 在 `683d117` 上六作业全部通过，包含 WinPS 5.1 和 PowerShell 7 各 Guest **207**、Host **165** 项。该 CI 对应编译器残留诊断修正之前的源码；不能把新版 **331** 项视作已在 CI #102 运行。
+
+## 后续实际构建与捕获验证
+
+第三次诊断构建 `b985e2bbb61045f1a7e9d89282c2142d` 保存了准确 Job 内的一个残留：`MSVC\14.44.35207\bin\Hostx64\x64\vctip.exe`，PID 5028，创建时间 `134382566309429379`。归属、映像和创建时间查询完整，截断 false。编译入口 exit 0 后仍保持残留失败，确切 Job 终止及正常关机通过。
+
+第四次 `a7f1df56e9ac45b6bafd1826d87ae657` 按微软 Build Tools 文档，在唯一隔离 Guest 保存 `HKLM\SOFTWARE\Wow6432Node\Microsoft\VSCommon\17.0\SQM\OptIn` 原 DWORD 1 后设置为 0，实际回读为 0。但仍观察到同一准确工具目录的 `vctip.exe` 残留；不把退出设置当作进程不会启动的保证。该次失败和回收结果保留。
+
+第五次 `2ea067ef734047b59ed64f58d3a4d0c3` 先恢复原 DWORD 1，再在独立 Guest 会话对确切 `vctip.exe` 持有临时独占只读句柄，未删除、重命名或改写编译器文件。该文件为 335288 字节，SHA-256 `D591358C6AEE4B673562CA3B3A15C250E612708394FE3B44A7A7EDA2470570A5`；构建后同一持有流的 hash/长度一致并释放句柄。三工具全部编译、链接及命令 exit 0，三个 Job 正常清空、无 timeout/cleanup error。但 stdout/stderr 和四份 dumpbin 文本均为 0 字节，Host 以 `A750P0_DIAGNOSTIC_GUEST_ARTIFACT_IDENTITY` 拒绝，未导出静态制品、未执行工具。准确 Guest 正常关机。
+
+后续入口恢复原 `CREATE_NO_WINDOW` 捕获 flags，继续保留受界残留身份采集及全部失败规则。331 项纯检查通过；三个新的惰性 NativeJob 场景验证外部 where.exe 及 stdout/stderr/文件重定向、根 exit 0 后残留失败与回收、超时与回收。新的 flags 和临时 helper 锁组合尚待实际构建结果验证；不得将上次空文本改写为有效证据。
+
+微软参考：[Build Tools 的 VSCEIP registry 设置](https://learn.microsoft.com/en-us/visualstudio/ide/visual-studio-experience-improvement-program?view=visualstudio#registry-settings)。该设置只在 Guest 进行负面诊断，原值已经恢复，Host registry 未修改。

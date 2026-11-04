@@ -19,3 +19,7 @@ V4 是独立诊断入口，使用 Probe V2 的分阶段错误、原始记录、�
 `a750p0_diagnostic_guest_bindings_review.py` 每次请求及生成 header 都重新验证三个实际 Guest COFF 后再验证三个 PE/import，绑定原始 export manifest、静态审核结果、nonce、精确路径、长度及文件 hash，不接受手写 PASS。Guest 脚本同时锁住两个 probe，核对 owner/SID 和准确离线 Guest，再仅通过 `FwpmGetAppIdFromFileName0` 取 AppID 长度/hash。不得从路径或云端制品猜测 AppID，不返回 AppID blob，不打开 WFP engine、不修改 WFP/audit、不运行工具。
 
 新增 Python 检查 17 项、WinPS 5.1 纯 fixture 56 项通过；连同完整静态 reviewer 回归为 102 项 Python 检查。此时准确 Guest 三工具尚未全部构建成功，未产生实际 AppID 或真实 bindings header。后续独立 BuildOnly 和 Execute 必须使用真实结果，并分别留存。
+
+## CI #103 的首个结果
+
+[CI #103](https://github.com/KleeCat/claude-network-guard/actions/runs/41805473250) 其余六作业通过，第七 V4 作业在 Windows 纯 fixture 中失败：测试按 LF 字符串比较实际 CRLF 输出，尚未调用 MSVC。仅对该测试的比较统一换行，不改原始制品或导入审核内容；等待后续 CI 的实际编译结果。该 run 的 owned cleanup 成功。

@@ -86,13 +86,13 @@ foreach ($name in @('CL','_CL_','LINK','_LINK_','INCLUDE','LIB','CNG_VM_LAB')) {
 Assert-True $block.EndsWith(([string][char]0)+([char]0))
 foreach ($name in $beforeEnvironment.Keys) { Assert-Equal ([Environment]::GetEnvironmentVariable($name,'Process')) $beforeEnvironment[$name] }
 # Static supervision checks inspect source only; no native methods are called.
-foreach ($marker in @('0x0008040C','AssignProcessToJobObject(job,pi.Process)','ResumeThread(pi.Thread)',
+foreach ($marker in @('0x08080404','AssignProcessToJobObject(job,pi.Process)','ResumeThread(pi.Thread)',
     'limit.Basic.Flags=0x2000','TerminateJobObject(job,124)','0x20002','new IntPtr(IntPtr.Size*3)',
     'CreateFileW(path,access,1,ref sa,disposition','180000-[int]$clock.ElapsedMilliseconds')) {
     Assert-True $source.Contains($marker)
 }
 Assert-True ($source.IndexOf('AssignProcessToJobObject(job,pi.Process)') -lt $source.IndexOf('ResumeThread(pi.Thread)'))
-Assert-True (-not $source.Contains('0x08080404'))
+Assert-True (-not $source.Contains('0x0008040C'))
 foreach ($marker in @('byte[] buffer=new byte[8+64*IntPtr.Size]','QueryInformationJobObject(job,3,buffer',
     'OpenProcess(0x1000,false,(uint)process.ProcessId)','IsProcessInJob(handle,job,out owned)',
     'if(!owned) { process.State="NoLongerOwned"; continue; }','GetProcessTimes(handle,out creation',

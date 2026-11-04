@@ -388,7 +388,7 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
         imports_path.write_text(rejected)
         with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaisesRegex(ValueError, "REQUIRED_IMPORT_MISSING"):
             review.verify_copy(self.destination, self.inputs, self.owner, require_linked=True)
-        self.assertIn(rejected, output.getvalue())
+        self.assertIn(rejected.replace("\r\n", "\n"), output.getvalue().replace("\r\n", "\n"))
         review.cleanup_copy(self.destination, self.owner)
         self.assertFalse(self.destination.exists())
 
