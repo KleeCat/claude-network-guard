@@ -36,3 +36,17 @@ ReadEvent请求至多250ms，单调时间检查总计3000ms，最多64行、单X
 - 此时尚未取得新Guest编译或实际运行。须继续云端MSVC/COFF/PE/import/编译栈帧审核，准确Guest新nonce构建及单次运行，再据真实原文更新结果。
 
 生产仍NO_GO，PR保持Draft。历史10060、TIME_WAIT和归因限制不从构造输入补齐。
+
+## CI114后续验证
+
+[CI114](https://github.com/KleeCat/claude-network-guard/actions/runs/41831075379)在660f076源码上七项作业全部成功。MSVC诊断核心31760、端点消退409构造检查通过；PowerShell5.1和7分别通过Guest197和Security5157 reader177项纯检查。V4两模式编译、COFF/PE/import以及实际编译固定帧审核通过，保守路径808960字节加131072余量小于1048576 reserve；不代表完整运行栈上界。所有云端实际诊断工具均未运行。
+
+准确Guest新17文件构建包已固定哈希。用户已在Windows凭据窗口重新输入一次；新构建操作3e18e22373cd4c7f95dcd0e9ac264eb5在Start-VM处因4GB启动内存分配不足(0x8007000E)失败，尚未进入Guest或编译。原文错误已保留，最终准确VM保持Off、零网卡、原磁盘及checkpoint。此处没有新的Guest运行结果，后续使用新nonce处理已确认的资源问题，不覆盖本次失败证据。
+
+## 独立离线复核工具
+
+新增Security5157关联器直接重解析reader保留的完整XML，重新核对UTF-8长度、SHA-256、准确Guest双guard、UTC查询窗口及逐字段候选。只使用EventData.ProcessID；同一PID、应用路径、tuple、filter/layer及调用时间一致仅形成metadata匹配，事件没有进程创建时间，不能证明进程身份。重复候选或一个事件被多个Probe共享保持Ambiguous，完整零事件保持Missing；任何不完整reader记录保持Unavailable。20项纯文件测试通过。
+
+新增端点快照读取器接受完整CNG_ENDPOINT_SNAPSHOT_V1帧，重算Complete、Released、OwnedExactly与OnlyTimeWait，并拒绝与打印结论相矛盾的计数、行和标志。合法不完整快照保留为不完整，不能变成空表。11项测试覆盖全部12种TCP状态、PID零、wildcard、scope、UDP、截断及35项以上矛盾变异；两个新工具合计31项本地测试通过，并加入Linux及Windows的纯文件CI检查。本地三个完整Python组共353+128+186=667项通过，新CI尚待执行。
+
+只读兼容性检查解析了第八次历史原文中的两个完整帧：ready为完整且准确拥有5行；即时停止后为完整的16条TIME_WAIT、reasons=6、Released=false。此项只检验历史格式与读取器一致，没有新的Guest运行、后续消退样本或期限证明；私有历史原文未加入仓库。
