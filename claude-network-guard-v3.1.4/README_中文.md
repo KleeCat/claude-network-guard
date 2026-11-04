@@ -1,4 +1,4 @@
-## 当前状态（2026-11-04，UTC+08）：V4 原始拒绝证据已定位 pending TCP tuple 校验问题
+## 当前状态（2026-11-04，UTC+08）：V4 已取得 UDP 接收超时和一致的分类丢弃元数据
 
 - 独立 V4 已完成准确零网卡 Guest 的三工具构建、应用 COFF/PE/import 审核、只读 AppID 和真实 bindings；每次改动均使用新包、新构建与执行 nonce，历史输入和原始失败结果保留。
 - [CI #109](https://github.com/KleeCat/claude-network-guard/actions/runs/41813371048) 七作业全通过，Ubuntu Python 为 353 + 128 + 149；新 Probe 2882 项合成检查、两模式 V4 编译/链接/导入及固定栈帧审核通过。不同测试层有重叠；云端没有执行实际诊断镜像。
@@ -7,6 +7,7 @@
 - 第三次动态会话关闭及独立六键缺席观察完成，VM 正常 Off、零 NIC、磁盘和检查点身份不变。完整四表仍记录八条 TCP TIME_WAIT、无 LISTEN/UDP 残留，ALL-state endpoints_released=0 保持准确。active UDP、recovered 和事件观察仍未运行；10060 不计阻断成功，旧 V3 的 15 次/14 行一致不能拼接成完整 30 次。
 - 仅修复已观察的 IPv4 pending TCP SO_ERROR 10013 tuple 表达，其余错误、成功 wildcard、UDP 和未观察 IPv6 形状仍保留原边界；正常协议、cleanup 完整性、旧 V3/旧 Probe 和严格预期阻断规则保持。新版本的实际结果以后续准确记录为准。
 - [部分 Active 事件窗口修复](A750P0-DIAGNOSTIC-V4-PARTIAL-EVENT-WINDOW-2026-11-04.md)允许已验证交付、完整捕获和严格身份/时序的连续前缀读取既有原始事件，完整四项相关器仍拒绝未完成阶段。本地 17,147 项诊断核心检查、ASan/UBSan、旧相关器 117 项、相关 Python 149 项和 PowerShell 5.1 纯检查 191 项通过；与已链接的 CI #109 是不同修订，不能混作云端验收。[UDP 证据说明](A750P0-DIAGNOSTIC-UDP-EVIDENCE-NOTES-2026-11-04.md)保留 API 成功、数据交付与过滤归因的区别，10060 仍失败。
+- [第四次实际结果](A750P0-DIAGNOSTIC-V4-FOURTH-EXECUTION-RESULT-2026-11-04.md)为 baseline 10 / active 5 / recovered 0。TCP7899 的 pending denial 正常表达并符合严格规则；Target UDP4 connect=0、send=16，recv 在 3000 ms 后返回 10060，整体继续失败。部分窗口实际读取两条既有 classify-drop，filter/AppID/protocol/remote/time 分别与 TCP7899 和 UDP7898 调用一致；格式不含事件 local tuple 或 PID，不证明完整五元组或 PID 归因。会话关闭及六键缺席通过，VM 正常 Off；停止后九条 TIME_WAIT、无 LISTEN/UDP，端点释放仍失败。新修订已推送，CI dispatch 暂报服务端 502，尚无新运行可报告。
 - 用户已持续授权必要构建、诊断、实跑与修复；旧固定提案中的 NOT_GRANTED 保留历史原貌。生产继续 **NO_GO**，PR 保持 Draft；下方“尚未运行”等描述仅代表对应历史时点。
 
 ## 历史实际结果（2026-11-04）：V3 第三次执行 15 次，UDP 超时触发失败停止
