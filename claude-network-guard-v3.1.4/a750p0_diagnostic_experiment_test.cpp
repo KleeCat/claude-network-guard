@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -95,6 +96,33 @@ diag::PhaseExecution Trace(p0::Phase phase) {
     for(std::size_t i=0;i<trace.records.size();++i)trace.records[i]=Record(p0::kPlan[offset+i]);
     return trace;
 }
+std::unique_ptr<diag::PhaseExecution> DeliveredActive(std::uint32_t count=3) {
+    auto trace=std::make_unique<diag::PhaseExecution>();
+    trace->phase=p0::Phase::Active;trace->count=count;
+    trace->process_stopped=trace->job_empty=trace->close_attempted=trace->close_completed=true;
+    trace->filter_ids={101,102,103,104};trace->primary_label[0]='P';
+    auto& process=trace->process;
+    process.attempted=process.payload_stable=process.completed=process.worker_stopped=
+        process.job_empty=process.expected_exit=true;
+    // A failed phase can be delivered successfully by the worker/supervisor.
+    process.worker_exit=42;process.supervisor_exit=33;
+    for(std::size_t i=0;i<trace->records.size();++i)trace->records[i]=Record(p0::kPlan[10+i]);
+    return trace;
+}
+std::unique_ptr<p0::EventObservation> ExistingObservation(const p0::EventWindow& window) {
+    auto observed=std::make_unique<p0::EventObservation>();
+    for(auto* status:{&observed->engine_open,&observed->app_id_query,
+            &observed->collection_query,&observed->keyword_query,&observed->layer_v4_query,
+            &observed->layer_v6_query,&observed->enum_create,&observed->enumeration,
+            &observed->collection_after_query,&observed->keyword_after_query,
+            &observed->enum_destroy,&observed->engine_close})*status={true,0};
+    observed->engine_returned=observed->enum_returned=observed->options_typed=
+        observed->options_unchanged=observed->exhausted=true;
+    observed->collection_enabled=1;observed->layer_v4=44;observed->layer_v6=45;
+    observed->target_app_id.size=1;observed->target_app_id.bytes[0]=1;
+    observed->window_start=window.start;observed->window_end=window.end;
+    return observed;
+}
 p0::RecoveryReport Absent() {
     p0::RecoveryReport report;
     report.engine_open=report.snapshot_begin=report.snapshot_end=report.engine_close={true,0};
@@ -143,7 +171,147 @@ void CheckFalseClaims(const diag::ExperimentReport& report) {
     Check(!report.attribution_proved && !report.listener_identity_proved &&
           !report.hard_deadline_proved && !report.production_authorized,"diagnostic claim boundary");
 }
+void CheckPartialCannotCorrelate(const diag::PhaseExecution& trace) {
+    const auto window=diag::PartialActiveEventWindow(trace);
+    auto observed=ExistingObservation(window);
+    Check(window.valid && observed->Complete(),"partial raw event observation is independently complete");
+    Check(!p0::ActiveEventWindow(trace).valid,"legacy complete window still rejects partial phase");
+    const auto correlation=p0::CorrelateBlockedTargetDrops(trace,*observed);
+    for(const auto& match:correlation.cases)
+        Check(match.code==p0::EventMatchCode::Unavailable && !match.matches &&
+              match.event_index==0xFFFFFFFFu,"partial phase cannot enter complete four-case correlator");
+    Check(!correlation.metadata_matched && !correlation.process_identity_proved &&
+          !correlation.complete_filter_coverage && !correlation.production_authorized,
+          "partial event observation adds no correlation or production claim");
+}
+void CheckPartialActiveWindows() {
+    const auto base=DeliveredActive();
+    Check(base->process.VerifiedDelivery() && !base->completed,
+          "constructed partial phase has verified failed-phase delivery");
+    for(std::uint32_t count=1;count<=10;++count) {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);trace->count=count;
+        const auto window=diag::PartialActiveEventWindow(*trace);
+        Check(window.valid && window.start==trace->records[0].started_utc &&
+              window.end==trace->records[count-1].finished_utc,
+              "each nonempty bounded prefix retains its exact observation window");
+    }
+    {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);
+        auto& failed=trace->records[2];failed.output.fill(0);failed.output_size=3;
+        failed.output[0]='B';failed.output[1]='A';failed.output[2]='D';failed.exit_code=2;
+        const auto verdict=diag::EvaluateProbeRecord(p0::kPlan[12],failed);
+        Check(!verdict.matched && !verdict.schema_valid &&
+              diag::PartialActiveEventWindow(*trace).valid,
+              "three-record protocol rejection retains only a raw event window");
+        CheckPartialCannotCorrelate(*trace);
+    }
+    {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);
+        Store(trace->records[2],Packet(1,p0::Identity::Target));
+        const auto verdict=diag::EvaluateProbeRecord(p0::kPlan[12],trace->records[2]);
+        Check(verdict.schema_valid && verdict.diagnostics_complete && !verdict.matched &&
+              diag::PartialActiveEventWindow(*trace).valid,
+              "behavior mismatch cannot suppress bounded existing-event evidence");
+        CheckPartialCannotCorrelate(*trace);
+    }
+    {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);trace->count=10;
+        auto& failed=trace->records[9];failed.output[0]='X';failed.exit_code=2;
+        Check(!diag::EvaluateProbeRecord(p0::kPlan[19],failed).schema_valid &&
+              diag::PartialActiveEventWindow(*trace).valid,
+              "failure in the tenth record retains a raw window without phase completion");
+        CheckPartialCannotCorrelate(*trace);
+    }
+    for(int failure=0;failure<24;++failure) {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);
+        switch(failure) {
+            case 0:trace->phase=p0::Phase::Baseline;break;
+            case 1:trace->phase=p0::Phase::Recovered;break;
+            case 2:trace->phase=static_cast<p0::Phase>(3);break;
+            case 3:trace->count=0;break;
+            case 4:trace->count=11;break;
+            case 5:trace->count=(std::numeric_limits<std::uint32_t>::max)();break;
+            case 6:trace->process.attempted=false;break;
+            case 7:trace->process.payload_stable=false;break;
+            case 8:trace->process.completed=false;break;
+            case 9:trace->process.worker_stopped=false;break;
+            case 10:trace->process.job_empty=false;break;
+            case 11:trace->process.expected_exit=false;break;
+            case 12:trace->process.error=1;break;
+            case 13:trace->process.worker_error=2;break;
+            case 14:trace->process.supervisor_error=3;break;
+            case 15:trace->process.cleanup_error=4;break;
+            case 16:trace->process_stopped=false;break;
+            case 17:trace->job_empty=false;break;
+            case 18:trace->worker_error=5;break;
+            case 19:trace->supervisor_error=6;break;
+            case 20:trace->cleanup_error=7;break;
+            case 21:trace->records[2].finished_utc=trace->records[0].started_utc+600000001ULL;break;
+            case 22:trace->count=1;trace->records[0].finished_utc=trace->records[0].started_utc;break;
+            case 23:trace->records[1].started_utc=trace->records[0].finished_utc;break;
+        }
+        const auto window=diag::PartialActiveEventWindow(*trace);
+        Check(!window.valid && !window.start && !window.end,
+              "invalid phase delivery/count/order/duration yields no raw window");
+    }
+    for(std::size_t index=0;index<10;++index)for(int failure=0;failure<13;++failure) {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);trace->count=10;
+        auto& row=trace->records[index];
+        switch(failure) {
+            case 0:row.invocation=29;break;
+            case 1:row.process_id=0;break;
+            case 2:row.process_created=0;break;
+            case 3:row.started_utc=row.process_created-1;break;
+            case 4:row.finished_utc=row.started_utc-1;break;
+            case 5:row.output_size=0;break;
+            case 6:row.output_size=static_cast<std::uint32_t>(row.output.size()+1);break;
+            case 7:row.output_truncated=true;break;
+            case 8:row.output_partial=true;break;
+            case 9:row.process_timed_out=true;break;
+            case 10:row.primary_error=5;break;
+            case 11:row.primary_label[0]='P';break;
+            case 12:row.cleanup_error=6;break;
+        }
+        Check(!diag::PartialActiveEventWindow(*trace).valid,
+              "every observed row requires complete capture and valid process identity/time");
+    }
+    for(std::size_t index=1;index<10;++index) {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);trace->count=10;
+        trace->records[index].process_id=trace->records[0].process_id;
+        trace->records[index].process_created=trace->records[0].process_created;
+        Check(!diag::PartialActiveEventWindow(*trace).valid,
+              "exact PID and creation-time reuse cannot enter the raw window");
+        trace->records[index].process_created=base->records[index].process_created;
+        Check(diag::PartialActiveEventWindow(*trace).valid,
+              "same PID with distinct creation time remains a distinct identity");
+        trace->records[index].process_id=base->records[index].process_id;
+        trace->records[index].process_created=trace->records[0].process_created;
+        Check(diag::PartialActiveEventWindow(*trace).valid,
+              "distinct PIDs may share a creation timestamp");
+    }
+    {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);
+        trace->records[2].finished_utc=trace->records[0].started_utc+600000000ULL;
+        Check(diag::PartialActiveEventWindow(*trace).valid,"raw event window includes the sixty-second boundary");
+        trace->count=1;
+        trace->records[0].started_utc=(std::numeric_limits<std::uint64_t>::max)()-1;
+        trace->records[0].finished_utc=(std::numeric_limits<std::uint64_t>::max)();
+        Check(diag::PartialActiveEventWindow(*trace).valid,"bounded duration arithmetic does not overflow");
+        trace->records[0].finished_utc=0;
+        Check(!diag::PartialActiveEventWindow(*trace).valid,"wrapped finish time cannot form a raw window");
+    }
+    {
+        auto trace=std::make_unique<diag::PhaseExecution>(*base);trace->count=10;trace->completed=true;
+        const auto window=p0::ActiveEventWindow(*trace);auto observed=ExistingObservation(window);
+        const auto correlation=p0::CorrelateBlockedTargetDrops(*trace,*observed);
+        Check(window.valid && observed->Complete() && !correlation.metadata_matched,
+              "legacy complete-window admission remains available for complete phases");
+        for(const auto& match:correlation.cases)
+            Check(match.code==p0::EventMatchCode::Missing,"complete phase still follows the complete correlator");
+    }
+}
 void Run() {
+    CheckPartialActiveWindows();
     for(const auto& planned:p0::kPlan) {
         const auto record=Record(planned);
         const auto verdict=diag::EvaluateProbeRecord(planned,record);

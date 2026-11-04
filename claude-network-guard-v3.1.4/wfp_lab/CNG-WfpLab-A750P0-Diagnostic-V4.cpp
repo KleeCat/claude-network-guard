@@ -1549,6 +1549,14 @@ public:
         try {
             auto initial = std::make_unique<V4Payload>(); initial->action = 4;
             initial->event_window = cng::p0::ActiveEventWindow(active);
+            const bool completeWindow = initial->event_window.valid;
+            if (!completeWindow)
+                initial->event_window = cng::p0::diagnostic::PartialActiveEventWindow(active);
+            std::cout << "A750P0_DIAGNOSTIC_V4_EVENT_WINDOW mode="
+                      << (completeWindow ? "complete" : (initial->event_window.valid ? "partial" : "unavailable"))
+                      << " count=" << active.count << " valid=" << initial->event_window.valid
+                      << " started_filetime=" << initial->event_window.start
+                      << " finished_filetime=" << initial->event_window.end << '\n';
             if (!initial->event_window.valid) return report;
             auto budget = kV4Settings; budget.execution_ms = 5000; budget.cleanup_ms = 1000;
             const auto observed = std::unique_ptr<cng::p0::native::RunResult<V4Payload>>(

@@ -6,6 +6,7 @@
 - 第二次实际运行有 13 次调用，baseline 10 / active 3 / recovered 0；Target TCP7899 的 producer 拒绝并丢弃原 packet。新版本补充有界 raw fallback，继续 exit 3 和严格拒绝。[第三次实际结果](A750P0-DIAGNOSTIC-V4-REJECTED-EVIDENCE-RESULT-2026-11-04.md)再次得到 13 次，并准确保留 pending connect 10035、SO_ERROR 10013、getsockname 成功返回 0.0.0.0:49679，定位到 wildcard 加已分配端口的校验问题。该次证据不能补写上次丢失的 packet。
 - 第三次动态会话关闭及独立六键缺席观察完成，VM 正常 Off、零 NIC、磁盘和检查点身份不变。完整四表仍记录八条 TCP TIME_WAIT、无 LISTEN/UDP 残留，ALL-state endpoints_released=0 保持准确。active UDP、recovered 和事件观察仍未运行；10060 不计阻断成功，旧 V3 的 15 次/14 行一致不能拼接成完整 30 次。
 - 仅修复已观察的 IPv4 pending TCP SO_ERROR 10013 tuple 表达，其余错误、成功 wildcard、UDP 和未观察 IPv6 形状仍保留原边界；正常协议、cleanup 完整性、旧 V3/旧 Probe 和严格预期阻断规则保持。新版本的实际结果以后续准确记录为准。
+- [部分 Active 事件窗口修复](A750P0-DIAGNOSTIC-V4-PARTIAL-EVENT-WINDOW-2026-11-04.md)允许已验证交付、完整捕获和严格身份/时序的连续前缀读取既有原始事件，完整四项相关器仍拒绝未完成阶段。本地 17,147 项诊断核心检查、ASan/UBSan、旧相关器 117 项、相关 Python 149 项和 PowerShell 5.1 纯检查 191 项通过；与已链接的 CI #109 是不同修订，不能混作云端验收。[UDP 证据说明](A750P0-DIAGNOSTIC-UDP-EVIDENCE-NOTES-2026-11-04.md)保留 API 成功、数据交付与过滤归因的区别，10060 仍失败。
 - 用户已持续授权必要构建、诊断、实跑与修复；旧固定提案中的 NOT_GRANTED 保留历史原貌。生产继续 **NO_GO**，PR 保持 Draft；下方“尚未运行”等描述仅代表对应历史时点。
 
 ## 历史实际结果（2026-11-04）：V3 第三次执行 15 次，UDP 超时触发失败停止

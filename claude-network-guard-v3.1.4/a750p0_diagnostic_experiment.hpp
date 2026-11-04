@@ -3,6 +3,7 @@
 // changed or used to accept this versioned protocol. Stored payloads contain
 // only fixed arrays and scalars; parsing strings stay local to the observer.
 #include "a750p0_matrix.hpp"
+#include "a750p0_event_attribution.hpp"
 #include "a750p0_probe_diagnostics_v2.hpp"
 #include "a750p0_sixkey_recovery.hpp"
 #include <ostream>
@@ -135,6 +136,34 @@ struct PhaseExecution {
 };
 static_assert(std::is_trivially_copyable_v<PhaseExecution> &&
               std::is_standard_layout_v<PhaseExecution>);
+
+// An incomplete diagnostic phase may still provide a bounded window for raw
+// existing-event reads. Delivery, capture and identity/time checks remain
+// mandatory, while protocol/behavior verdicts do not admit or reject this raw
+// observation. The complete four-case correlator still uses ActiveEventWindow.
+inline EventWindow PartialActiveEventWindow(const PhaseExecution& trace) noexcept {
+    EventWindow window;
+    if(trace.phase!=Phase::Active || !trace.process.VerifiedDelivery() ||
+       !trace.process_stopped || !trace.job_empty || trace.worker_error ||
+       trace.supervisor_error || trace.cleanup_error ||
+       !trace.count || trace.count>trace.records.size())return window;
+    for(std::size_t i=0;i<trace.count;++i) {
+        const auto& row=trace.records[i];
+        if(row.invocation!=10+i || !row.process_id || !row.process_created ||
+           row.started_utc<row.process_created || row.finished_utc<row.started_utc ||
+           !OutputComplete(row) || row.process_timed_out || row.primary_error ||
+           row.primary_label[0] || row.cleanup_error ||
+           (i && row.started_utc<=trace.records[i-1].finished_utc))return window;
+        for(std::size_t j=0;j<i;++j)
+            if(row.process_id==trace.records[j].process_id &&
+               row.process_created==trace.records[j].process_created)return window;
+    }
+    const auto start=trace.records[0].started_utc;
+    const auto end=trace.records[trace.count-1].finished_utc;
+    if(!start || end<=start || end-start>600000000ULL)return window;
+    window.start=start;window.end=end;window.valid=true;
+    return window;
+}
 
 template<class Observed> PhaseExecution BindPhaseEvidence(Phase expected,
         const Observed& observed,bool expected_exit) noexcept {
