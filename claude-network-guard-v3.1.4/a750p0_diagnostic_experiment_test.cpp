@@ -569,6 +569,129 @@ void CheckCompleteObservations() {
               "an empty stop description still leaves an explicit failure marker");
     }
 }
+std::unique_ptr<diag::UdpListenerObservation> UdpEvidence(bool v6=false) {
+    auto out=std::make_unique<diag::UdpListenerObservation>();
+    out->parent_pid=71;out->parent_created=1000;out->listener_pid=72;out->listener_created=1001;
+    out->producer_started=true;out->sealed=true;out->started=1002;out->finished=2000;
+    out->receive_attempts=1;out->count=1;
+    auto& row=out->records[0];row.endpoint=v6?4:2;row.local_source=1;row.socket_raw=256;
+    row.recv_started=1100;row.recv_finished=1110;row.ack_started=1111;row.ack_finished=1120;
+    row.recv_result=probe::kPingBytes;row.ack_result=probe::kAckBytes;
+    row.peer_parsed=true;row.ping_matches=true;row.ack_attempted=true;
+    row.peer_family=v6?6:4;row.peer_port=52000;row.peer_size=v6?28:16;
+    row.peer_raw[0]=v6?23:2;row.peer_raw[2]=static_cast<unsigned char>(row.peer_port>>8);
+    row.peer_raw[3]=static_cast<unsigned char>(row.peer_port&255);
+    row.peer_address[v6?15:0]=v6?1:127;
+    if(!v6)row.peer_address[3]=1;
+    for(std::size_t i=0;i<(v6?16u:4u);++i)row.peer_raw[(v6?8:4)+i]=row.peer_address[i];
+    constexpr char ping[]="CNG_LAB_PING_001";
+    row.payload_bytes=static_cast<std::uint32_t>(sizeof(ping)-1);std::memcpy(row.payload.data(),ping,sizeof(ping)-1);
+    return out;
+}
+bool UdpComplete(const diag::UdpListenerObservation& out,bool stable=true) {
+    return diag::UdpListenerObservationComplete(out,71,1000,72,1001,stable);
+}
+void RunUdpListenerChecks() {
+    for(bool v6:{false,true}) {
+        auto good=UdpEvidence(v6);
+        Check(UdpComplete(*good),"complete stable passive UDP evidence accepted");
+        Check(!UdpComplete(*good,false),"UDP evidence never accepts unverified delivery");
+        for(int failure=0;failure<39;++failure) {
+            auto out=std::make_unique<diag::UdpListenerObservation>(*good);auto& row=out->records[0];
+            switch(failure) {
+                case 0:out->magic=0;break;
+                case 1:out->version=2;break;
+                case 2:out->bytes--;break;
+                case 3:out->capacity++;break;
+                case 4:out->parent_pid++;break;
+                case 5:out->parent_created++;break;
+                case 6:out->listener_pid++;break;
+                case 7:out->listener_created++;break;
+                case 8:out->producer_started=false;break;
+                case 9:out->sealed=false;break;
+                case 10:out->started=1000;break;
+                case 11:out->finished=out->started-1;break;
+                case 12:out->finished=out->started+1800000001ULL;break;
+                case 13:out->overflow=true;break;
+                case 14:out->dropped_records=1;break;
+                case 15:out->count=33;break;
+                case 16:out->receive_attempts=0;break;
+                case 17:out->would_block=2;break;
+                case 18:out->service_error=5;break;
+                case 19:out->socket_close_error=6;break;
+                case 20:out->winsock_cleanup_error=7;break;
+                case 21:row.sequence=1;break;
+                case 22:row.endpoint=3;break;
+                case 23:row.local_source=0;break;
+                case 24:row.socket_raw=~std::uint64_t{0};break;
+                case 25:row.recv_started=0;break;
+                case 26:row.recv_finished=row.recv_started-1;break;
+                case 27:row.recv_result=-1;row.recv_error=10013;break;
+                case 28:row.payload_bytes=129;break;
+                case 29:row.payload[0]^=1;break;
+                case 30:row.peer_parsed=false;break;
+                case 31:row.ping_matches=false;break;
+                case 32:row.ack_attempted=false;break;
+                case 33:row.ack_started=row.recv_finished-1;break;
+                case 34:row.ack_finished=row.ack_started-1;break;
+                case 35:row.ack_result=-1;row.ack_error=10060;break;
+                case 36:row.peer_port=0;break;
+                case 37:row.peer_scope=1;break;
+                case 38:row.ack_finished=out->finished+1;break;
+            }
+            Check(!UdpComplete(*out),"bad UDP producer identity, capture, timing or ACK cannot be complete");
+        }
+        for(int failure=0;failure<10;++failure) {
+            auto out=std::make_unique<diag::UdpListenerObservation>(*good);auto& row=out->records[0];
+            switch(failure) {
+                case 0:row.peer_size=129;break;
+                case 1:row.peer_size=-1;break;
+                case 2:row.peer_family=v6?4:6;break;
+                case 3:row.peer_raw[0]^=1;break;
+                case 4:row.peer_raw[1]=1;break;
+                case 5:row.peer_raw[2]^=1;break;
+                case 6:row.peer_address[v6?15:3]^=1;break;
+                case 7:row.peer_raw[v6?23:7]^=1;break;
+                case 8:row.recv_error=5;break;
+                case 9:row.ack_error=6;break;
+            }
+            Check(!UdpComplete(*out),"raw sockaddr, decoded tuple and result metadata must agree");
+        }
+        auto second=std::make_unique<diag::UdpListenerObservation>(*good);
+        second->count=2;second->receive_attempts=2;second->records[1]=second->records[0];
+        second->records[1].sequence=1;second->records[1].recv_started=1121;
+        second->records[1].recv_finished=1122;second->records[1].ack_started=1123;second->records[1].ack_finished=1124;
+        Check(UdpComplete(*second),"two ordered datagrams retained without overwriting");
+        second->records[1].recv_started=1119;
+        Check(!UdpComplete(*second),"overlapping datagram time cannot imply complete log");
+        auto idle=std::make_unique<diag::UdpListenerObservation>(*good);
+        idle->receive_attempts+=7;idle->would_block=7;
+        Check(UdpComplete(*idle),"counted would-block observations need no datagram rows");
+        idle->count=0;
+        Check(!UdpComplete(*idle),"missing published datagram cannot become a complete zero log");
+        std::ostringstream text;diag::WriteUdpListenerObservation(text,*good,true,true);
+        Check(text.str().find("complete=1")!=std::string::npos &&
+              text.str().find("client_pid_attribution=0")!=std::string::npos &&
+              text.str().find("payload_hex=434E475F4C41425F50494E475F303031")!=std::string::npos,
+              "UDP raw payload and interpretation limits retained in text");
+        auto malformed=std::make_unique<diag::UdpListenerObservation>(*good);
+        malformed->count=~std::uint32_t{0};malformed->records[0].peer_size=10000;
+        malformed->records[0].payload_bytes=~std::uint32_t{0};
+        std::ostringstream bounded;diag::WriteUdpListenerObservation(bounded,*malformed,true,false);
+        Check(bounded.str().size()<32768,"malformed shared lengths remain bounded raw output");
+    }
+    auto full=UdpEvidence();const auto row=full->records[0];full->count=0;full->receive_attempts=0;
+    for(std::size_t i=0;i<diag::kUdpListenerCapacity+2;++i) {
+        ++full->receive_attempts;diag::AppendUdpListenerRecord(*full,row);
+    }
+    Check(full->count==diag::kUdpListenerCapacity && full->overflow && full->dropped_records==2 &&
+          full->records[0].sequence==0 && full->records.back().sequence==diag::kUdpListenerCapacity-1,
+          "append-only UDP log never overwrites oldest evidence on overflow");
+    Check(!UdpComplete(*full),"overflowed UDP log never supports complete absence claims");
+    auto scope=UdpEvidence(true);scope->records[0].peer_raw[24]=1;
+    Check(!UdpComplete(*scope),"raw IPv6 scope must agree with loopback scope zero");
+}
+
 void Run() {
     CheckPartialActiveWindows();
     CheckCompleteObservations();
@@ -857,7 +980,7 @@ void Run() {
 
 int main() {
     try {
-        Run();std::cout << "A750P0_DIAGNOSTIC_EXPERIMENT_CONSTRUCTED_CHECKS=" << checks << '\n';
+        RunUdpListenerChecks();Run();std::cout << "A750P0_DIAGNOSTIC_EXPERIMENT_CONSTRUCTED_CHECKS=" << checks << '\n';
         std::cout << "A750P0_DIAGNOSTIC_EXPERIMENT_REAL_NETWORK_EXECUTED=False\n"
                      "A750P0_DIAGNOSTIC_EXPERIMENT_REAL_WFP_EXECUTED=False\n";
         return 0;

@@ -1178,6 +1178,126 @@ void InstallTemporaryFilters(Session& s, const std::wstring& path, const std::ws
     context.SignalActivityReady();
 }
 
+// V4-only mapping and producer. The old listener role and its shared bytes
+// remain unchanged; this role adds passive records to the same socket actions.
+struct DiagnosticListenerShared {
+    cng::p0::listener::detail::Shared lifecycle{};
+    cng::p0::diagnostic::UdpListenerObservation udp{};
+};
+struct DiagnosticListenerView {
+    DiagnosticListenerShared* value=nullptr;
+    explicit DiagnosticListenerView(HANDLE mapping):value(static_cast<DiagnosticListenerShared*>(
+        MapViewOfFile(mapping,FILE_MAP_READ|FILE_MAP_WRITE,0,0,sizeof(DiagnosticListenerShared)))) {
+        cng::p0::native::Require(value!=nullptr,"diagnostic_listener_shared_mapping_view");
+    }
+    ~DiagnosticListenerView(){if(value)UnmapViewOfFile(value);}
+};
+void ServiceDiagnosticUdp(cng::p0::listener::detail::Socket& endpoint,std::size_t index,
+                          cng::p0::diagnostic::UdpListenerObservation& evidence) {
+    namespace owned=cng::p0::listener::detail;
+    cng::p0::diagnostic::UdpListenerRecord row;
+    row.endpoint=static_cast<std::uint32_t>(index);row.local_source=1;
+    row.socket_raw=static_cast<std::uint64_t>(endpoint.value);
+    static_assert(sizeof(sockaddr_storage)==128,"diagnostic peer raw storage matches Windows sockaddr_storage");
+    sockaddr_storage peer{};int peerSize=static_cast<int>(sizeof(peer));
+    std::array<char,128> buffer{};
+    ++evidence.receive_attempts;row.recv_started=UtcFileTimeNow();
+    row.recv_result=recvfrom(endpoint.value,buffer.data(),static_cast<int>(buffer.size()),0,
+        reinterpret_cast<sockaddr*>(&peer),&peerSize);
+    row.recv_error=row.recv_result==SOCKET_ERROR?static_cast<DWORD>(WSAGetLastError()):0;
+    row.recv_finished=UtcFileTimeNow();
+    if(row.recv_result==SOCKET_ERROR && row.recv_error==WSAEWOULDBLOCK) {
+        ++evidence.would_block;return;
+    }
+    row.peer_size=peerSize;
+    std::memcpy(row.peer_raw.data(),&peer,sizeof(peer));
+    if(peerSize==static_cast<int>(sizeof(sockaddr_in)) && peer.ss_family==AF_INET) {
+        const auto* address=reinterpret_cast<const sockaddr_in*>(&peer);
+        row.peer_family=4;row.peer_port=ntohs(address->sin_port);
+        std::memcpy(row.peer_address.data(),&address->sin_addr,4);row.peer_parsed=true;
+    } else if(peerSize==static_cast<int>(sizeof(sockaddr_in6)) && peer.ss_family==AF_INET6) {
+        const auto* address=reinterpret_cast<const sockaddr_in6*>(&peer);
+        row.peer_family=6;row.peer_port=ntohs(address->sin6_port);row.peer_scope=address->sin6_scope_id;
+        std::memcpy(row.peer_address.data(),address->sin6_addr.u.Byte,16);row.peer_parsed=true;
+    }
+    if(row.recv_result>0) {
+        row.payload_bytes=static_cast<std::uint32_t>(row.recv_result);
+        if(row.payload_bytes>row.payload.size())row.payload_bytes=static_cast<std::uint32_t>(row.payload.size());
+        std::memcpy(row.payload.data(),buffer.data(),row.payload_bytes);
+    }
+    constexpr char ping[]="CNG_LAB_PING_001",ack[]="CNG_LAB_ACK_001";
+    row.ping_matches=row.recv_result==static_cast<int>(sizeof(ping)-1) &&
+        std::memcmp(buffer.data(),ping,sizeof(ping)-1)==0;
+    if(row.recv_result==SOCKET_ERROR || !owned::LoopbackPeer(peer) || !row.ping_matches) {
+        cng::p0::diagnostic::AppendUdpListenerRecord(evidence,row);
+        owned::Check(row.recv_result!=SOCKET_ERROR,"listener_udp_receive",row.recv_error);
+        owned::Check(false,"listener_exact_udp_ping");
+    }
+    row.ack_attempted=true;row.ack_started=UtcFileTimeNow();
+    row.ack_result=sendto(endpoint.value,ack,static_cast<int>(sizeof(ack)-1),0,
+        reinterpret_cast<const sockaddr*>(&peer),peerSize);
+    row.ack_error=row.ack_result==SOCKET_ERROR?static_cast<DWORD>(WSAGetLastError()):0;
+    row.ack_finished=UtcFileTimeNow();
+    cng::p0::diagnostic::AppendUdpListenerRecord(evidence,row);
+    owned::Check(row.ack_result==static_cast<int>(sizeof(ack)-1),"listener_exact_udp_ack",row.ack_error);
+}
+int RunDiagnosticListenerRole(const std::array<HANDLE,4>& handles,const cng::p0::native::Settings& limits) {
+    namespace owned=cng::p0::listener::detail;
+    namespace native=cng::p0::native;
+    DiagnosticListenerView view(handles[0]);auto& state=view.value->lifecycle;auto& evidence=view.value->udp;
+    owned::Check(state.magic==0xC7505101 && state.bytes==sizeof(owned::Shared) &&
+        state.parent_pid==GetProcessId(handles[3]) && state.parent_created==native::Created(handles[3]) &&
+        state.listener_pid==GetCurrentProcessId() && state.listener_created==native::Created(GetCurrentProcess()) &&
+        evidence.magic==cng::p0::diagnostic::kUdpListenerMagic && evidence.version==1 &&
+        evidence.bytes==sizeof(evidence) && evidence.capacity==evidence.records.size() &&
+        !evidence.producer_started && !evidence.sealed && !evidence.count && !evidence.receive_attempts &&
+        evidence.parent_pid==state.parent_pid && evidence.parent_created==state.parent_created &&
+        evidence.listener_pid==state.listener_pid && evidence.listener_created==state.listener_created,
+        "diagnostic_listener_protocol_identity");
+    native::VerifyImage(GetCurrentProcess(),limits);
+    std::array<owned::Socket,5> endpoints;bool winsock=false;
+    try {
+        WSADATA data{};const int opened=WSAStartup(MAKEWORD(2,2),&data);
+        owned::Check(opened==0,"listener_winsock_start",static_cast<DWORD>(opened));winsock=true;
+        owned::Check(data.wVersion==MAKEWORD(2,2),"listener_winsock_version");
+        owned::PrepareSocket(endpoints[0],false,true,7898);owned::PrepareSocket(endpoints[1],false,true,7899);
+        owned::PrepareSocket(endpoints[2],false,false,7898);owned::PrepareSocket(endpoints[3],true,true,7898);
+        owned::PrepareSocket(endpoints[4],true,false,7898);
+        evidence.started=UtcFileTimeNow();evidence.producer_started=true;
+        InterlockedExchange64(&state.heartbeat_ms,static_cast<LONG64>(GetTickCount64()));
+        native::Require(SetEvent(handles[1])!=FALSE,"listener_ready");
+        const auto started=GetTickCount64();
+        while(true) {
+            const DWORD parent=WaitForSingleObject(handles[3],0),stop=WaitForSingleObject(handles[2],0);
+            owned::Check(parent==WAIT_TIMEOUT,"listener_parent_exited",ERROR_PROCESS_ABORTED);
+            if(stop==WAIT_OBJECT_0)break;
+            owned::Check(stop==WAIT_TIMEOUT,"listener_stop_event_invalid");
+            owned::Check(native::Remaining(started,180000)>0,"listener_maximum_lifetime",WAIT_TIMEOUT);
+            fd_set readable;FD_ZERO(&readable);
+            for(const auto& socket:endpoints)FD_SET(socket.value,&readable);
+            timeval timeout{0,100000};
+            const int ready=select(0,&readable,nullptr,nullptr,&timeout);
+            owned::SocketCheck(ready!=SOCKET_ERROR,"listener_select");
+            for(std::size_t i=0;i<endpoints.size();++i) {
+                if(!FD_ISSET(endpoints[i].value,&readable))continue;
+                if(i==2 || i==4)ServiceDiagnosticUdp(endpoints[i],i,evidence);
+                else owned::ServiceSocket(endpoints[i],true);
+            }
+            InterlockedExchange64(&state.heartbeat_ms,static_cast<LONG64>(GetTickCount64()));
+        }
+    } catch(const native::Error& error) {state.service_error=error.code?error.code:ERROR_INVALID_DATA;}
+      catch(...) {state.service_error=ERROR_UNHANDLED_EXCEPTION;}
+    for(auto& socket:endpoints) {
+        const DWORD code=socket.Close();if(code && !state.socket_close_error)state.socket_close_error=code;
+    }
+    if(winsock && WSACleanup()!=0)state.winsock_cleanup_error=static_cast<DWORD>(WSAGetLastError());
+    evidence.service_error=state.service_error;evidence.socket_close_error=state.socket_close_error;
+    evidence.winsock_cleanup_error=state.winsock_cleanup_error;
+    evidence.finished=UtcFileTimeNow();
+    evidence.sealed=!state.service_error && !state.socket_close_error && !state.winsock_cleanup_error;
+    return state.service_error || state.socket_close_error || state.winsock_cleanup_error?84:0;
+}
+
 // This local parent-side wrapper preserves the exact shared listener role,
 // handle allowlist, Job-at-create, identity, heartbeat and close observations.
 // It deliberately omits parent endpoint queries; action 5 observes those.
@@ -1185,7 +1305,11 @@ class DiagnosticListenerSession {
     cng::p0::native::Settings limits_;
     cng::p0::native::Handle image_,mapping_,ready_,stop_,parent_,process_,thread_;
     std::unique_ptr<cng::p0::native::Job> job_;
-    std::unique_ptr<cng::p0::listener::detail::View> view_;
+    std::unique_ptr<DiagnosticListenerView> view_;
+    std::unique_ptr<cng::p0::diagnostic::UdpListenerObservation> udp_snapshot_=
+        std::make_unique<cng::p0::diagnostic::UdpListenerObservation>();
+    DWORD parent_pid_=0;ULONGLONG parent_created_=0;
+    bool udp_snapshot_present_=false,udp_complete_=false,ready_snapshot_verified_=false;
     cng::p0::listener::ListenerIdentity identity_{};
     bool started_=false,stop_done_=false;
     cng::p0::listener::ListenerStopReport stop_result_{};
@@ -1194,6 +1318,11 @@ public:
     DiagnosticListenerSession(const DiagnosticListenerSession&)=delete;DiagnosticListenerSession& operator=(const DiagnosticListenerSession&)=delete;
     ~DiagnosticListenerSession(){if(process_.Valid() && !stop_done_)(void)Stop();}
     cng::p0::listener::ListenerIdentity Identity() const noexcept {return identity_;}
+    const cng::p0::diagnostic::UdpListenerObservation& UdpSnapshot() const noexcept {return *udp_snapshot_;}
+    bool UdpSnapshotPresent() const noexcept {return udp_snapshot_present_;}
+    bool UdpComplete() const noexcept {return udp_complete_;}
+    bool ReadySnapshotVerified() const noexcept {return ready_snapshot_verified_;}
+    void MarkReadySnapshotVerified() noexcept {ready_snapshot_verified_=true;}
     void Start() {
         cng::p0::listener::detail::Check(!started_,"listener_started_once");started_=true;
         const auto exe=cng::p0::native::OwnExe(limits_);
@@ -1202,11 +1331,14 @@ public:
         cng::p0::native::Require(image_.Valid(),"listener_self_image_pin");
         SECURITY_ATTRIBUTES sa{sizeof(sa),nullptr,TRUE};
         mapping_=cng::p0::native::Handle(CreateFileMappingW(INVALID_HANDLE_VALUE,&sa,PAGE_READWRITE,0,
-                                                   sizeof(cng::p0::listener::detail::Shared),nullptr));
+                                                   static_cast<DWORD>(sizeof(DiagnosticListenerShared)),nullptr));
         cng::p0::native::Require(mapping_.Valid(),"listener_anonymous_mapping");
-        view_=std::make_unique<cng::p0::listener::detail::View>(mapping_.value);
-        auto& state=*new(view_->value)cng::p0::listener::detail::Shared{};
-        state.parent_pid=GetCurrentProcessId();state.parent_created=cng::p0::native::Created(GetCurrentProcess());
+        view_=std::make_unique<DiagnosticListenerView>(mapping_.value);
+        auto* shared=new(view_->value)DiagnosticListenerShared{};
+        auto& state=shared->lifecycle;
+        parent_pid_=GetCurrentProcessId();parent_created_=cng::p0::native::Created(GetCurrentProcess());
+        state.parent_pid=parent_pid_;state.parent_created=parent_created_;
+        shared->udp.parent_pid=parent_pid_;shared->udp.parent_created=parent_created_;
         ready_=cng::p0::native::Event();stop_=cng::p0::native::Event();parent_=cng::p0::native::SelfObservation();
         job_=std::make_unique<cng::p0::native::Job>();
         std::array<HANDLE,4> allowed{mapping_.value,ready_.value,stop_.value,parent_.value};
@@ -1221,7 +1353,7 @@ public:
             allowed.data(),sizeof(allowed),nullptr,nullptr)!=FALSE,"listener_exact_handle_list");
         cng::p0::native::Require(UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,
             &job_->handle.value,sizeof(HANDLE),nullptr,nullptr)!=FALSE,"listener_job_assigned_at_creation");
-        std::wstring command=L"\""+exe+L"\" --p0-listener";
+        std::wstring command=L"\""+exe+L"\" --p0-diagnostic-listener";
         for(HANDLE handle:allowed)command+=L" "+std::to_wstring(reinterpret_cast<ULONG_PTR>(handle));
         std::vector<wchar_t> buffer(command.begin(),command.end());buffer.push_back(L'\0');
         STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.lpAttributeList=list;
@@ -1234,6 +1366,7 @@ public:
         cng::p0::native::VerifyImage(process_.value,limits_);
         cng::p0::listener::detail::Check(cng::p0::native::InJob(process_.value,job_->handle.value),"listener_created_in_job_before_resume");
         state.listener_pid=identity_.pid;state.listener_created=identity_.created;
+        shared->udp.listener_pid=identity_.pid;shared->udp.listener_created=identity_.created;
         cng::p0::native::Require(ResumeThread(thread_.value)==1,"listener_resume_once");
         cng::p0::native::Require(thread_.Close(),"listener_thread_handle_close");
         HANDLE waiters[]{process_.value,ready_.value};
@@ -1248,7 +1381,7 @@ public:
             cng::p0::native::InJob(process_.value,job_->handle.value),"listener_pinned_owned_process");
         cng::p0::native::VerifyImage(process_.value,limits_);
         // Endpoint ownership is observed by native::Run action 5, never here.
-        const LONG64 heartbeat=InterlockedCompareExchange64(&view_->value->heartbeat_ms,0,0);
+        const LONG64 heartbeat=InterlockedCompareExchange64(&view_->value->lifecycle.heartbeat_ms,0,0);
         const auto now=GetTickCount64();
         cng::p0::listener::detail::Check(heartbeat>0 && now>=static_cast<ULONGLONG>(heartbeat) &&
             now-static_cast<ULONGLONG>(heartbeat)<=2000,"listener_heartbeat_fresh",WAIT_TIMEOUT);
@@ -1273,9 +1406,12 @@ public:
         catch(const cng::p0::native::Error& error){out.job_error=error.code?error.code:ERROR_INVALID_DATA;}
         catch(...){out.job_error=ERROR_UNHANDLED_EXCEPTION;}
         if(out.process_stopped && view_) {
-            out.service_error=view_->value->service_error;
-            out.socket_close_error=view_->value->socket_close_error;
-            out.winsock_cleanup_error=view_->value->winsock_cleanup_error;
+            out.service_error=view_->value->lifecycle.service_error;
+            out.socket_close_error=view_->value->lifecycle.socket_close_error;
+            out.winsock_cleanup_error=view_->value->lifecycle.winsock_cleanup_error;
+        }
+        if(out.process_stopped && out.job_empty && view_ && view_->value) {
+            *udp_snapshot_=view_->value->udp;udp_snapshot_present_=true;
         }
         // No endpoint API is called from parent cleanup. The independently
         // supervised ALL-state snapshot supplies the separate release result.
@@ -1287,14 +1423,20 @@ public:
         }
         for(auto* handle:{&thread_,&process_,&parent_,&stop_,&ready_,&mapping_,&image_})
             if(!handle->Close() && !out.close_error)out.close_error=GetLastError();
+        const bool stable=udp_snapshot_present_ && ready_snapshot_verified_ &&
+            out.process_stopped && out.job_empty && !out.forced_termination && out.exit_code==0 &&
+            !out.signal_error && !out.terminate_error && !out.wait_error && !out.job_error &&
+            !out.close_error && !out.service_error && !out.socket_close_error && !out.winsock_cleanup_error;
+        udp_complete_=cng::p0::diagnostic::UdpListenerObservationComplete(*udp_snapshot_,
+            parent_pid_,parent_created_,identity_.pid,identity_.created,stable);
         return out;
     }
     static bool Dispatch(int argc,wchar_t** argv,const wchar_t* executable_name,int& exit_code) {
-        if(argc<2 || wcscmp(argv[1],L"--p0-listener")!=0)return false;
+        if(argc<2 || wcscmp(argv[1],L"--p0-diagnostic-listener")!=0)return false;
         cng::p0::listener::detail::Check(argc==6,"listener_exact_internal_arguments");
         std::array<HANDLE,4> handles{};
         for(std::size_t i=0;i<handles.size();++i)handles[i]=cng::p0::native::ParseHandle(argv[i+2]);
-        exit_code=cng::p0::listener::detail::RunRole(handles,{executable_name,5000,5000});return true;
+        exit_code=RunDiagnosticListenerRole(handles,{executable_name,5000,5000});return true;
     }
 };
 
@@ -1478,10 +1620,15 @@ public:
         listenerReady = ObserveEndpointSnapshot(true);
         if (!listenerReady.Complete() || !cng::p0::endpoint_diag::OwnedExactly(listenerReady.snapshot))
             throw std::runtime_error("A750P0_DIAGNOSTIC_LISTENER_READY_SNAPSHOT_UNVERIFIED");
+        listeners.MarkReadySnapshotVerified();
         listeners.Verify();
     }
     void VerifyListeners() const { listeners.Verify(); }
     cng::p0::listener::ListenerStopReport StopListeners() noexcept { return listeners.Stop(); }
+    void PrintUdpListenerEvidence(std::ostream& out) const {
+        cng::p0::diagnostic::WriteUdpListenerObservation(out,listeners.UdpSnapshot(),
+            listeners.UdpSnapshotPresent(),listeners.UdpComplete(),listeners.ReadySnapshotVerified());
+    }
     const EndpointCapture& ListenerReadySnapshot() const noexcept { return listenerReady; }
     const std::array<std::array<ProbeCleanupRecord,10>,3>& ProbeCleanup() const noexcept { return probeCleanup; }
     // Fixed evidence arrays live on the heap in V4 callers. Construct returned
@@ -1819,6 +1966,7 @@ int wmain(int argc, wchar_t** argv) {
         PrintEndpointEvidence("listener_ready", backend->ListenerReadySnapshot());
         PrintEndpointEvidence("listener_stopped", *endpointAfter);
         PrintEventEvidence(*events, correlation);
+        backend->PrintUdpListenerEvidence(std::cout);
         std::cout << "A750P0_DIAGNOSTIC_V4_LISTENER_CLEANUP attempted=" << cleanup.attempted
                   << " no_child_created=" << cleanup.no_child_created
                   << " stopped=" << cleanup.process_stopped << " job_empty=" << cleanup.job_empty

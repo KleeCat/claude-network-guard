@@ -16,6 +16,127 @@ inline constexpr std::size_t kMaximumProbeOutputBytes=probe_v2::kMaximumOutputBy
 // per-record admission arithmetic, not the complete experiment log budget.
 inline constexpr std::size_t kMaximumRecordTextBytes=kMaximumProbeOutputBytes*2+1024;
 
+// Passive V4-only UDP listener evidence. This append-only bounded log never
+// participates in a Probe verdict or changes the legacy listener protocol.
+inline constexpr std::size_t kUdpListenerCapacity=32;
+inline constexpr std::uint32_t kUdpListenerMagic=0xC750D701u;
+struct UdpListenerRecord {
+    std::uint32_t sequence=0,endpoint=0,local_source=0;
+    std::uint64_t socket_raw=0,recv_started=0,recv_finished=0,ack_started=0,ack_finished=0;
+    std::int32_t recv_result=-1,peer_size=0,ack_result=-1;
+    std::uint32_t recv_error=0,ack_error=0,peer_family=0,peer_scope=0;
+    std::uint32_t peer_port=0,payload_bytes=0;
+    bool peer_parsed=false,ping_matches=false,ack_attempted=false;
+    std::array<unsigned char,16> peer_address{};
+    std::array<unsigned char,128> peer_raw{};
+    std::array<unsigned char,128> payload{};
+};
+struct UdpListenerObservation {
+    std::uint32_t magic=kUdpListenerMagic,version=1,bytes=static_cast<std::uint32_t>(sizeof(UdpListenerObservation));
+    std::uint32_t capacity=static_cast<std::uint32_t>(kUdpListenerCapacity),count=0;
+    std::uint32_t parent_pid=0,listener_pid=0,service_error=0,socket_close_error=0,winsock_cleanup_error=0;
+    std::uint64_t parent_created=0,listener_created=0,started=0,finished=0;
+    std::uint64_t receive_attempts=0,would_block=0,dropped_records=0;
+    bool overflow=false,producer_started=false,sealed=false;
+    std::array<UdpListenerRecord,kUdpListenerCapacity> records{};
+};
+static_assert(std::is_trivially_copyable_v<UdpListenerObservation> &&
+              std::is_standard_layout_v<UdpListenerObservation>);
+inline void AppendUdpListenerRecord(UdpListenerObservation& out,const UdpListenerRecord& record) noexcept {
+    if(out.count>=out.records.size()) {
+        out.overflow=true;++out.dropped_records;return;
+    }
+    out.records[out.count]=record;
+    out.records[out.count].sequence=out.count;
+    ++out.count;
+}
+inline bool UdpListenerRecordComplete(const UdpListenerRecord& row) noexcept {
+    if((row.endpoint!=2 && row.endpoint!=4) || row.local_source!=1 || !row.socket_raw ||
+       row.socket_raw==~std::uint64_t{0} || !row.recv_started || row.recv_finished<row.recv_started ||
+       row.recv_result!=static_cast<std::int32_t>(probe_v2::kPingBytes) || row.recv_error ||
+       row.payload_bytes!=probe_v2::kPingBytes || !row.peer_parsed || !row.ping_matches ||
+       !row.ack_attempted || row.ack_started<row.recv_finished || row.ack_finished<row.ack_started ||
+       row.ack_result!=static_cast<std::int32_t>(probe_v2::kAckBytes) || row.ack_error ||
+       !row.peer_port || row.peer_port>65535 || row.peer_scope)return false;
+    constexpr char ping[]="CNG_LAB_PING_001";
+    if(std::memcmp(row.payload.data(),ping,sizeof(ping)-1)!=0)return false;
+    const bool v6=row.endpoint==4;
+    if(row.peer_family!=(v6?6u:4u) || row.peer_size!=(v6?28:16))return false;
+    const auto& raw=row.peer_raw;
+    if(raw[0]!=(v6?23u:2u) || raw[1]!=0 ||
+       (static_cast<std::uint32_t>(raw[2])*256u+raw[3])!=row.peer_port)return false;
+    for(std::size_t i=0;i<row.peer_address.size();++i) {
+        const unsigned char expected=v6?static_cast<unsigned char>(i==15?1:0):
+            static_cast<unsigned char>(i==0?127:(i==3?1:0));
+        if(row.peer_address[i]!=expected || (v6?raw[8+i]:(i<4?raw[4+i]:expected))!=expected)return false;
+    }
+    if(v6 && (raw[24] || raw[25] || raw[26] || raw[27]))return false;
+    return true;
+}
+inline bool UdpListenerObservationComplete(const UdpListenerObservation& out,
+        std::uint32_t parent_pid,std::uint64_t parent_created,
+        std::uint32_t listener_pid,std::uint64_t listener_created,bool stable_delivery) noexcept {
+    if(!stable_delivery || out.magic!=kUdpListenerMagic || out.version!=1 ||
+       out.bytes!=sizeof(UdpListenerObservation) || out.capacity!=out.records.size() ||
+       !parent_pid || !parent_created || !listener_pid || !listener_created ||
+       out.parent_pid!=parent_pid || out.parent_created!=parent_created ||
+       out.listener_pid!=listener_pid || out.listener_created!=listener_created ||
+       !out.producer_started || !out.sealed || out.started<listener_created ||
+       out.started<parent_created || !out.started || out.finished<out.started ||
+       out.finished-out.started>1800000000ULL || out.service_error || out.socket_close_error ||
+       out.winsock_cleanup_error || out.overflow || out.dropped_records ||
+       out.count>out.records.size() || out.would_block>out.receive_attempts ||
+       out.receive_attempts-out.would_block!=out.count)return false;
+    std::uint64_t previous=out.started;
+    for(std::size_t i=0;i<out.count;++i) {
+        const auto& row=out.records[i];
+        if(row.sequence!=i || !UdpListenerRecordComplete(row) || row.recv_started<previous ||
+           row.ack_finished>out.finished)return false;
+        previous=row.ack_finished;
+    }
+    return true;
+}
+inline void WriteUdpListenerObservation(std::ostream& out,const UdpListenerObservation& report,
+                                       bool snapshot_present,bool complete,bool ready_snapshot_verified=false) {
+    out << "A750P0_DIAGNOSTIC_V4_UDP_LISTENER snapshot_present=" << snapshot_present
+        << " complete=" << complete << " magic=" << report.magic << " version=" << report.version
+        << " bytes=" << report.bytes << " capacity=" << report.capacity << " count=" << report.count
+        << " parent_pid=" << report.parent_pid << " parent_creation=" << report.parent_created
+        << " listener_pid=" << report.listener_pid << " listener_creation=" << report.listener_created
+        << " producer_started=" << report.producer_started << " sealed=" << report.sealed
+        << " started_filetime=" << report.started << " finished_filetime=" << report.finished
+        << " receive_attempts=" << report.receive_attempts << " would_block=" << report.would_block
+        << " dropped_records=" << report.dropped_records << " overflow=" << report.overflow
+        << " service_error=" << report.service_error << " socket_close_error=" << report.socket_close_error
+        << " winsock_cleanup_error=" << report.winsock_cleanup_error
+        << " ready_snapshot_verified=" << ready_snapshot_verified
+        << " client_pid_attribution=0 local_source=BOUND_CONFIGURATION\n";
+    constexpr char digits[]="0123456789ABCDEF";
+    const auto hex=[&](const unsigned char* bytes,std::size_t count) {
+        for(std::size_t i=0;i<count;++i)out << digits[bytes[i]>>4] << digits[bytes[i]&15];
+    };
+    for(std::size_t i=0;i<report.count && i<report.records.size();++i) {
+        const auto& row=report.records[i];
+        out << "A750P0_DIAGNOSTIC_V4_UDP_DATAGRAM index=" << i << " sequence=" << row.sequence
+            << " endpoint=" << row.endpoint << " socket_raw=" << row.socket_raw
+            << " local_source=" << row.local_source << " local_family=" << (row.endpoint==4?6:4)
+            << " local_scope=0 local_port=7898 local_address=" << (row.endpoint==4?"::1":"127.0.0.1")
+            << " recv_started_filetime=" << row.recv_started << " recv_finished_filetime=" << row.recv_finished
+            << " recv_result=" << row.recv_result << " recv_error=" << row.recv_error
+            << " peer_size=" << row.peer_size << " peer_parsed=" << row.peer_parsed
+            << " peer_family=" << row.peer_family << " peer_port=" << row.peer_port
+            << " peer_scope=" << row.peer_scope << " peer_address_hex=";
+        hex(row.peer_address.data(),row.peer_address.size());out << " peer_raw_hex=";
+        const std::size_t peer=row.peer_size>0?static_cast<std::size_t>(row.peer_size):0;
+        hex(row.peer_raw.data(),peer<row.peer_raw.size()?peer:row.peer_raw.size());
+        out << " payload_bytes=" << row.payload_bytes << " payload_hex=";
+        hex(row.payload.data(),row.payload_bytes<row.payload.size()?row.payload_bytes:row.payload.size());
+        out << " ping_matches=" << row.ping_matches << " ack_attempted=" << row.ack_attempted
+            << " ack_started_filetime=" << row.ack_started << " ack_finished_filetime=" << row.ack_finished
+            << " ack_result=" << row.ack_result << " ack_error=" << row.ack_error << '\n';
+    }
+}
+
 struct ProbeRecord {
     std::uint32_t invocation=0,exit_code=0xFFFFFFFFu,output_size=0;
     std::uint32_t process_id=0;
