@@ -43,3 +43,11 @@ Probe 在 connect 前显式 bind `127.0.0.1:0`，立即取得实际源地址及�
 新增 Windows 入口已接通独立阶段 worker、六键恢复、准确事件、监听交换和有界端点消退。26 文件递归闭包及旧 13 文件固定身份检查通过；32 项新增编译审核构造检查和相关回归合计 147 项 Python 检查通过，现有三组静态检查分别为 353、128、186 项且全部通过。新增云端第八个作业将分别审核默认只读、Writer、两份 Probe 与五个纯 fixture 的 COFF、PE、导入，以及新实际调用路径的栈帧；准确 MSVC 和 Guest 结果尚未取得。Windows PowerShell 5.1 的 327 项 Guest 驱动构造检查通过；本机没有 PS7，兼容性由新增云端作业核对。云端只允许执行构造数据 fixture；实际工具和 Writer 只做静态编译审核及删除产物。Guest 驱动分别提供 ToolsBuildOnly、BuildOnly 和 Execute，构建模式不会执行 Probe 或 Writer。两个新工具需要准确 AppID 和生成绑定头；Writer 构建及执行还必须核对工具准备结果、nonce、源码集合、工具行和生成头的来源。真实新实验必须使用准确 Guest 新构建产物，再独立完成 HOST 静态复核后运行。
 
 旧 V3/V4 源码、旧 Probe、旧 30 项预期与所有历史实际记录保持各自原貌。当前没有本地址实验的真实执行结果；PID/进程创建身份、OS 硬期限和生产防泄漏仍未验收，生产继续 NO_GO，PR 保持 Draft。
+
+## 首次实际 Windows 静态构建
+
+[CI #116](https://github.com/KleeCat/claude-network-guard/actions/runs/41840854760) 的原有七个作业全部通过。新增地址作业的九份输出均严格编译和链接成功，PS5.1 与 PS7 的 Guest 构造检查各为 327 项通过。准确新 Writer 的保守固定栈路径最大 800040 字节，加 131072 字节未建模预留后低于默认 1048576 字节；这不构成完整运行栈上界证明。
+
+该地址作业在导入审核阶段失败：沿用旧 V3/V4 的 required 集合要求 `GetExtendedUdpTable`，本 TCP4 实验没有该调用，且未使用的 legacy 代码已被链接器删除。因此 fixture 尚未在此次云端运行；所有拥有的临时输出已清理，没有运行 Probe 或 Writer。新地址审核器使用独立 required 集合，仅去除该 UDP API 要求，并核对其余 required API 来自正确 DLL；旧审核器不改写。新增缺少 TCP、缺少其他 required、错误 DLL、未解析 ordinal、禁用 API 和失败导入原文保留检查。
+
+新增 HOST 文件复核器对准确 Guest 包、result、原始捕获、导出、两 Probe COFF/PE/imports、实际 AppID 字节及固定绑定头分别核对；Writer 还必须重新复核原工具证据并检查准确新入口栈帧。它不会在 HOST 执行制品，也不会把 Guest API 观察值描述成独立重查询。当前 37 项地址编译审核检查、37 项 Guest 制品构造检查通过，修正后的云端结果仍待取得。

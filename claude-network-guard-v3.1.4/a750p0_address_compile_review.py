@@ -51,6 +51,9 @@ EXECUTABLES = {
     **{name: "fixture" for name in FIXTURES},
 }
 WINSOCK_EXPORTS = "address-winsock-exports.txt"
+# This experiment observes only TCP4 endpoints. The unchanged V3/V4 policy also
+# requires UDP-table collection, which is absent from this independent image.
+REQUIRED_ADDRESS_WRITER_IMPORTS = linked.REQUIRED_IMPORTS - {"GetExtendedUdpTable"}
 FIXTURE_BINDINGS = v4.FIXTURE_BINDINGS.replace(
     b"CNG-LabProbe-Diagnostic-V2-", b"CNG-AddressProbe-Diagnostic-V1-")
 PURE_FORBIDDEN = re.compile(
@@ -231,9 +234,63 @@ def verify_fixture_object(raw):
     return report
 
 
+def verify_address_writer_imports(text, exports, target):
+    v4.dump_target(text, target)
+    if "Section contains the following imports:" not in text:
+        fail("WRITER_IMPORT_DUMP_SHAPE")
+    exported = linked.winsock_exports(exports)
+    dlls, symbols, origins = set(), set(), {}
+    current_dll = None
+    for line in text.splitlines():
+        if line.strip().casefold().endswith(".dll"):
+            dll = re.fullmatch(r"\s+([A-Za-z0-9_.-]+\.dll)\s*", line, re.IGNORECASE)
+            if not dll:
+                fail("WRITER_MALFORMED_IMPORT_DLL_LINE")
+            current_dll = dll.group(1).casefold()
+            dlls.add(current_dll)
+        symbol = re.fullmatch(r"\s+[0-9A-Fa-f]+\s+([A-Za-z_?][A-Za-z0-9_?@$]*)\s*", line)
+        ordinal = re.fullmatch(r"\s+Ordinal\s+(\d+)\s*", line)
+        name = symbol.group(1) if symbol else None
+        if ordinal:
+            if current_dll != "ws2_32.dll":
+                fail("WRITER_UNRESOLVED_ORDINAL_IMPORT")
+            names = exported.get(int(ordinal.group(1)), set())
+            if len(names) != 1:
+                fail("WRITER_MISSING_OR_AMBIGUOUS_ORDINAL_EXPORT")
+            name = next(iter(names))
+        elif line.strip().startswith("Ordinal"):
+            fail("WRITER_MALFORMED_ORDINAL_IMPORT")
+        if name:
+            if current_dll is None:
+                fail("WRITER_IMPORT_WITHOUT_DLL")
+            symbols.add(name)
+            origins.setdefault(name, set()).add(current_dll)
+    if not dlls or not symbols:
+        fail("WRITER_IMPORTS_MISSING")
+    for dll in dlls:
+        if dll not in linked.ALLOWED_DLLS and not re.fullmatch(r"api-ms-win-crt-[a-z0-9-]+-l1-1-0\.dll", dll):
+            fail("WRITER_UNEXPECTED_IMPORT_DLL:" + dll)
+    forbidden = sorted(name for name in symbols if linked.FORBIDDEN_IMPORT.fullmatch(name))
+    if forbidden:
+        fail("WRITER_FORBIDDEN_IMPORT:" + forbidden[0])
+    missing = REQUIRED_ADDRESS_WRITER_IMPORTS - symbols
+    if missing:
+        fail("WRITER_REQUIRED_IMPORT_MISSING:" + sorted(missing)[0])
+    for name in REQUIRED_ADDRESS_WRITER_IMPORTS:
+        expected = ({"fwpuclnt.dll"} if name.startswith("Fwpm") else
+                    {"ws2_32.dll"} if name.startswith("WSA") else
+                    {"iphlpapi.dll"} if name == "GetExtendedTcpTable" else
+                    {"kernel32.dll", "kernelbase.dll"})
+        if not origins[name] <= expected:
+            fail("WRITER_REQUIRED_IMPORT_WRONG_DLL:" + name)
+
+
 def verify_imports(text, exports, target, kind, object_raw):
     v4.dump_target(text, target)
-    if kind in {"writer", "readonly"}:
+    if kind == "writer":
+        verify_address_writer_imports(text, exports, target)
+        return
+    if kind == "readonly":
         v4.verify_imports(text, exports, target, kind, payload_object=object_raw if kind == "readonly" else None)
         return
     # Adapt only an already exact-path-checked header to the unchanged policy's
@@ -332,12 +389,14 @@ def verify_copy(destination, inputs, owner, *, require_outputs):
         if kind == "writer":
             print("ADDRESS_COMPILED_STACK_REVIEW=" + json.dumps(audit_stack(object_raw, pe_raw), sort_keys=True))
         text = v4.bounded_read(destination / import_name, v4.MAX_DUMP_BYTES).decode("utf-8-sig")
-        verify_imports(text, exports, destination / executable, kind, object_raw)
         print("ADDRESS_COMPILED_IDENTITY=" + json.dumps({"name": executable, "kind": kind, "object_sha256": digest(object_raw),
               "object_bytes": len(object_raw), "pe_sha256": digest(pe_raw), "pe_bytes": len(pe_raw)}, sort_keys=True))
-        print("ADDRESS_IMPORT_DUMP_BEGIN=" + executable)
-        print(text)
-        print("ADDRESS_IMPORT_DUMP_END=" + executable)
+        try:
+            verify_imports(text, exports, destination / executable, kind, object_raw)
+        finally:
+            print("ADDRESS_IMPORT_DUMP_BEGIN=" + executable)
+            print(text)
+            print("ADDRESS_IMPORT_DUMP_END=" + executable)
     print("ADDRESS_WRITER_AND_PROBES_EXECUTED=False")
 
 

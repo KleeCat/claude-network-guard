@@ -42,7 +42,11 @@ def compiled_fixture(frames=None, edges=None, names=None):
 
 def imports(target, kind, extra=(), dll=None):
     if kind == "writer":
-        groups = {"KERNEL32.dll": set(review.linked.REQUIRED_IMPORTS)}
+        groups = {"KERNEL32.dll": set(), "FWPUCLNT.dll": set(),
+                  "WS2_32.dll": set(), "IPHLPAPI.dll": {"GetExtendedTcpTable"}}
+        for name in review.REQUIRED_ADDRESS_WRITER_IMPORTS - {"GetExtendedTcpTable"}:
+            dll_name = "FWPUCLNT.dll" if name.startswith("Fwpm") else "WS2_32.dll" if name.startswith("WSA") else "KERNEL32.dll"
+            groups[dll_name].add(name)
     elif kind == "probe":
         groups = {"KERNEL32.dll": {"GetStdHandle"}, "WS2_32.dll": {"WSAStartup", "connect", "send", "recv", "getsockname"}}
     else:
@@ -235,6 +239,18 @@ class AddressCompileReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "FILE_SET"):
             self.verify()
 
+    def test_rejected_address_import_dump_is_retained_before_cleanup(self):
+        self.stage(); self.outputs()
+        name = "CNG-A750P0-Address-Diagnostic-V1.exe"
+        path = self.destination / review.output_names(name)[2]
+        path.write_text(imports(self.destination / name, "writer", {"AuditSetSystemPolicy"}), encoding="utf-8")
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured), self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT"):
+            review.verify_copy(self.destination, self.inputs, self.owner, require_outputs=True)
+        self.assertIn("ADDRESS_IMPORT_DUMP_BEGIN=" + name, captured.getvalue())
+        self.assertIn("AuditSetSystemPolicy", captured.getvalue())
+        self.assertIn("ADDRESS_IMPORT_DUMP_END=" + name, captured.getvalue())
+
     def test_import_dump_must_match_full_fixed_output_path(self):
         target = self.root / "address-probe-fixture.exe"
         text = imports(self.root / "other" / target.name, "fixture")
@@ -246,6 +262,36 @@ class AddressCompileReviewTests(unittest.TestCase):
         for name in ("FwpmEngineSetOption0", "AuditSetSystemPolicy", "RegSetValueExW", "ShellExecuteW", "WinHttpSendRequest", "StartServiceW"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 review.verify_imports(imports(target, "writer", {name}), fabricated_exports(), target, "writer", compiled_fixture())
+
+    def test_tcp_address_writer_does_not_require_a_udp_table_import(self):
+        target = self.root / "CNG-A750P0-Address-Diagnostic-V1.exe"
+        self.assertNotIn("GetExtendedUdpTable", review.REQUIRED_ADDRESS_WRITER_IMPORTS)
+        self.assertIn("GetExtendedUdpTable", review.linked.REQUIRED_IMPORTS)
+        text = imports(target, "writer")
+        self.assertNotIn("GetExtendedUdpTable", text)
+        review.verify_imports(text, fabricated_exports(), target, "writer", compiled_fixture())
+
+    def test_tcp_address_writer_still_requires_each_remaining_import(self):
+        target = self.root / "CNG-A750P0-Address-Diagnostic-V1.exe"
+        for name in review.REQUIRED_ADDRESS_WRITER_IMPORTS:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "WRITER_REQUIRED_IMPORT_MISSING"):
+                text = imports(target, "writer").replace(" " + name + "\n", " wrongname\n")
+                review.verify_imports(text, fabricated_exports(), target, "writer", compiled_fixture())
+
+    def test_address_writer_required_imports_must_come_from_the_correct_dll(self):
+        target = self.root / "CNG-A750P0-Address-Diagnostic-V1.exe"
+        for dll in ("FWPUCLNT.dll", "IPHLPAPI.dll", "WS2_32.dll"):
+            with self.subTest(dll=dll), self.assertRaisesRegex(ValueError, "WRONG_DLL"):
+                review.verify_imports(imports(target, "writer").replace(dll, "KERNEL32.dll"), fabricated_exports(), target, "writer", compiled_fixture())
+
+    def test_address_writer_ordinals_require_same_dump_and_unique_ws2_export(self):
+        target = self.root / "CNG-A750P0-Address-Diagnostic-V1.exe"
+        text = imports(target, "writer")
+        for invalid in (text + "    KERNEL32.dll\n        Ordinal 1\n",
+                        text + "    WS2_32.dll\n        Ordinal 65535\n",
+                        text + "    WS2_32.dll\n        Ordinal nonsense\n"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                review.verify_imports(invalid, fabricated_exports(), target, "writer", compiled_fixture())
 
     def test_pure_fixture_cannot_reference_real_process_network_table_or_wait_apis(self):
         for name in ("WSAStartup", "connect", "GetExtendedTcpTable", "Sleep", "WaitForSingleObject", "CreateEventW", "OpenProcess", "FwpmEngineOpen0"):
