@@ -1180,6 +1180,7 @@ void InstallTemporaryFilters(Session& s, const std::wstring& path, const std::ws
 
 // V4-only mapping and producer. The old listener role and its shared bytes
 // remain unchanged; this role adds passive records to the same socket actions.
+constexpr wchar_t kDiagnosticListenerRole[]=L"--p0-diagnostic-listener";
 struct DiagnosticListenerShared {
     cng::p0::listener::detail::Shared lifecycle{};
     cng::p0::diagnostic::UdpListenerObservation udp{};
@@ -1353,7 +1354,7 @@ public:
             allowed.data(),sizeof(allowed),nullptr,nullptr)!=FALSE,"listener_exact_handle_list");
         cng::p0::native::Require(UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,
             &job_->handle.value,sizeof(HANDLE),nullptr,nullptr)!=FALSE,"listener_job_assigned_at_creation");
-        std::wstring command=L"\""+exe+L"\" --p0-diagnostic-listener";
+        std::wstring command=L"\""+exe+L"\" ";command+=kDiagnosticListenerRole;
         for(HANDLE handle:allowed)command+=L" "+std::to_wstring(reinterpret_cast<ULONG_PTR>(handle));
         std::vector<wchar_t> buffer(command.begin(),command.end());buffer.push_back(L'\0');
         STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.lpAttributeList=list;
@@ -1432,7 +1433,7 @@ public:
         return out;
     }
     static bool Dispatch(int argc,wchar_t** argv,const wchar_t* executable_name,int& exit_code) {
-        if(argc<2 || wcscmp(argv[1],L"--p0-diagnostic-listener")!=0)return false;
+        if(argc<2 || wcscmp(argv[1],kDiagnosticListenerRole)!=0)return false;
         cng::p0::listener::detail::Check(argc==6,"listener_exact_internal_arguments");
         std::array<HANDLE,4> handles{};
         for(std::size_t i=0;i<handles.size();++i)handles[i]=cng::p0::native::ParseHandle(argv[i+2]);
@@ -1908,7 +1909,7 @@ int wmain(int argc, wchar_t** argv) {
 #if defined(CNG_ENABLE_LAB_APPLY)
     try {
         int internalExit = 0;
-        if (argc > 1 && wcscmp(argv[1], L"--p0-listener") == 0) {
+        if (argc > 1 && wcscmp(argv[1], kDiagnosticListenerRole) == 0) {
             RequireHyperVGuest();
             RequireNoLiveNetworkAdapters();
             if (DiagnosticListenerSession::Dispatch(argc, argv, kV4Settings.executable_name, internalExit))

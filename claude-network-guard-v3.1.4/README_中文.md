@@ -1,6 +1,7 @@
 ## 当前状态（2026-11-04，UTC+08）：V4 取得完整 30 项观察及十项恢复通信证据
 
 - [第六次实际结果](A750P0-DIAGNOSTIC-V4-SIXTH-EXECUTION-RESULT-2026-11-04.md)在同一准确零网卡 Guest 中完成 baseline / Active / recovered 各十项，30 条正常协议和诊断均完整。严格 matched 为 **28/30**；Active Target UDP4、UDP6 均在 recv 3016 ms 后返回 10060，仍是失败。Recovered 十项全部成功，包括目标 UDP4/UDP6 的正确 ACK；它是实际恢复通信证据，不能改称完整严格矩阵通过。
+- [第七次实际结果](A750P0-DIAGNOSTIC-V4-SEVENTH-EXECUTION-RESULT-2026-11-04.md)在新监听角色 Preflight 失败，实际 Probe 为 0，producer/ready 未启动，UDP 快照不完整。已定位并统一 Start、内部 Dispatch 与 wmain 的角色参数，新增可拒绝本次旧外层标记和缺失 VM/NIC 守卫的回归；相关 Python155、WinPS5.1 纯检查191通过。新运行另用 nonce，不能将本次 count0 解释为无请求或补写第六次结果。
 - 四条既有 classify-drop 的准确 filter ID、AppID、协议、远端与时间分别和 TCP4:7899、UDP4:7898、TCP6:7898、UDP6:7898 调用一致。原文没有事件 local tuple 或 PID；Active completed=0，旧完整四项相关器仍全部 Unavailable。只能报告元数据一致，不能报告五元组、PID 或完整相关归因通过。
 - 动态会话显式关闭及独立六键缺席观察通过，active 至缺席样本 6672 ms；监听正常 exit0、Job 空。独立 ALL-state 四表仍有 16 条 owner_pid=0 TIME_WAIT，无 LISTEN/UDP，**endpoints_released=0** 保持。准确 VM 正常 Off、0 NIC，磁盘及检查点身份不变；本次不证明操作系统硬期限或生产防护。
 - [CI #111](https://github.com/KleeCat/claude-network-guard/actions/runs/41819321922)在相同源码 1a8a1b8 上七作业全通过：Ubuntu Python 353 + 128 + 151、Probe3001/endpoint154/fake-query29 构造检查、V4 两模式编译/链接/COFF/PE/import/编译栈帧审核及既有 Windows 检查通过。云端实际诊断工具未执行，临时产物删除；测试层重叠，不合并成独立场景总数。

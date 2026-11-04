@@ -31,7 +31,7 @@ BINDINGS = "a750p0_diagnostic_guest_bindings.hpp"
 MODES = ("readonly", "writer")
 WINSOCK_EXPORTS_NAME = "diagnostic-v4-winsock-exports.txt"
 SOURCE_MANIFEST = {
-    CANDIDATE: {"sha256": "E2A8D926C27513D0EE09ACCF5D36446A59ECBA69CE934DC8CD09E3A4A051DB87", "bytes": 110814},
+    CANDIDATE: {"sha256": "1540C239BC80367BA5BF7D96EAD2998FEE7B4CF7BB60A6D3352EEBBE91D16867", "bytes": 110899},
     "a750p0_diagnostic_experiment.hpp": {"sha256": "96673155D9E8829EB9B8A97C3D6A1982861D675B3A9BACAE829A2E3C9C9AE3BE", "bytes": 31919},
     "a750p0_matrix.hpp": {"sha256": "4FC07B9D4039A1250E2123D85B9BAE027C320643A0A49CD9D2F5D1E739786D32", "bytes": 6779},
     "a750p0_probe_diagnostics_v2.hpp": {"sha256": "B68B8F4D1116C41F76404C3DB85572C03DC4A72D4947FDC16665FA28030701FB", "bytes": 21097},
@@ -165,6 +165,28 @@ def include_dependencies(relative: str, content: bytes) -> list[str]:
     return dependencies
 
 
+def validate_listener_role_flow(source: bytes) -> None:
+    """The launched private role must reach its guarded dispatcher before CLI rejection."""
+    compact = re.sub(rb"\s+", b"", source)
+    declaration = b'constexprwchar_tkDiagnosticListenerRole[]=L"--p0-diagnostic-listener";'
+    if compact.count(declaration) != 1 or b'L"--p0-listener"' in compact:
+        fail("LISTENER_ROLE_FLOW_MISMATCH")
+    try:
+        listener = compact.split(b"classDiagnosticListenerSession{", 1)[1]
+        start = listener.split(b"voidStart(){", 1)[1].split(b"voidVerify()const{", 1)[0]
+        dispatch = listener.split(b"staticboolDispatch(", 1)[1].split(b"//Allchildroles", 1)[0]
+        main = compact.split(b"intwmain(intargc,wchar_t**argv){", 1)[1]
+    except IndexError:
+        fail("LISTENER_ROLE_FLOW_MISMATCH")
+    guarded = (b"if(argc>1&&wcscmp(argv[1],kDiagnosticListenerRole)==0){"
+               b"RequireHyperVGuest();RequireNoLiveNetworkAdapters();"
+               b"if(DiagnosticListenerSession::Dispatch(")
+    if (b"command+=kDiagnosticListenerRole;" not in start
+            or b"wcscmp(argv[1],kDiagnosticListenerRole)!=0" not in dispatch
+            or guarded not in main):
+        fail("LISTENER_ROLE_FLOW_MISMATCH")
+
+
 def validate_inputs(inputs: dict[str, bytes]) -> None:
     if set(inputs) != set(SOURCE_MANIFEST):
         fail("SOURCE_FILE_SET_MISMATCH")
@@ -187,6 +209,7 @@ def validate_inputs(inputs: dict[str, bytes]) -> None:
         fail("PINNED_SOURCES_OUTSIDE_INCLUDE_CLOSURE")
     if include_dependencies(CANDIDATE, inputs[CANDIDATE]).count(BINDINGS) != 1:
         fail("EXACT_SINGLE_FIXTURE_INCLUDE_REQUIRED")
+    validate_listener_role_flow(inputs[CANDIDATE])
 
 
 def bounded_read(path: Path, maximum: int) -> bytes:

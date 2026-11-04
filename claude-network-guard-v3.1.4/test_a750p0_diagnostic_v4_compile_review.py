@@ -63,10 +63,41 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
         self.assertEqual(len(self.inputs), 12)
         self.assertEqual(set(self.inputs), set(review.SOURCE_MANIFEST))
         self.assertEqual(review.digest(self.inputs[review.CANDIDATE]),
-                         "E2A8D926C27513D0EE09ACCF5D36446A59ECBA69CE934DC8CD09E3A4A051DB87")
+                         "1540C239BC80367BA5BF7D96EAD2998FEE7B4CF7BB60A6D3352EEBBE91D16867")
         for relative, content in self.inputs.items():
             self.assertEqual(review.SOURCE_MANIFEST[relative], {"sha256": review.digest(content), "bytes": len(content)})
         self.assertFalse((review.ROOT / review.BINDINGS).exists())
+
+    def test_listener_role_reaches_guarded_dispatch_before_cli_rejection(self):
+        review.validate_listener_role_flow(self.inputs[review.CANDIDATE])
+
+    def test_seventh_run_stale_outer_listener_argument_is_rejected(self):
+        source = self.inputs[review.CANDIDATE]
+        broken = source.replace(b'wcscmp(argv[1], kDiagnosticListenerRole) == 0',
+                                b'wcscmp(argv[1], L"--p0-listener") == 0')
+        self.assertNotEqual(source, broken)
+        with self.assertRaisesRegex(ValueError, "LISTENER_ROLE_FLOW_MISMATCH"):
+            review.validate_listener_role_flow(broken)
+
+    def test_listener_spawn_and_inner_dispatch_must_use_the_same_role(self):
+        source = self.inputs[review.CANDIDATE]
+        for before, after in ((b'command+=kDiagnosticListenerRole;', b'command+=L"--wrong-role";'),
+                              (b'wcscmp(argv[1],kDiagnosticListenerRole)!=0',
+                               b'wcscmp(argv[1],L"--wrong-role")!=0')):
+            with self.subTest(before=before):
+                broken = source.replace(before, after)
+                self.assertNotEqual(source, broken)
+                with self.assertRaisesRegex(ValueError, "LISTENER_ROLE_FLOW_MISMATCH"):
+                    review.validate_listener_role_flow(broken)
+
+    def test_listener_dispatch_keeps_vm_and_zero_adapter_guards(self):
+        source = self.inputs[review.CANDIDATE]
+        marker = source.index(b'int wmain(')
+        for guard in (b'RequireHyperVGuest();', b'RequireNoLiveNetworkAdapters();'):
+            with self.subTest(guard=guard):
+                broken = source[:marker] + source[marker:].replace(guard, b'', 1)
+                with self.assertRaisesRegex(ValueError, "LISTENER_ROLE_FLOW_MISMATCH"):
+                    review.validate_listener_role_flow(broken)
 
     def test_context_refuses_local_non_windows_self_hosted_and_missing_temp(self):
         environ = {"GITHUB_ACTIONS": "true", "RUNNER_OS": "Windows", "RUNNER_ENVIRONMENT": "github-hosted",
