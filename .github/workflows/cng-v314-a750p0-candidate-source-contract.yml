@@ -770,3 +770,143 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_V4_CLEANUP_FAILED' }
           & git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_V4_TRACKED_SOURCE_CHANGED' }
+
+
+  windows-address-diagnostic-v1-compile-review:
+    # Static Writer/Probe inspection; run only reviewed portable fabricated fixtures.
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test address review and copy its closed source set
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location 'claude-network-guard-v3.1.4'
+          try { & python -B -m unittest -v test_a750p0_address_compile_review }
+          finally { Pop-Location }
+          if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_COMPILE_SCOPE_TEST_FAILED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_address_compile_review.py prepare
+          if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_COMPILE_STAGE_FAILED' }
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'ADDRESS_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'ADDRESS_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "ADDRESS_VCVARS=$setup" -Encoding utf8
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ('ADDRESS_WINSOCK_SHA256=' + $hash) -Encoding utf8
+          Write-Host ('ADDRESS_WINSOCK_DLL_SHA256=' + $hash)
+          Write-Host ('ADDRESS_WINSOCK_DLL_BYTES=' + (Get-Item -LiteralPath $dll).Length)
+      - name: Test the dormant address Guest driver using fabricated state only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = 'claude-network-guard-v3.1.4/test_a750p0_address_guest.ps1'
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $test
+          if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_GUEST_WINPS51_PURE_FAILED' }
+          & pwsh -NoProfile -NonInteractive -File $test
+          if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_GUEST_PS7_PURE_FAILED' }
+          Write-Host 'ADDRESS_GUEST_DRIVER_FABRICATED_STATE_ONLY=True'
+      - name: Compile address Writer Probe and fabricated fixtures without executing outputs
+        shell: cmd
+        run: |
+          @echo off
+          call "%ADDRESS_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          set "CNG_ADDRESS_STAGE=%RUNNER_TEMP%\cng-a750p0-address-diagnostic-v1-compile-review"
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_ADDRESS_STAGE%\address-readonly.obj" "%CNG_ADDRESS_STAGE%\readonly\wfp_lab\CNG-WfpLab-A750P0-Address-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\address-readonly.exe" "%CNG_ADDRESS_STAGE%\address-readonly.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib Uuid.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\address-readonly.exe" > "%CNG_ADDRESS_STAGE%\address-readonly-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /DCNG_ACK_DIAGNOSTIC_V4_BINDINGS /Fo:"%CNG_ADDRESS_STAGE%\CNG-A750P0-Address-Diagnostic-V1.obj" "%CNG_ADDRESS_STAGE%\writer\wfp_lab\CNG-WfpLab-A750P0-Address-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\CNG-A750P0-Address-Diagnostic-V1.exe" "%CNG_ADDRESS_STAGE%\CNG-A750P0-Address-Diagnostic-V1.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib Uuid.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\CNG-A750P0-Address-Diagnostic-V1.exe" > "%CNG_ADDRESS_STAGE%\CNG-A750P0-Address-Diagnostic-V1-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-Target.obj" "%CNG_ADDRESS_STAGE%\readonly\wfp_lab\CNG-AddressProbe-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-Target.exe" "%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-Target.obj" Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-Target.exe" > "%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-Target-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /DCNG_ADDRESS_DIAGNOSTIC_NONTARGET /c /Fo:"%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-NonTarget.obj" "%CNG_ADDRESS_STAGE%\readonly\wfp_lab\CNG-AddressProbe-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-NonTarget.exe" "%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-NonTarget.obj" Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-NonTarget.exe" > "%CNG_ADDRESS_STAGE%\CNG-AddressProbe-Diagnostic-V1-NonTarget-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_ADDRESS_STAGE%\address-probe-fixture.obj" "%CNG_ADDRESS_STAGE%\readonly\a750p0_address_probe_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\address-probe-fixture.exe" "%CNG_ADDRESS_STAGE%\address-probe-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\address-probe-fixture.exe" > "%CNG_ADDRESS_STAGE%\address-probe-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_ADDRESS_STAGE%\address-listener-fixture.obj" "%CNG_ADDRESS_STAGE%\readonly\a750p0_address_listener_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\address-listener-fixture.exe" "%CNG_ADDRESS_STAGE%\address-listener-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\address-listener-fixture.exe" > "%CNG_ADDRESS_STAGE%\address-listener-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_ADDRESS_STAGE%\address-experiment-fixture.obj" "%CNG_ADDRESS_STAGE%\readonly\a750p0_address_experiment_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\address-experiment-fixture.exe" "%CNG_ADDRESS_STAGE%\address-experiment-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\address-experiment-fixture.exe" > "%CNG_ADDRESS_STAGE%\address-experiment-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_ADDRESS_STAGE%\address-evidence-fixture.obj" "%CNG_ADDRESS_STAGE%\readonly\a750p0_address_evidence_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\address-evidence-fixture.exe" "%CNG_ADDRESS_STAGE%\address-evidence-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\address-evidence-fixture.exe" > "%CNG_ADDRESS_STAGE%\address-evidence-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_ADDRESS_STAGE%\address-drain-fixture.obj" "%CNG_ADDRESS_STAGE%\readonly\a750p0_address_drain_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_ADDRESS_STAGE%\address-drain-fixture.exe" "%CNG_ADDRESS_STAGE%\address-drain-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_ADDRESS_STAGE%\address-drain-fixture.exe" > "%CNG_ADDRESS_STAGE%\address-drain-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /exports "%SystemRoot%\System32\ws2_32.dll" > "%CNG_ADDRESS_STAGE%\address-winsock-exports.txt"
+          if errorlevel 1 exit /b 1
+      - name: Review exact copies objects PE imports and address compiled stack frames
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -cne $env:ADDRESS_WINSOCK_SHA256) { throw 'ADDRESS_WINSOCK_CHANGED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_address_compile_review.py verify
+          if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_STATIC_REVIEW_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_TRACKED_SOURCE_CHANGED' }
+      - name: Run only the reviewed portable fabricated fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'cng-a750p0-address-diagnostic-v1-compile-review'
+          foreach ($name in @('address-probe-fixture.exe', 'address-listener-fixture.exe', 'address-experiment-fixture.exe', 'address-evidence-fixture.exe', 'address-drain-fixture.exe')) {
+            & (Join-Path $stage $name)
+            if ($LASTEXITCODE -ne 0) { throw ('ADDRESS_FABRICATED_FIXTURE_FAILED:' + $name) }
+          }
+          Write-Host 'ADDRESS_WRITER_AND_PROBES_EXECUTED=False'
+          Write-Host 'ADDRESS_GUEST_ACCESSED=False'
+          Write-Host 'ADDRESS_REAL_WFP_OPERATIONS=False'
+      - name: Delete only this run's address fixture and all native outputs
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_address_compile_review.py cleanup
+          if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_OWNED_CLEANUP_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_TRACKED_SOURCE_CHANGED' }

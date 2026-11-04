@@ -1,0 +1,45 @@
+# 独立 IPv4 地址差异诊断 V1：源码准备
+
+本实验用于补充旧 30 项矩阵没有实际覆盖的 IPv4 地址条件。第九次 V4 的实际结果仍为严格 28/30；本文件中的新源码和构造检查不能改写那次结果，也不表示新的 Guest 实验已经执行。
+
+## 实验变量与正控
+
+两个合作接收器分别准确绑定 TCP4 `127.0.0.1:7898`、`127.0.0.2:7898`，启用 exclusive bind，并通过实际 getsockname 和独立端点表检查核对地址及监听进程。每阶段固定四次调用：
+
+| 阶段 | invocation | 进程身份和目的地址 | 预期 |
+| --- | --- | --- | --- |
+| Baseline | 0、1、2、3 | Target/.1、Target/.2、NonTarget/.1、NonTarget/.2 | 四次完整请求及 ACK |
+| Active | 4、5、6、7 | 同上 | 仅 5 预期阻断，其余三次完整请求及 ACK |
+| Recovered | 8、9、10、11 | 同上 | 四次完整请求及 ACK |
+
+所有调用都使用 TCP、7898 端口和相同的 50 字节请求/ACK 协议，只改变目的地址和进程身份。Active invocation 5 的目的 `127.0.0.2:7898` 满足端口和 TCP 条件，只触发 Target AppID AND IPv4 remote-address-not-equal-127.0.0.1 的地址过滤条件。新 Target 与 NonTarget 从同一独立源码构建为不同镜像，必须重新取得实际哈希和准确 AppID；不能复用旧工具绑定。
+
+请求为 `CNG_ADDR_REQ1 <32 位小写十六进制 nonce> <两位 invocation>\n`；ACK 为 `CNG_ADDR_ACK1 ...\n`。两者准确为 50 字节，含 LF，不含 NUL。nonce 和 invocation 同时出现在实际报文与原始诊断记录中。
+
+## 原始调用、进程与恢复证据
+
+Probe 在 connect 前显式 bind `127.0.0.1:0`，立即取得实际源地址及分配端口；结束前再次 getsockname 核对 tuple。每次 select、send、recv 和清理调用分别保留 signed return、即时 WSA error 和耗时。pending connect 的 SO_ERROR 值与 getsockopt API 本身的错误分开保存。短 ACK、错误 token、缺少具体源 tuple、超时、输出截断或清理失败均不会成为预期阻断。
+
+父流程每次最多保留 32768 字节原始输出，并记录准确 PID、process creation FILETIME、开始/结束时窗、退出码、EOF、部分输出和错误。Probe 使用独立 Job、显式继承句柄清单、挂起创建和恢复前 Job 核对；外层另有独立 supervisor/worker 与创建时 Job 约束。原始数据不完整即停止推进。
+
+初始六键观察必须经过独立受监督交付且全部缺席，才进入 Baseline。Active 结束或失败后始终尝试独立六键恢复观察；只有全部四条 Active 记录完整、动态会话显式关闭、worker 停止、Job 空、清理无误、准确六键全部缺席且活动至恢复观察小于 60000ms，才进入 Recovered。完整但行为不符合预期的 Active 数据可以在安全恢复后继续收集 Recovered，最终矩阵仍保持失败。不同阶段的时序和 PID/creation 组合也分别核对。
+
+这些检查保留观察到的过程证据，不构成操作系统同步 API 的硬返回期限或任意故障下的完整恢复证明。
+
+## 接收器和既有事件关联
+
+监听器最多保存 16 条交换记录、每条最多 256 次调用。它处理 TCP 部分收发，并在至多 100ms 等待切片之间检查 parent、stop 与 heartbeat。每条交换保留实际 accept、local/peer tuple、精确请求、发送 ACK 字节数、独立调用记录及高精度 FILETIME。错误 token、重复 invocation、溢出或不完整清理都会使 collector 不完整；完整零行也不能证明阻断。
+
+只有持有的 parent/listener 身份、稳定共享快照、正常退出和 Job 空均确认后，父级才取得快照并关联 11 个正控。每项需要自己的完整成功 Probe、相同 nonce/invocation、相同具体源/目的 tuple、位于 Probe 时窗内的唯一完整交换。invocation 5 始终不是正控，缺少接收记录不会被解释为阻断。
+
+地址阻断关联器只接受完整 Active 数据、独立且完整的既有事件查询，以及唯一 ClassifyDrop 的准确 AppID、`filter_ids[0]`、实际查询到的 V4 layer、OUT、loopback、TCP、远端 `127.0.0.2:7898`、本地 `127.0.0.1:<Probe 分配端口>` 和 Probe 自身时窗。采集器从同一次 FwpmNetEventEnum2 行保留 local 字段。新的只读 observer 还核对返回目标 AppID 的准确哈希；缺字段、事件重复或查询不完整均不能匹配。没有事件 PID，也不能用时间、tuple 和 AppID 匹配代替进程创建身份归因。
+
+独立 ALL-state TCP4 快照包含两地址的 7898 端口及 wildcard 冲突。TIME_WAIT 仍使即时 Released=false；后续有界只读消退采样单独记录，不能改写即时判定。父级 Stop 不直接查询端点表，端点观察由独立 worker 执行。
+
+## 验证状态和范围
+
+主代理已分别严格 GCC 编译并运行五组纯构造数据检查：Probe 2068、三阶段核心 1391、listener 2530、关联器 599、端点消退 861。对应组件的 ASan/UBSan 检查也通过。这些数量属于不同层次，不合并成独立真实场景总数。
+
+新增 Windows 入口已接通独立阶段 worker、六键恢复、准确事件、监听交换和有界端点消退。26 文件递归闭包及旧 13 文件固定身份检查通过；32 项新增编译审核构造检查和相关回归合计 147 项 Python 检查通过，现有三组静态检查分别为 353、128、186 项且全部通过。新增云端第八个作业将分别审核默认只读、Writer、两份 Probe 与五个纯 fixture 的 COFF、PE、导入，以及新实际调用路径的栈帧；准确 MSVC 和 Guest 结果尚未取得。Windows PowerShell 5.1 的 327 项 Guest 驱动构造检查通过；本机没有 PS7，兼容性由新增云端作业核对。云端只允许执行构造数据 fixture；实际工具和 Writer 只做静态编译审核及删除产物。Guest 驱动分别提供 ToolsBuildOnly、BuildOnly 和 Execute，构建模式不会执行 Probe 或 Writer。两个新工具需要准确 AppID 和生成绑定头；Writer 构建及执行还必须核对工具准备结果、nonce、源码集合、工具行和生成头的来源。真实新实验必须使用准确 Guest 新构建产物，再独立完成 HOST 静态复核后运行。
+
+旧 V3/V4 源码、旧 Probe、旧 30 项预期与所有历史实际记录保持各自原貌。当前没有本地址实验的真实执行结果；PID/进程创建身份、OS 硬期限和生产防泄漏仍未验收，生产继续 NO_GO，PR 保持 Draft。
