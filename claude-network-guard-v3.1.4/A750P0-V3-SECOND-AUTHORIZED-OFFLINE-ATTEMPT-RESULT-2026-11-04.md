@@ -94,4 +94,23 @@ Microsoft 文档说明 Process 策略保存在当前进程环境中，组策略�
 
 本地 Windows PowerShell 5.1 已通过原 13 项作业诊断检查、新 17 项构造策略检查及 5 项真实惰性子进程检查。后者使用同一生产调用脚本块，复现 Restricted 直接加载拒绝，再验证一次成功调用、异常恢复、Undefined/环境值精确恢复及持久/托管作用域不变。源码包校验 6 项通过，48 个工作流的人工触发约束通过。
 
-双版本 CI 结果待补齐。测试只使用构造对象、临时惰性脚本和原有无 WFP 进程夹具；不启动真实 VM 或执行 Writer。
+[CI #93](https://github.com/KleeCat/claude-network-guard/actions/runs/41787324058) 在 `38224488f616ae60fe227839d2bf1803bf132de3` 上五个作业全部成功：
+
+- Ubuntu **477 项 Python 检查**（353 + 124）；48 个工作流的人工触发约束和关闭授权门检查通过。
+- Windows Python 两组 **62 + 89** 项通过，无跳过。
+- Windows PowerShell **5.1 和 7** 各自通过：原 13 项作业诊断检查、新 17 项构造策略检查、5 项真实惰性子进程检查、40 项 Guest 纯检查和 6 项源码包检查。
+- 双版本检查结束后输出 `V3_RUNTIME_DRIVERS_TESTED_WITH_ALL_RUNTIME_GATES_CLOSED=True`。云端关闭源码包索引与本机同为 `82473EA4D6338823500A68DD3BDFB2F01FF1C8A03CE292F8EB6A1B3689D46ED9`。
+- 既有 **728 项 C++ 合成用例**（481 + 57 + 73 + 117）和 **13 项无 WFP 的真实 Windows 进程场景**（4 + 9）通过。Python 驱动与 C++ 检查有重叠，不能相加为独立测试总数。
+- V1/V2/V3 默认只读编译、观察器导入/清单检查通过。既已批准的完整 Writer 对象编译及独立链接/PE/导入审核通过，临时对象和链接目录均已删除，Writer 未执行或上传。
+
+| CI 作业 | Job ID | 结果 |
+|---|---:|---|
+| 静态范围与授权守卫 | 126432342714 | SUCCESS |
+| Windows 双版本入口检查及默认只读编译 | 126432478115 | SUCCESS |
+| 无 WFP 进程夹具及共享 C++ 用例 | 126432478143 | SUCCESS |
+| Writer 仅对象审核 | 126432478127 | SUCCESS，临时副本及对象已删除 |
+| Writer 仅链接审核 | 126432478246 | SUCCESS，临时目录已删除 |
+
+本次 CI 对象审核产物 SHA 为 `12BBF0A5C90859A254E47A7C9DC523F9FDB2AC3819746FBF6791388EA0A97FA7`（1,607,046 bytes）；独立链接审核对象 SHA 为 `8F6D75F8B18F00DE60A48C8A077A41E583D2F4C5365F717698E14389DA9812F1`（1,607,042 bytes），EXE SHA 为 `DAEFCBFE3A29B76E6CB165BA863F387774DE642FDC4DAC25D57397EF93B1CC54`（532,992 bytes）。这些身份只对应已经删除的云端静态审核产物，不是 Guest 运行制品。
+
+新增真实策略测试只在独立本地子进程运行临时惰性脚本，验证后恢复该子进程策略并删除自有文本；没有访问真实 VM、运行 Guest 实验入口或执行 Writer。CI 的通过证明修复的受测行为，不证明它已在实际 PowerShell Direct Guest 中运行，也不证明 30 次真实 WFP 行为或动态恢复。
