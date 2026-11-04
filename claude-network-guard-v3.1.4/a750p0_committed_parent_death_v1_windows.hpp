@@ -292,15 +292,24 @@ __declspec(noinline)
 bool DispatchParent(int argc,wchar_t** argv,const native::Settings& settings,Reader observe,int& code) {
  if(argc<2||wcscmp(argv[1],kParentRole))return false;code=RunParent<Payload>(argc,argv,settings,observe);return true;
 }
-// Copying is a visible, bounded anchor; only Parent-owned evidence is adopted.
+// Only Parent-owned evidence is adopted, including settled partial evidence.
 #if defined(_MSC_VER)
 __declspec(noinline)
 #endif
-inline void CopyParentDeathControl(Evidence& destination,const Control& source) {
+inline void CopyParentDeathControlFields(Evidence& destination,const Control& source) {
  destination.initial=source.evidence.initial;destination.midpoint=source.evidence.midpoint;
  destination.install=source.evidence.install;destination.budget=source.evidence.budget;
  destination.release=source.evidence.release;destination.park=source.evidence.park;
  destination.control=source.evidence.control;destination.fault=source.evidence.fault;
+}
+// The post-call volatile access prevents a tail jump. The strict COFF review
+// must measure this real caller frame; the fields helper may remain a leaf.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
+inline void CopyParentDeathControl(Evidence& destination,const Control& source) {
+ CopyParentDeathControlFields(destination,source);
+ volatile bool completed=true;(void)completed;
 }
 template<class Payload,class Reader>
 #if defined(_MSC_VER)

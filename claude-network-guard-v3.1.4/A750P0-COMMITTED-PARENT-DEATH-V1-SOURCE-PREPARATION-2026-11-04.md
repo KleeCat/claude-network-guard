@@ -68,3 +68,11 @@ fresh BuildOnly动作016使用独立nonce `db1ff4790f2f468894e237519b8fc131`，2
 这些准确名称是[Microsoft SDK fwpmu.h](https://raw.githubusercontent.com/microsoft/win32metadata/main/generation/WinSDK/RecompiledIdlHeaders/um/fwpmu.h)中的GUID对象，普通声明由[guiddef.h](https://raw.githubusercontent.com/microsoft/win32metadata/main/generation/WinSDK/RecompiledIdlHeaders/shared/guiddef.h)展开为外部const GUID。新的例外仅作用于Writer COFF主要记录，要求六个准确原始名字且section0/type0/storage2/value0/aux0；aux0是新的准入要求，不能冒充此前诊断已测量的字段。定义、函数类型、weak、非零value、附带aux、大小写/装饰/thunk/近似名均拒绝；aux扫描、最终PE导入、readonly和fixture仍用原严格名字规则。这是固定源码闭包中的准确SDK数据声明例外，不是单凭type0或REL32证明不可调用的通用分析。
 
 三个新增回归后，Parent编译72项及制品51项共123项通过；独立107项内存构造边界检查符合预期。原生源码、两个manifest、Guest驱动和016包保持不变，Writer导入与`.pdata`帧门禁仍需后续云端通过。
+
+第五次 [CI #127](https://github.com/KleeCat/claude-network-guard/actions/runs/41872605969) 在 `c5698d3` 上完成12项作业，其余11项通过。Parent作业实际编译链接三个输出，WinPS5.1/PS7驱动各347项通过，默认只读及Writer的COFF/导入检查通过，随后严格栈审查拒绝 `REQUIRED_COMMITTED_PARENT_DEATH_COMPILED_FRAME:control_snapshot`。原复制函数虽然标为noinline，八组简单赋值仍可编译为没有独立unwind记录的叶函数。纯fixture依门禁跳过，拥有制品正常删除；本轮没有执行Writer或访问Guest。
+
+修正把原八组赋值逐字移到独立noinline字段复制helper；原名snapshot函数调用它后执行局部volatile完成标记的写入和读取，以保留真实调用返回后的路径。没有增加验证、异常或运行API，紧急清理后采用部分证据的语义也保持不变。审查器策略与1MiB reserve不变，所有必需帧仍须实际存在；下一次MSVC结果仍必须证明此修正。独立43项构造COFF验证中1项两层复制调用接受、42项拒绝符合预期，覆盖所有必需unwind缺失、包括新helper的超预算、错误reserve、递归和断开的嵌套snapshot路径。
+
+新的Windows adapter为44554字节、SHA-256 `D8C4F8901919D4BA8141CC281CC9C9300FBE3C25738ECBDAE3BB2F495971BFE2`；Guest驱动为33033字节、SHA-256 `BC861C4760C1755C96C749DA6D24C99B2A2F94F6834ACE037017CB02404BCB15`。19文件闭包为 `E2F1B89BA3E99AFE2562394F4A0E35F628CCBF3DE93DAA822D9006E9E5D15814`，18文件生产摘要为 `350B0500AC943578077D685A60D98CE518AFDB005C3E7164AC3F4C76E01A7988`。冻结15文件未变，Parent编译/制品123项及fresh WinPS5.1纯驱动347项通过。
+
+未排队的016及其22文件完整保留，并有源码失效记录；fresh 017使用独立nonce `2a87aad2d13e4849ab9278a731846b30` 和22文本文件包。动作SHA-256为 `149003D7B829A87869ABD1945F05665C1919653B023568C0D956E031037E1F0F`，operation摘要为 `762632CAF97B665F3ADA570BA9AE9D106A8681C2124FC05ADEA9DA8378A8CC9A`。实际包装器通过6项恢复及4项畸形返回清理构造检查，准确Guest构建和运行仍未执行。
