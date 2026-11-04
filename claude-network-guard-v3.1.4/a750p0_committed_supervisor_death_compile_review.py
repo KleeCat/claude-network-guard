@@ -78,7 +78,9 @@ PURE_FORBIDDEN = re.compile(
     r"GetHandleInformation|SetHandleInformation|ResumeThread|"
     r"Sleep|WaitFor|CreateEvent|OpenEvent|SetEvent|ResetEvent|PulseEvent|"
     r"CreateFileMapping|OpenFileMapping|MapViewOfFile|UnmapViewOfFile)", re.IGNORECASE)
-PURE_CRT_TERMINATION = frozenset({"TerminateProcess", "ExitProcess"})
+# Actual hosted MSVC /MD CRT startup and failure support adds these imports.
+# They remain forbidden in every application COFF symbol and import thunk.
+PURE_CRT_LINK_IMPORTS = frozenset({"TerminateProcess", "ExitProcess", "GetCurrentProcess", "GetCurrentProcessId"})
 REQUIRED_FUNCTIONS = {
     "main": r"^wmain$",
     "worker": r"^\?SupervisorDeathWorker@",
@@ -328,10 +330,10 @@ def verify_imports(text, exports, target, kind, object_raw):
                 current_dll = dll.group(1).casefold()
             match = re.fullmatch(r"\s+[0-9A-Fa-f]+\s+([A-Za-z_?][A-Za-z0-9_?@$]*)\s*", line)
             if match and PURE_FORBIDDEN.match(match.group(1)):
-                # Preserve only the established CRT link-added termination
-                # closure. The application COFF above must remain API-free;
+                # Preserve only the observed CRT link-added self-process and
+                # termination closure. Application COFF must remain API-free;
                 # neither a defined function nor an import thunk is excepted.
-                if match.group(1) in PURE_CRT_TERMINATION and current_dll in {"kernel32.dll", "kernelbase.dll"}:
+                if match.group(1) in PURE_CRT_LINK_IMPORTS and current_dll in {"kernel32.dll", "kernelbase.dll"}:
                     continue
                 fail("FIXTURE_REAL_API_IMPORT:" + match.group(1))
     else:

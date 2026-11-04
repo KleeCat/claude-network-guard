@@ -396,9 +396,9 @@ class CommittedSupervisorDeathCompileReviewTests(unittest.TestCase):
                 with self.subTest(name=name, section=section), self.assertRaises(ValueError):
                     review.verify_fixture_object(coff([{"name": "main", "section": 1}, {"name": name, "section": section}]))
 
-    def test_fixture_link_crt_termination_exception_never_allows_direct_application_call(self):
+    def test_fixture_link_crt_exception_never_allows_direct_application_call(self):
         target = self.destination / "committed-supervisor-death-fixture.exe"
-        for name in ("TerminateProcess", "ExitProcess"):
+        for name in ("TerminateProcess", "ExitProcess", "GetCurrentProcess", "GetCurrentProcessId"):
             output = pure_imports(target, (name,))
             for dll in ("KERNEL32.dll", "KERNELBASE.dll"):
                 with self.subTest(name=name, dll=dll):
@@ -410,11 +410,19 @@ class CommittedSupervisorDeathCompileReviewTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT|FIXTURE_REAL_API_IMPORT"):
                 review.verify_imports(pure_imports(target, (name,), "ADVAPI32.dll"), fabricated_exports(), target, "fixture", coff())
 
+    def test_link_crt_exception_is_an_exact_four_symbol_kernel_allowlist(self):
+        self.assertEqual(review.PURE_CRT_LINK_IMPORTS,
+                         {"TerminateProcess", "ExitProcess", "GetCurrentProcess", "GetCurrentProcessId"})
+        target = self.destination / "committed-supervisor-death-fixture.exe"
+        for name in ("GetCurrentProcessToken", "GetCurrentProcessIdEx", "GetProcessId"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "FIXTURE_REAL_API_IMPORT"):
+                review.verify_imports(pure_imports(target, (name,)), fabricated_exports(), target, "fixture", coff())
+
     def test_fixture_imports_reject_activity_even_with_safe_application_object(self):
         target = self.destination / "committed-supervisor-death-fixture.exe"
         for name in ("WaitForSingleObject", "Sleep", "CreateFileMappingW", "CreateEventW", "SetEvent",
                      "IsProcessInJob", "GetProcessId", "GetHandleInformation", "GetExitCodeProcess",
-                     "GetProcessTimes", "GetCurrentProcess", "SetInformationJobObject", "TerminateJobObject"):
+                     "GetProcessTimes", "SetInformationJobObject", "TerminateJobObject"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "FIXTURE_REAL_API_IMPORT"):
                 review.verify_imports(pure_imports(target, (name,)), fabricated_exports(), target, "fixture", coff())
 

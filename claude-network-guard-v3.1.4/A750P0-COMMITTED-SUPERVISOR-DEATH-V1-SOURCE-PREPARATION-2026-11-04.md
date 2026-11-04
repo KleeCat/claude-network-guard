@@ -14,8 +14,14 @@ fault 路径必须依次从 held handles 观察 Supervisor exit97、Worker 实�
 
 生产 include 闭包18文件：原13文件和 committed-worker-exit 核心/adapter 均不变，增加本例核心、Windows adapter 和入口；加纯 fixture 共19源码。完整清单摘要 E1647E668635836EE2E631815DCE07A4C1B4703A0D3F829F7A5B4C36055C2449，生产清单摘要4FB896C14832A82DFEFA10BBA917833E3DA48F9F7A9AC95D91A5AC8C679D81C3。Guest 输入22个文本文件，逐项固定18源码、原绑定头、两份PowerShell与request；复用原三工具身份，不构建或运行工具。因复用固定 held adapter，执行哈希环境变量仍为 CNG_COMMITTED_EXIT_EXE_SHA256。
 
-新编译审核要求十个实际 MSVC unwind anchors，并单独计算 main、Worker、sentinel dispatch 根路径，以及 RunFault → fault hook → observe → 原 RunObserved 嵌套 reader 和 sentinel spawn。默认1MiB reserve与128KiB未建模余量固定。Writer 必须从 kernel DLL 导入终止、Job membership 和 sentinel event APIs；纯fixture 的 application COFF 禁止真实进程、事件、Job、网络及WFP调用，仅保留原来链接CRT额外加入的 kernel ExitProcess/TerminateProcess导入例外。新增第十一个 hosted Windows 作业，三个images均先静态审核，只有纯fixture可执行，拥有产物最终删除。
+新编译审核要求十个实际 MSVC unwind anchors，并单独计算 main、Worker、sentinel dispatch 根路径，以及 RunFault → fault hook → observe → 原 RunObserved 嵌套 reader 和 sentinel spawn。默认1MiB reserve与128KiB未建模余量固定。Writer 必须从 kernel DLL 导入终止、Job membership 和 sentinel event APIs；纯fixture 的 application COFF 禁止真实进程、事件、Job、网络及WFP调用，仅保留链接CRT额外加入的 kernel ExitProcess/TerminateProcess/GetCurrentProcess/GetCurrentProcessId 四项准确导入例外；四项在 application COFF 中仍全部禁止。新增第十一个 hosted Windows 作业，三个images均先静态审核，只有纯fixture可执行，拥有产物最终删除。
 
 当前严格GCC、ASan/UBSan及泄漏检查、Linux1MiB栈检查各2382项通过；新编译审核46项、Guest制品审核48项构造测试通过，Windows PowerShell5.1纯Guest驱动347项通过。Linux三组Python分别353、128、472项通过。以上均未访问VM或执行本入口。单次BuildOnly动作013已准备但未排队，18源码/22文本文件全部经独立字节核对，完整wrapper独立审核无阻塞问题；Windows Parser及6项内存/启动恢复、4项malformed-return纯检查通过。真实hosted MSVC/PS7、准确Guest构建、独立制品复核及单次实际执行仍待证；准备工作不替代这些结果。用户释放内存后，先行Deadline动作011已单次排队，未自动重试。
 
 所有宽泛证明字段保持false：普通成功、PID/事件归因、完整运行栈、OS硬截止、持续网络fail-closed、父进程死亡、生产防泄漏均未证明。生产NO_GO，PR保持Draft，main未合并。
+
+## 首次 hosted 编译与CRT导入复核
+
+[CI #121](https://github.com/KleeCat/claude-network-guard/actions/runs/41858202596)的新作业 WinPS5.1及PS7各347项通过，三个实际image均编译/链接成功；Writer实际COFF/PE/import和固定帧审核通过，最大202328字节，Worker198680，独立sentinel dispatch66392，嵌套midpoint145152；纯fixture固定帧42848，均保持默认1048576 reserve和131072未建模余量。
+
+纯fixture尚未执行时，导入审核拦住实际MSVC CRT加入的GetCurrentProcessId（同一导入表还含GetCurrentProcess）。其application COFF真实API符号审核已通过；修正只允许这两项和既有ExitProcess/TerminateProcess四个准确名字从kernel32/kernelbase出现于链接后的PE，application COFF直接引用、import thunk、错误DLL及近似名字仍拒绝。新增回归后47项编译审核和48项制品审核共95项通过。此记录保留首次审核失败，不把它改写为完整CI通过；后续新提交仍须一次完整hosted验证。拥有产物正常删除。
