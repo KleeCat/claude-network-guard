@@ -37,6 +37,19 @@ def fabricated_imports(extra=(), dll="KERNEL32.dll") -> str:
             + "\n  Summary\n         1000 .text\n")
 
 
+def fabricated_exports(ordinal=731, name="WSAStartup") -> str:
+    return ("Dump of file C:\\Windows\\System32\\ws2_32.dll\n\nFile Type: DLL\n"
+            "  Section contains the following exports for WS2_32.dll\n\n"
+            "    ordinal hint RVA      name\n"
+            f"        {ordinal}   0 00001000 {name}\n")
+
+
+def ordinal_imports(ordinal=731) -> str:
+    output = fabricated_imports()
+    output = "\n".join(line for line in output.splitlines() if not line.endswith(" WSAStartup")) + "\n"
+    return output + f"\n    WS2_32.dll\n             Ordinal {ordinal}\n"
+
+
 class WriterLinkReviewTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="cng-link-review-files-")
@@ -55,6 +68,7 @@ class WriterLinkReviewTests(unittest.TestCase):
         (self.destination / review.OBJECT_NAME).write_bytes(struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 0, 0))
         (self.destination / review.EXECUTABLE_NAME).write_bytes(fabricated_pe())
         (self.destination / review.IMPORTS_NAME).write_text(fabricated_imports(), encoding="utf-8")
+        (self.destination / review.WINSOCK_EXPORTS_NAME).write_text(fabricated_exports(), encoding="utf-8")
 
     def test_repository_inputs_still_match_existing_pinned_manifest(self):
         inputs = review.objects.verify_inputs()
@@ -243,6 +257,45 @@ class WriterLinkReviewTests(unittest.TestCase):
         for extra in ("    C:\\unreviewed\\outside.dll\n", "    strange name.dll\n", "unknown.dll\n"):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "MALFORMED_IMPORT_DLL"):
                 review.verify_imports(output + extra)
+
+    def test_winsock_ordinal_is_resolved_using_same_runner_export_evidence(self):
+        for ordinal in (115, 731):
+            with self.subTest(ordinal=ordinal), contextlib.redirect_stdout(io.StringIO()) as output:
+                review.verify_imports(ordinal_imports(ordinal), fabricated_exports(ordinal))
+            self.assertIn(f":{ordinal}:WSAStartup", output.getvalue())
+
+    def test_missing_wrong_dll_unknown_ordinal_and_ambiguous_mapping_rejected(self):
+        exports = fabricated_exports()
+        for imports, evidence in ((ordinal_imports(), None),
+                                  (ordinal_imports().replace("WS2_32.dll", "KERNEL32.dll"), exports),
+                                  (ordinal_imports(732), exports),
+                                  (ordinal_imports(), exports + "        731 1 00002000 OtherFunction\n"),
+                                  (ordinal_imports(), fabricated_exports(name="OtherFunction"))):
+            with self.subTest(imports=imports[-80:], evidence=evidence), \
+                    contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+                review.verify_imports(imports, evidence)
+
+    def test_wrong_or_malformed_export_dump_rejected(self):
+        exports = fabricated_exports()
+        for evidence in (exports.replace("ws2_32.dll", "unrelated.dll"),
+                         exports.replace("File Type: DLL", "File Type: EXECUTABLE IMAGE"),
+                         exports.replace("ordinal hint RVA      name", "missing header"),
+                         exports.replace("731", "65536"),
+                         exports + "        731 0 00001000 WSAStartup\n"):
+            with self.subTest(evidence=evidence), self.assertRaises(ValueError):
+                review.winsock_exports(evidence)
+
+    def test_ordinal_resolution_still_rejects_forbidden_functions(self):
+        imports = fabricated_imports() + "\n    WS2_32.dll\n             Ordinal 731\n"
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT"):
+            review.verify_imports(imports, fabricated_exports(name="WinHttpOpen"))
+
+    def test_missing_export_evidence_cannot_verify_even_with_named_imports(self):
+        self.stage()
+        self.outputs()
+        (self.destination / review.WINSOCK_EXPORTS_NAME).unlink()
+        with self.assertRaises(FileNotFoundError):
+            review.verify_copy(self.destination, self.inputs, self.owner, require_linked=True)
 
     def test_host_context_and_exact_job_ownership_required(self):
         base = {"GITHUB_ACTIONS": "true", "RUNNER_OS": "Windows", "RUNNER_ENVIRONMENT": "github-hosted",

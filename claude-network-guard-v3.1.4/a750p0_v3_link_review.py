@@ -25,6 +25,7 @@ JOB_NAME = "windows-v3-writer-link-review"
 OBJECT_NAME = "writer-review.obj"
 EXECUTABLE_NAME = "writer-review.exe"
 IMPORTS_NAME = "writer-imports.txt"
+WINSOCK_EXPORTS_NAME = "writer-winsock-exports.txt"
 REQUIRED_IMPORTS = frozenset({
     "FwpmEngineOpen0", "FwpmEngineClose0", "FwpmFilterAdd0", "FwpmProviderAdd0",
     "FwpmSubLayerAdd0", "FwpmTransactionCommit0", "FwpmNetEventEnum2",
@@ -149,7 +150,33 @@ def verify_pe(content: bytes) -> None:
         raise ValueError("LINK_REVIEW_ENTRY_OUTSIDE_EXECUTABLE_SECTION")
 
 
-def verify_imports(output: str) -> None:
+def winsock_exports(output: str) -> dict[int, set[str]]:
+    """Read the same runner's DLL export dump, never load that DLL."""
+    if len(output) > 1024 * 1024 or not re.search(r"^\s+ordinal\s+hint\s+RVA\s+name\s*$", output, re.MULTILINE):
+        raise ValueError("LINK_REVIEW_WINSOCK_EXPORT_DUMP_SHAPE")
+    dumps = re.findall(r"^Dump of file (.+)$", output, re.MULTILINE)
+    if (len(dumps) != 1 or Path(dumps[0].strip().replace("\\", "/")).name.casefold() != "ws2_32.dll"
+            or "File Type: DLL" not in output
+            or not re.search(r"exports for WS2_32\.dll", output, re.IGNORECASE)):
+        raise ValueError("LINK_REVIEW_WINSOCK_EXPORT_DUMP_TARGET")
+    result: dict[int, set[str]] = {}
+    for line in output.splitlines():
+        row = re.fullmatch(r"\s+(\d+)\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+"
+                           r"([A-Za-z_?][A-Za-z0-9_?@$]*)(?:\s+=\s+\S+)?\s*", line)
+        if row:
+            ordinal = int(row.group(1))
+            if not 1 <= ordinal <= 0xFFFF:
+                raise ValueError("LINK_REVIEW_WINSOCK_EXPORT_ORDINAL_RANGE")
+            names = result.setdefault(ordinal, set())
+            if row.group(2) in names:
+                raise ValueError("LINK_REVIEW_DUPLICATE_WINSOCK_EXPORT")
+            names.add(row.group(2))
+    if not result:
+        raise ValueError("LINK_REVIEW_WINSOCK_EXPORT_NAMES_MISSING")
+    return result
+
+
+def verify_imports(output: str, exports_output: str | None = None) -> None:
     """Inspect dumpbin text; the workflow must dump the exact fixed output path."""
     if len(output) > 1024 * 1024 or "Section contains the following imports:" not in output:
         raise ValueError("LINK_REVIEW_IMPORT_DUMP_SHAPE")
@@ -169,6 +196,22 @@ def verify_imports(output: str) -> None:
         if name not in ALLOWED_DLLS and not re.fullmatch(r"api-ms-win-crt-[a-z0-9-]+-l1-1-0\.dll", name):
             raise ValueError("LINK_REVIEW_UNEXPECTED_IMPORT_DLL:" + name)
     symbols = set(re.findall(r"^\s+[0-9A-Fa-f]+\s+([A-Za-z_?][A-Za-z0-9_?@$]*)\s*$", output, re.MULTILINE))
+    exports = winsock_exports(exports_output) if exports_output is not None else None
+    current_dll = None
+    for line in output.splitlines():
+        dll = re.fullmatch(r"\s+([A-Za-z0-9_.-]+\.dll)\s*", line, re.IGNORECASE)
+        if dll:
+            current_dll = dll.group(1).casefold()
+        ordinal = re.fullmatch(r"\s+Ordinal\s+(\d+)\s*", line)
+        if ordinal:
+            if current_dll != "ws2_32.dll" or exports is None:
+                raise ValueError("LINK_REVIEW_UNRESOLVED_ORDINAL_IMPORT")
+            names = exports.get(int(ordinal.group(1)), set())
+            if len(names) != 1:
+                raise ValueError("LINK_REVIEW_MISSING_OR_AMBIGUOUS_ORDINAL_EXPORT")
+            name = next(iter(names))
+            symbols.add(name)
+            print("A750P0_V3_LINK_REVIEW_RESOLVED_ORDINAL=" + current_dll + ":" + ordinal.group(1) + ":" + name)
     forbidden = sorted(name for name in symbols if FORBIDDEN_IMPORT.fullmatch(name))
     if forbidden:
         raise ValueError("LINK_REVIEW_FORBIDDEN_IMPORT:" + forbidden[0])
@@ -194,14 +237,15 @@ def verify_copy(destination: Path, inputs: dict[str, bytes], owner: dict, *, req
         raise ValueError("LINK_REVIEW_RECEIPT_IDENTITY_OR_SCOPE_MISMATCH")
     permitted = set(inputs) | {"owner.json", "review.json"}
     if require_linked:
-        permitted |= {OBJECT_NAME, EXECUTABLE_NAME, IMPORTS_NAME}
+        permitted |= {OBJECT_NAME, EXECUTABLE_NAME, IMPORTS_NAME, WINSOCK_EXPORTS_NAME}
         object_content = (destination / OBJECT_NAME).read_bytes()
         objects.verify_object(object_content)
         executable = (destination / EXECUTABLE_NAME).read_bytes()
         verify_pe(executable)
         imports = (destination / IMPORTS_NAME).read_text(encoding="utf-8-sig")
+        exports = (destination / WINSOCK_EXPORTS_NAME).read_text(encoding="utf-8-sig")
         try:
-            verify_imports(imports)
+            verify_imports(imports, exports)
         finally:
             # Preserve bounded raw diagnostics before always-cleanup removes
             # the temporary dump, including a rejected import table.
@@ -209,6 +253,10 @@ def verify_copy(destination: Path, inputs: dict[str, bytes], owner: dict, *, req
                 print("A750P0_V3_LINK_REVIEW_IMPORT_DUMP_BEGIN")
                 print(imports, end="" if imports.endswith("\n") else "\n")
                 print("A750P0_V3_LINK_REVIEW_IMPORT_DUMP_END")
+            if len(exports) <= 1024 * 1024:
+                print("A750P0_V3_LINK_REVIEW_WINSOCK_EXPORT_DUMP_BEGIN")
+                print(exports, end="" if exports.endswith("\n") else "\n")
+                print("A750P0_V3_LINK_REVIEW_WINSOCK_EXPORT_DUMP_END")
     if actual != permitted:
         raise ValueError("LINK_REVIEW_UNEXPECTED_OUTPUT_FILES")
     if require_linked:

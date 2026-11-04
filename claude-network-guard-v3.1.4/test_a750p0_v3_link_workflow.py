@@ -25,10 +25,10 @@ def audit_approved_job(workflow):
         errors.append("UNEXPECTED_EXECUTION_OR_PUBLICATION")
     commands = [line.strip() for line in job.splitlines()]
     native = [line for line in commands if re.match(r"(?i)(?:cl|link|dumpbin)\s", line)]
-    if len(native) != 3 or not all(native[i].startswith(prefix) for i, prefix in enumerate(("cl ", "link ", "dumpbin /imports "))):
+    if len(native) != 4 or not all(native[i].startswith(prefix) for i, prefix in enumerate(("cl ", "link ", "dumpbin /imports ", "dumpbin /exports "))):
         errors.append("EXACT_COMPILE_LINK_INSPECT_SEQUENCE_REQUIRED")
     else:
-        compile_command, link_command, imports_command = native
+        compile_command, link_command, imports_command, exports_command = native
         if " /c /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD " not in compile_command:
             errors.append("WRITER_OBJECT_CONFIGURATION_REQUIRED")
         for flag in ("/WX", "/MACHINE:X64", "/SUBSYSTEM:CONSOLE", "/INCREMENTAL:NO", "/DYNAMICBASE", "/NXCOMPAT", "/MANIFEST:EMBED"):
@@ -40,6 +40,8 @@ def audit_approved_job(workflow):
             errors.append("UNREVIEWED_LINK_MODE")
         if "writer-imports.txt" not in imports_command:
             errors.append("IMPORT_EVIDENCE_REQUIRED")
+        if 'dumpbin /exports "%SystemRoot%\\System32\\ws2_32.dll" > ' not in exports_command or "writer-winsock-exports.txt" not in exports_command:
+            errors.append("SAME_RUNNER_WINSOCK_EXPORT_EVIDENCE_REQUIRED")
     for variable in ("CL", "_CL_", "LINK", "_LINK_"):
         if 'set "' + variable + '="' not in job:
             errors.append("INHERITED_OVERRIDE_NOT_CLEARED:" + variable)
@@ -47,6 +49,9 @@ def audit_approved_job(workflow):
         expected = "& python -B claude-network-guard-v3.1.4/a750p0_v3_link_review.py " + operation
         if commands.count(expected) != 1:
             errors.append("SCOPED_HELPER_REQUIRED:" + operation)
+    if ('V3_LINK_WINSOCK_SHA256=$hash' not in job
+            or '-cne $env:V3_LINK_WINSOCK_SHA256' not in job):
+        errors.append("WINSOCK_DLL_IDENTITY_BEFORE_AND_AFTER_REQUIRED")
     if "        if: always()\n" not in job:
         errors.append("ALWAYS_CLEANUP_REQUIRED")
     # The reviewed binary may occur only as linker output or dumpbin input.
@@ -83,6 +88,7 @@ class ApprovedLinkWorkflowTests(unittest.TestCase):
             ("/SUBSYSTEM:CONSOLE", "/SUBSYSTEM:WINDOWS", "LINK_FLAG_MISSING:/SUBSYSTEM:CONSOLE"),
             ("link /nologo", "link /DLL /nologo", "UNREVIEWED_LINK_MODE"),
             ("        if: always()\n", "", "ALWAYS_CLEANUP_REQUIRED"),
+            ('V3_LINK_WINSOCK_SHA256=$hash', 'removed DLL identity', "WINSOCK_DLL_IDENTITY_BEFORE_AND_AFTER_REQUIRED"),
         ):
             changed = self.workflow.replace(job, job.replace(before, after, 1), 1)
             self.assertIn(expected, audit_approved_job(changed))
