@@ -1,4 +1,14 @@
-## 当前状态（2026-11-04，UTC+08）：V4 取得完整 UDP 监听记录及十项恢复通信证据
+## 当前状态（2026-11-04，UTC+08）：V4取得准确UDP事件tuple与停止后的空表样本
+
+- [第九次实际结果](A750P0-DIAGNOSTIC-V4-NINTH-EXECUTION-RESULT-2026-11-04.md)完成baseline / Active / recovered各十项，30条正常协议和诊断完整，严格匹配保持**28/30**。Active Target UDP4/UDP6仍recv10060失败，分别3015/3016ms；recovered十项成功，整体exit2、DIAGNOSTIC_FAILED_CONTAINED。
+- [同次枚举本地字段与独立相关器](A750P0-DIAGNOSTIC-LOCAL-TUPLE-AND-DRAIN-2026-11-04.md)已取得准确Guest实际验证。两条UDP分别和唯一classify-drop的实际本地/远端地址及端口、AppID、filter、查询层ID、OUT和调用时窗一致；TCP Probe仍为wildcard，不能用事件字段补齐。scope未提供、事件没有PID，旧相关器及严格行为不改写。
+- 即时四表完整，仍有16条owner_pid0的TIME_WAIT，**endpoints_released0**保持。新增25个独立消退样本由16行降至7行再至0；首次完整空表于初始快照后120828ms采样、120844ms父级确认。它证明本次较晚采到空表，不证明准确消退时刻、PID归因或60秒OS硬期限。
+- 准确Security5157窗口只读查询138ms完整结束、0条事件；不能补齐PID/创建身份，也不证明没有阻断。原十条完整UDP监听记录与十次成功UDP逐项对应，两项目标Active tuple没有成功recvfrom留存。
+- 动态引擎关闭及初始/最终独立六键缺席通过，active至缺席样本6672ms。准确VM正常Off、0NIC、磁盘/checkpoint不变，无应急断电或审计/HOST网络变更。构建和运行临时使用2GB启动内存，各自结束后逐项恢复原4GB及其余设置；先前4GB启动内存不足的失败证据保留。
+- [CI115](https://github.com/KleeCat/claude-network-guard/actions/runs/41833405680)七作业全部成功：Linux Python353+128+186、Windows新增31项离线读证测试、MSVC诊断31760及消退409构造检查、WinPS5.1/7各Guest197/Security177、V4两模式COFF/PE/import/固定帧审核及既有检查。实际Guest产物也单独通过静态审核；最大保守编译路径808960字节加131072余量小于1MiB reserve，仍不是完整运行栈上界。
+- 两项UDP10060严格失败、即时ALL-state释放、TCP wildcard/PID/进程身份、IPv4地址不匹配分支、OS硬期限和生产防泄漏仍未验收。下一步独立12项地址诊断使用真实正向接收器检验127.0.0.2:7898地址条件，保留旧30项结果。用户持续授权必要工作；生产**NO_GO**，PR Draft，main未合并。下方记录保留各自历史时点。
+
+## 历史状态（2026-11-04，第八次执行）：V4 取得完整 UDP 监听记录及十项恢复通信证据
 
 - 持续推进中的[本地事件字段及端点消退补证](A750P0-DIAGNOSTIC-LOCAL-TUPLE-AND-DRAIN-2026-11-04.md)已确认旧采集器丢弃flags表明已提供的local地址/端口，新增同次枚举及独立关联；即时TIME_WAIT释放失败不改写，另行进行有界只读消退观察。新源码尚待准确MSVC/Guest实际验证，不能当成第八次新增事实。
 - [第八次实际结果](A750P0-DIAGNOSTIC-V4-EIGHTH-EXECUTION-RESULT-2026-11-04.md)在同一准确零网卡 Guest 中完成 baseline / Active / recovered 各十项，30 条正常协议和诊断均完整，严格 matched 为 **28/30**。Active Target UDP4/UDP6 分别在 recv 3016/3015 ms 后返回10060，仍失败；recovered十项全部成功，包括目标UDP4/UDP6的正确ACK。完整监听快照记录十次recv16/ACKsend15，与十次成功UDP唯一对应；两项目标Active调用被完整覆盖，但其tuple在稳定listener留存中无成功recvfrom，不能升级为网络丢弃或PID归因。

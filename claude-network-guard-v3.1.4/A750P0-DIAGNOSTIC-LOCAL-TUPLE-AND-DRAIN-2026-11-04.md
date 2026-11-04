@@ -50,3 +50,7 @@ ReadEvent请求至多250ms，单调时间检查总计3000ms，最多64行、单X
 新增端点快照读取器接受完整CNG_ENDPOINT_SNAPSHOT_V1帧，重算Complete、Released、OwnedExactly与OnlyTimeWait，并拒绝与打印结论相矛盾的计数、行和标志。合法不完整快照保留为不完整，不能变成空表。11项测试覆盖全部12种TCP状态、PID零、wildcard、scope、UDP、截断及35项以上矛盾变异；两个新工具合计31项本地测试通过，并加入Linux及Windows的纯文件CI检查。本地三个完整Python组共353+128+186=667项通过，新CI尚待执行。
 
 只读兼容性检查解析了第八次历史原文中的两个完整帧：ready为完整且准确拥有5行；即时停止后为完整的16条TIME_WAIT、reasons=6、Released=false。此项只检验历史格式与读取器一致，没有新的Guest运行、后续消退样本或期限证明；私有历史原文未加入仓库。
+
+## 准确Guest实际结果
+
+[第九次执行](A750P0-DIAGNOSTIC-V4-NINTH-EXECUTION-RESULT-2026-11-04.md)已完成：30项完整、严格28/30；UDP14/18取得同次枚举的唯一准确tuple事件匹配，10060继续失败，TCP wildcard仍Unavailable。25个独立消退样本在120844ms父级确认完整空表，即时16条TIME_WAIT及endpoints_released0不改写。既有5157查询完整但0条，PID仍未补证。实际产物静态审核、独立原文复核及[CI115七作业](https://github.com/KleeCat/claude-network-guard/actions/runs/41833405680)全部通过；准确VM正常Off、0NIC，临时2GB启动设置已恢复为原4GB，无首错/清理错或应急断电。
