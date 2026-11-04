@@ -37,3 +37,11 @@ HOST 已补充受界的阶段、错误类型、HResult、FullyQualifiedErrorId �
 ## CI #101 及 PowerShell 7 夹具修正
 
 [CI #101](https://github.com/KleeCat/claude-network-guard/actions/runs/41801668067) 的静态、native、诊断工具、Writer 对象和链接五作业通过；只读作业中 WinPS 5.1 的 Guest 207/Host 160 项和 PowerShell 7 的 Guest 207 项通过，但 PS7 Host 在重建精确 package fixture 时以索引哈希不符拒绝。该 fixture 原使用文化相关排序，现改为 `StringComparer.Ordinal` 与 Python 包索引一致，不改变实际包内容或哈希要求。保留失败记录，等待新 CI 对最新 Host 165 项及固定索引复验。
+
+## 编译器 Job 残留诊断修正
+
+后续入口改用 `DETACHED_PROCESS` 创建挂起的编译入口，继续限制继承句柄、先赋予自有 Job 再恢复，不放宽残留即失败规则。若超时或根进程退出后 Job 不空，在执行确切 Job 终止之前采集最多 64 个成员；每个 PID 必须先通过同一仍持有 Job 的归属检查，才读取创建时间及最多 1024 字符映像路径。查询失败、截断及最初错误独立保留，不按映像名终止进程，也不因诊断失败跳过清理。
+
+新版 Guest 纯检查 **331** 项通过，另有三个惰性 Windows 进程场景：正常退出和原始 stdout/stderr 重定向；根进程 exit 0 但后代仍存活时保留失败并回收确切 Job；超时前保留成员并回收确切 Job。故意启动 PowerShell 后代的夹具捕获到 `powershell.exe` 和 `conhost.exe`，这是该夹具证据，不能倒推前一次实际 Guest 构建的残留身份。新版入口尚待独立 nonce 实跑。
+
+[CI #102](https://github.com/KleeCat/claude-network-guard/actions/runs/41803527405) 在 `683d117` 上六作业全部通过，包含 WinPS 5.1 和 PowerShell 7 各 Guest **207**、Host **165** 项。该 CI 对应编译器残留诊断修正之前的源码；不能把新版 **331** 项视作已在 CI #102 运行。

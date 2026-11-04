@@ -291,10 +291,20 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 namespace Cng.DiagnosticPreparation {
+ public sealed class JobProcessEvidence {
+  public ulong ProcessId; public string State="Listed",ImagePath,Error;
+  public bool? IsInOwnedJob; public long? CreationFileTime;
+ }
+ public sealed class JobResidualEvidence {
+  public string Reason,CapturedUtc,Error; public int ProcessLimit=64,ImagePathLimitChars=1024;
+  public uint? NumberOfAssignedProcesses,NumberOfProcessIdsInList; public int CapturedProcessCount;
+  public bool Truncated; public int? QueryWin32Error;
+  public List<JobProcessEvidence> Processes=new List<JobProcessEvidence>();
+ }
  public sealed class JobResult {
   public bool Started, TimedOut, ContainmentVerified;
   public int ProcessId; public long CreationFileTime;
-  public int? ExitCode; public string PrimaryError;
+  public int? ExitCode; public string PrimaryError; public JobResidualEvidence ResidualProcesses;
   public List<string> CleanupErrors = new List<string>();
  }
  public static class NativeJob {
@@ -319,6 +329,10 @@ namespace Cng.DiagnosticPreparation {
   [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr CreateJobObjectW(IntPtr attributes,string name);
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetInformationJobObject(IntPtr job,int type,ref EXT_LIMIT value,uint size);
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr job,int type,out ACCOUNTING value,uint size,IntPtr returned);
+  [DllImport("kernel32.dll",SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr job,int type,[Out] byte[] value,uint size,out uint returned);
+  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,uint processId);
+  [DllImport("kernel32.dll",SetLastError=true)] static extern bool IsProcessInJob(IntPtr process,IntPtr job,out bool result);
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool QueryFullProcessImageNameW(IntPtr process,uint flags,StringBuilder name,ref uint size);
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool AssignProcessToJobObject(IntPtr job,IntPtr process);
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateJobObject(IntPtr job,uint code);
   [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr process,uint code);
@@ -345,6 +359,65 @@ namespace Cng.DiagnosticPreparation {
    for(int i=0;i<60;i++) { if(Active(job)==0) return true; System.Threading.Thread.Sleep(50); } return Active(job)==0;
   }
   static string Bound(string message) { return message.Length>512 ? message.Substring(0,498)+"...[truncated]" : message; }
+  // Pure decoder validates the bounded native list before any returned PID can
+  // be opened. ERROR_MORE_DATA retains the supplied prefix, never grows/retries.
+  static JobResidualEvidence DecodeProcessIdList(byte[] buffer,int pointerSize,bool succeeded,int error) {
+   JobResidualEvidence evidence=new JobResidualEvidence();
+   evidence.QueryWin32Error=succeeded ? (int?)null : error;
+   if(!succeeded && error!=234) { evidence.Error="OWNED_JOB_PROCESS_LIST_QUERY_FAILED:"+error; return evidence; }
+   if((pointerSize!=4 && pointerSize!=8) || buffer==null || buffer.Length!=8+64*pointerSize) {
+    evidence.Error="OWNED_JOB_PROCESS_LIST_BUFFER_INVALID"; return evidence;
+   }
+   uint assigned=BitConverter.ToUInt32(buffer,0),listed=BitConverter.ToUInt32(buffer,4);
+   evidence.NumberOfAssignedProcesses=assigned; evidence.NumberOfProcessIdsInList=listed;
+   evidence.Truncated=assigned>listed || !succeeded;
+   if(listed>64 || listed>assigned) { evidence.Error="OWNED_JOB_PROCESS_LIST_COUNTS_INVALID"; return evidence; }
+   HashSet<ulong> seen=new HashSet<ulong>();
+   for(int i=0;i<(int)listed;i++) {
+    ulong id=pointerSize==8 ? BitConverter.ToUInt64(buffer,8+i*pointerSize) : BitConverter.ToUInt32(buffer,8+i*pointerSize);
+    if(id==0 || id>uint.MaxValue || !seen.Add(id)) {
+     evidence.Processes.Clear(); evidence.Error="OWNED_JOB_PROCESS_LIST_PID_INVALID"; return evidence;
+    }
+    JobProcessEvidence process=new JobProcessEvidence(); process.ProcessId=id; evidence.Processes.Add(process);
+   }
+   evidence.CapturedProcessCount=evidence.Processes.Count; return evidence;
+  }
+  static void AddIdentityError(JobProcessEvidence process,string error) {
+   process.Error=Bound(process.Error==null ? error : process.Error+";"+error);
+  }
+  static JobResidualEvidence CaptureResidualProcesses(IntPtr job,string reason) {
+   byte[] buffer=new byte[8+64*IntPtr.Size]; uint returned;
+   bool ok=QueryInformationJobObject(job,3,buffer,(uint)buffer.Length,out returned);
+   int error=ok ? 0 : Marshal.GetLastWin32Error();
+   JobResidualEvidence evidence=DecodeProcessIdList(buffer,IntPtr.Size,ok,error);
+   evidence.Reason=reason; evidence.CapturedUtc=DateTime.UtcNow.ToString("o");
+   foreach(JobProcessEvidence process in evidence.Processes) {
+    // QUERY_LIMITED_INFORMATION only. A reused PID must pass membership against
+    // this exact still-open job before either creation time or image is read.
+    IntPtr handle=OpenProcess(0x1000,false,(uint)process.ProcessId);
+    if(handle==IntPtr.Zero) {
+     int openError=Marshal.GetLastWin32Error(); process.State=(openError==87 || openError==1168) ? "ExitedBeforeOpen" : "OpenFailed";
+     AddIdentityError(process,"OpenOwnedProcess:"+openError); continue;
+    }
+    try {
+     bool owned;
+     if(!IsProcessInJob(handle,job,out owned)) { process.State="OwnershipQueryFailed"; AddIdentityError(process,"IsProcessInOwnedJob:"+Marshal.GetLastWin32Error()); continue; }
+     process.IsInOwnedJob=owned;
+     if(!owned) { process.State="NoLongerOwned"; continue; }
+     long creation,exit,kernel,user;
+     if(GetProcessTimes(handle,out creation,out exit,out kernel,out user)) process.CreationFileTime=creation;
+     else AddIdentityError(process,"OwnedProcessCreationTime:"+Marshal.GetLastWin32Error());
+     StringBuilder image=new StringBuilder(1024); uint length=1024;
+     if(QueryFullProcessImageNameW(handle,0,image,ref length)) {
+      if(length<1024 && image.Length==(int)length) process.ImagePath=image.ToString();
+      else AddIdentityError(process,"OwnedProcessImageLengthInvalid");
+     } else AddIdentityError(process,"OwnedProcessImage:"+Marshal.GetLastWin32Error());
+     process.State=process.Error==null ? "OwnedIdentityCaptured" : "OwnedIdentityPartial";
+    } catch(Exception e) { process.State="IdentityCaptureFailed"; AddIdentityError(process,Bound(e.Message)); }
+    finally { if(!CloseHandle(handle)) AddIdentityError(process,"OwnedQueryHandleClose:"+Marshal.GetLastWin32Error()); }
+   }
+   return evidence;
+  }
   public static JobResult Run(string cmd,string command,string directory,string stdout,string stderr,string environment,int timeoutMs) {
    JobResult r=new JobResult(); PI pi=new PI(); bool assigned=false,attributesReady=false;
    System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
@@ -363,7 +436,9 @@ namespace Cng.DiagnosticPreparation {
     SIX startup=new SIX(); startup.Info.Size=Marshal.SizeOf(typeof(SIX)); startup.Info.Flags=0x100;
     startup.Info.Input=input; startup.Info.Output=outFile; startup.Info.Error=errFile; startup.Attributes=attrs;
     env=Marshal.StringToHGlobalUni(environment);
-    Check(CreateProcessW(cmd,new StringBuilder(command),IntPtr.Zero,IntPtr.Zero,true,0x08080404,env,directory,ref startup,out pi),"CreateSuspendedCompiler");
+    // DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
+    // | CREATE_SUSPENDED. Explicit capture handles remain in the restricted list.
+    Check(CreateProcessW(cmd,new StringBuilder(command),IntPtr.Zero,IntPtr.Zero,true,0x0008040C,env,directory,ref startup,out pi),"CreateSuspendedCompiler");
     r.Started=true; r.ProcessId=pi.ProcessId;
     long exit,kernel,user; Check(GetProcessTimes(pi.Process,out r.CreationFileTime,out exit,out kernel,out user),"OwnedProcessIdentity");
     Check(AssignProcessToJobObject(job,pi.Process),"AssignSuspendedCompilerToJob"); assigned=true;
@@ -375,7 +450,18 @@ namespace Cng.DiagnosticPreparation {
     uint code; Check(GetExitCodeProcess(pi.Process,out code),"OwnedCompilerExit"); r.ExitCode=unchecked((int)code);
     if(!Drain(job)) throw new InvalidOperationException("DIAGNOSTIC_BUILD_DESCENDANTS_REMAIN");
     r.ContainmentVerified=true;
-   } catch(Exception e) { r.PrimaryError=Bound(e.Message); }
+   } catch(Exception e) {
+    r.PrimaryError=Bound(e.Message);
+    // Preserve failure first; diagnostic failures cannot skip exact-job cleanup
+    // or replace the original timeout/drain error. Capture precedes termination.
+    if(assigned) {
+     try { r.ResidualProcesses=CaptureResidualProcesses(job,r.TimedOut ? "TimeoutBeforeTermination" : "FailureBeforeTermination"); }
+     catch(Exception diagnosticError) {
+      r.ResidualProcesses=new JobResidualEvidence(); r.ResidualProcesses.Reason="CaptureFailedBeforeTermination";
+      r.ResidualProcesses.CapturedUtc=DateTime.UtcNow.ToString("o"); r.ResidualProcesses.Error=Bound(diagnosticError.Message);
+     }
+    }
+   }
    finally {
     if(pi.Process!=IntPtr.Zero && !r.ContainmentVerified) {
      try {
@@ -409,6 +495,18 @@ function Invoke-DiagnosticChildJob {
     return [Cng.DiagnosticPreparation.NativeJob]::Run($Cmd,$arguments,[IO.Path]::GetDirectoryName($Plan.CmdPath),
         $Plan.StdoutPath,$Plan.StderrPath,$EnvironmentBlock,$BudgetMs)
 }
+function ConvertTo-DiagnosticResidualRecord {
+    param($Evidence)
+    if ($null -eq $Evidence) { return $null }
+    $processes=@($Evidence.Processes | ForEach-Object {
+        @{ ProcessId=$_.ProcessId; State=$_.State; IsInOwnedJob=$_.IsInOwnedJob
+            CreationFileTime=$_.CreationFileTime; ImagePath=$_.ImagePath; Error=$_.Error }
+    })
+    return @{ Reason=$Evidence.Reason; CapturedUtc=$Evidence.CapturedUtc; ProcessLimit=$Evidence.ProcessLimit
+        ImagePathLimitChars=$Evidence.ImagePathLimitChars; NumberOfAssignedProcesses=$Evidence.NumberOfAssignedProcesses
+        NumberOfProcessIdsInList=$Evidence.NumberOfProcessIdsInList; CapturedProcessCount=$Evidence.CapturedProcessCount
+        Truncated=$Evidence.Truncated; QueryWin32Error=$Evidence.QueryWin32Error; Error=$Evidence.Error; Processes=$processes }
+}
 function Invoke-DiagnosticBuildCommands {
     param([object[]]$Plans,[string]$Cmd,[string]$EnvironmentBlock,$Records,$CleanupErrors)
     $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -419,7 +517,7 @@ function Invoke-DiagnosticBuildCommands {
             $child=Invoke-DiagnosticChildJob $plan $Cmd $EnvironmentBlock $remaining
             $record=@{ Role=$plan.Role; Started=$child.Started; ProcessId=$child.ProcessId; CreationFileTime=$child.CreationFileTime
                 ExitCode=$child.ExitCode; TimedOut=$child.TimedOut; ContainmentVerified=$child.ContainmentVerified
-                PrimaryError=$child.PrimaryError; BudgetMs=$remaining }
+                PrimaryError=$child.PrimaryError; BudgetMs=$remaining; ResidualProcesses=(ConvertTo-DiagnosticResidualRecord $child.ResidualProcesses) }
             $Records.Add($record)
             foreach ($message in $child.CleanupErrors) { $CleanupErrors.Add('BUILD_CHILD:'+ (Limit-DiagnosticError ([string]$message))) }
             if (-not [string]::IsNullOrEmpty($child.PrimaryError)) { throw $child.PrimaryError }
