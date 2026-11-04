@@ -8,6 +8,7 @@
 #define NOMINMAX
 #endif
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <iphlpapi.h>
 #include "a750p0_endpoint_snapshot_v1.hpp"

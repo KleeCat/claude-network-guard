@@ -38,8 +38,8 @@
       "sha256": "B66C0C1FCF7BAE33930334E63CF04BB5146A179ECE398DE90E9D82E99090C12C"
     },
     "a750p0_endpoint_snapshot_v1_windows.hpp": {
-      "bytes": 5521,
-      "sha256": "BBAFFC65048B13E9A989234801C7494AD113217F0FBF6E6AA949DE8B87534AF4"
+      "bytes": 5543,
+      "sha256": "63BD42E4ACF2175C83CC94CD2222C2978984CF27754FA0C3F4C74C3982FC3B75"
     },
     "a750p0_endpoint_snapshot_v1_windows_compile.cpp": {
       "bytes": 281,
