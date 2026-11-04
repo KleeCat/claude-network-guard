@@ -15,6 +15,7 @@ import posixpath
 import re
 import shutil
 
+import a750p0_diagnostic_coff_review as coff_review
 import a750p0_v3_link_review as pe_review
 
 ROOT = Path(__file__).resolve().parent
@@ -188,7 +189,8 @@ def tree_files(directory: Path) -> set[str]:
     return result
 
 
-def verify_imports(output: str, executable: str, kind: str, exports_output: str | None = None) -> None:
+def verify_imports(output: str, executable: str, kind: str, exports_output: str | None = None,
+                   *, payload_object: bytes | None = None) -> None:
     if kind not in {"probe", "endpoint", "fixture"} or executable not in EXECUTABLES or EXECUTABLES[executable] != kind:
         raise ValueError("DIAGNOSTIC_IMPORT_KIND")
     if len(output) > 1048576 or "Section contains the following imports:" not in output:
@@ -198,6 +200,7 @@ def verify_imports(output: str, executable: str, kind: str, exports_output: str 
         raise ValueError("DIAGNOSTIC_IMPORT_TARGET")
     dlls = set()
     symbols = set()
+    origins = {}
     current = None
     exports = pe_review.winsock_exports(exports_output) if exports_output is not None else None
     allowed = DLLS | ({"ws2_32.dll"} if kind == "probe" else {"iphlpapi.dll"} if kind == "endpoint" else set())
@@ -216,12 +219,25 @@ def verify_imports(output: str, executable: str, kind: str, exports_output: str 
             if current != "ws2_32.dll" or kind != "probe" or len(names) != 1:
                 raise ValueError("DIAGNOSTIC_UNRESOLVED_ORDINAL")
             symbols.update(names)
+            for name in names:
+                origins.setdefault(name, set()).add(current)
         named = re.fullmatch(r"\s+[0-9A-Fa-f]+\s+([A-Za-z_?][A-Za-z0-9_?@$]*)\s*", line)
         if named:
-            symbols.add(named.group(1))
+            if current is None:
+                raise ValueError("DIAGNOSTIC_IMPORT_WITHOUT_DLL")
+            symbol = named.group(1)
+            symbols.add(symbol)
+            origins.setdefault(symbol, set()).add(current)
     if not dlls:
         raise ValueError("DIAGNOSTIC_IMPORT_DLLS_MISSING")
     forbidden = sorted(symbol for symbol in symbols if FORBIDDEN.match(symbol))
+    if ("TerminateProcess" in forbidden and payload_object is not None and
+            origins["TerminateProcess"] <= {"kernel32.dll", "kernelbase.dll"}):
+        # The pinned application object must not reference any forbidden API.
+        # Only this final-image link-added dependency is excepted; direct payload
+        # TerminateProcess references still fail the separate COFF review.
+        coff_review.verify_payload_object(payload_object)
+        forbidden.remove("TerminateProcess")
     if forbidden:
         detail = ",".join(forbidden)[:512]
         raise ValueError("DIAGNOSTIC_FORBIDDEN_IMPORT:" + executable + ":" + detail)
@@ -229,6 +245,9 @@ def verify_imports(output: str, executable: str, kind: str, exports_output: str 
                 {"GetExtendedTcpTable", "GetExtendedUdpTable"} if kind == "endpoint" else set())
     if not required.issubset(symbols):
         raise ValueError("DIAGNOSTIC_REQUIRED_IMPORT_MISSING")
+    expected_dll = "ws2_32.dll" if kind == "probe" else "iphlpapi.dll"
+    if any(origins[symbol] != {expected_dll} for symbol in required):
+        raise ValueError("DIAGNOSTIC_REQUIRED_IMPORT_DLL_MISMATCH")
 
 
 def hosted_context() -> tuple[Path, dict]:
@@ -272,11 +291,17 @@ def hosted_verify(directory: Path, owner: dict) -> None:
     if tree_files(directory) != PAYLOAD_FILES | {"owner.json", "winsock-exports.txt"} | set(EXECUTABLES) | OBJECTS | IMPORTS:
         raise ValueError("DIAGNOSTIC_UNEXPECTED_OUTPUT_SET")
     exports = (directory / "winsock-exports.txt").read_text(encoding="utf-8-sig")
+    for name in sorted(OBJECTS):
+        report = coff_review.verify_payload_object((directory / name).read_bytes())
+        summary = {key: value for key, value in report.items() if not isinstance(value, list)}
+        print("DIAGNOSTIC_PAYLOAD_COFF_REVIEW=" + name + ":" + json.dumps(summary, sort_keys=True))
+    print("DIAGNOSTIC_APPLICATION_OBJECTS_DENY_PROCESS_CONTROL=True")
     for executable, kind in EXECUTABLES.items():
         raw = (directory / executable).read_bytes()
         pe_review.verify_pe(raw)
         verify_imports((directory / executable.replace(".exe", "-imports.txt")).read_text(encoding="utf-8-sig"),
-                       executable, kind, exports if kind == "probe" else None)
+                       executable, kind, exports if kind == "probe" else None,
+                       payload_object=(directory / executable.replace(".exe", ".obj")).read_bytes())
         print("DIAGNOSTIC_COMPILE_IDENTITY=" + executable + ":" + str(len(raw)) + ":" + digest(raw))
     print("DIAGNOSTIC_REAL_TOOLS_COMPILED_NOT_EXECUTED=True")
 

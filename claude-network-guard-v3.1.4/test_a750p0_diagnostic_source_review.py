@@ -182,6 +182,34 @@ class DiagnosticSourceReviewTests(unittest.TestCase):
             review.verify_imports(self.imports(names=["WSAStartup", "connect", "send", "recv",
                 "getsockname", "RegSetValueExW", "OpenProcess"]), "probe-target.exe", "probe")
 
+    def test_final_termination_import_requires_separate_payload_object_review(self):
+        imports = self.imports() + "\n    KERNEL32.dll\n        1 TerminateProcess\n"
+        with self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT"):
+            review.verify_imports(imports, "probe-target.exe", "probe")
+        with patch.object(review.coff_review, "verify_payload_object", return_value={}) as check:
+            review.verify_imports(imports, "probe-target.exe", "probe", payload_object=b"bound object")
+            check.assert_called_once_with(b"bound object")
+        with patch.object(review.coff_review, "verify_payload_object", side_effect=ValueError("DIRECT_PAYLOAD_REFERENCE")):
+            with self.assertRaisesRegex(ValueError, "DIRECT_PAYLOAD_REFERENCE"):
+                review.verify_imports(imports, "probe-target.exe", "probe", payload_object=b"rejected object")
+
+    def test_payload_review_cannot_except_other_imports_or_wrong_dll_termination(self):
+        for imports in (
+                self.imports() + "\n    KERNEL32.dll\n        1 TerminateProcess\n        2 OpenProcess\n",
+                self.imports(names=["WSAStartup", "connect", "send", "recv", "getsockname", "TerminateProcess"])):
+            with self.subTest(imports=imports), patch.object(review.coff_review, "verify_payload_object", return_value={}):
+                with self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT"):
+                    review.verify_imports(imports, "probe-target.exe", "probe", payload_object=b"bound object")
+
+    def test_required_probe_symbols_must_belong_to_winsock(self):
+        with self.assertRaisesRegex(ValueError, "REQUIRED_IMPORT_DLL_MISMATCH"):
+            review.verify_imports(self.imports(dll="KERNEL32.dll"), "probe-target.exe", "probe")
+
+    def test_named_symbol_without_dll_is_rejected(self):
+        imports = self.imports().replace("    WS2_32.dll\n", "")
+        with self.assertRaisesRegex(ValueError, "IMPORT_WITHOUT_DLL"):
+            review.verify_imports(imports, "probe-target.exe", "probe")
+
     def test_unresolved_ordinal_and_wrong_kind_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "UNRESOLVED_ORDINAL"):
             review.verify_imports(self.imports() + "        Ordinal 16\n", "probe-target.exe", "probe")
