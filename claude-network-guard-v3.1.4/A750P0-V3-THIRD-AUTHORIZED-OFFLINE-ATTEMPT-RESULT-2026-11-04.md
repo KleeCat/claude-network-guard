@@ -92,7 +92,28 @@ HOST 保守地报告 `A750P0_V3_GUEST_CONTAINMENT_UNVERIFIED`。按准确 PID �
 
 本机 PowerShell 5.1：新增 Guest 原始捕获 16 项、Dispose 故障 6 项、HOST 校验保存 38 项通过；既有 Guest 40 项、HOST 作业诊断 13 项、构造策略 17 项、真实惰性策略 5 项及源码包 6 项通过。HOST 新测试实际将 Guest helper 的输出经 PSSerializer 往返后保存，覆盖无效 UTF-8 原始字节、空文件、截断、缺失、篡改及路径拒绝；测试未访问 VM 或 WFP。
 
-双版本 CI 与最终 reviewer 验证结果在本轮运行结束后补入；此前 [CI #93](https://github.com/KleeCat/claude-network-guard/actions/runs/41787324058) 仅验证策略修复，不能代表本次日志留存改动已经通过 CI。
+[CI #94](https://github.com/KleeCat/claude-network-guard/actions/runs/41791056639) 在 `76d762e888d8fc7fd16f84a810b4d56052061e17` 上五作业全部通过：
+
+- Ubuntu **481 项 Python 检查**（353 + 128），48 个工作流的人工触发与关闭授权门守卫通过。
+- Windows Python 两组 **62 + 93** 项通过，无跳过。
+- PowerShell **5.1 和 7** 分别通过：新增 Guest 原始捕获 16 项、Dispose 故障 6 项、HOST 校验保存 38 项；既有 Guest 40 项、作业诊断 13 项、构造策略 17 项、真实惰性策略 5 项及源码包 6 项通过。双版本均记录 `V3_RUNTIME_DRIVERS_TESTED_WITH_ALL_RUNTIME_GATES_CLOSED=True`。
+- 本机与云端关闭包索引完全一致，均为上列 `33497A4C…`。
+- 既有 **728 项 C++ 合成用例**（481 + 57 + 73 + 117）及 **13 个无 WFP 的真实 Windows 进程场景**（4 + 9）通过；测试层有重叠，不能相加为独立检查总数。
+- V1/V2/V3 默认只读编译、适配器编译及观察器检查通过。既已批准的 Writer 对象/链接/PE/导入静态复核通过，临时对象和目录删除，未执行或上传 Writer。
+
+| 作业 | Job ID | 结果 |
+| --- | ---: | --- |
+| 静态范围与授权守卫 | 126444279207 | SUCCESS |
+| Windows 双版本入口及默认只读编译 | 126444391273 | SUCCESS |
+| 无 WFP 进程夹具与共享 C++ | 126444391113 | SUCCESS |
+| Writer 仅对象审核 | 126444391377 | SUCCESS，临时副本删除 |
+| Writer 仅链接审核 | 126444391049 | SUCCESS，临时目录删除 |
+
+CI #94 对象审核 SHA 为 `E44963791070D3E97C03A66D2E65CD22AB8FE0B615BB427267413570045D1CD6`（1,607,046 bytes）；独立链接对象 SHA 为 `BC9157F9709D9B0D4C55C21803AC20FD93AFA181AF2C852A4993B0C6929A93E6`（1,607,042 bytes），EXE SHA 为 `99E142E9715EFE71AA31622BF539730B489E71B782C906A76FBC7ECE16732E67`（532,992 bytes）。这些身份只对应已经删除的云端静态制品，与本次 Guest 的实际运行 EXE 分开。
+
+修复后的离线 reviewer 对实际恢复原文正确返回 **1**，结果为 `INCOMPLETE_OR_FAILED`、15 observed / 14 validated，同时保留 UDP raw mismatch、listener cleanup、未完成 phase/process/event 等独立 findings。完整构造记录仍只能返回 `BEHAVIOR_AND_LOCAL_RECOVERY_CONSISTENT_INCONCLUSIVE`。另一个只读审查对照 HOST 记录、候选原文及取证报告，未发现改变本页结论的问题。
+
+CI 通过证明源码修复的受测行为，不证明新入口已在真实 Guest 中运行。此前 [CI #93](https://github.com/KleeCat/claude-network-guard/actions/runs/41787324058) 的策略修复记录继续保留。
 
 ## 仍需处理的实际问题
 
