@@ -32,3 +32,7 @@ sendto 返回完整 ACK 长度只表示本机 API 接受，不代替 Probe 的 A
 - 独立只读审查核对正常/失败交付、资源顺序、无额外包或重试、大对象存储和原门禁不变；修正了一处不完整输出中的无条件 VERIFIED 标签。
 - 相关六个 Python 模块共 151 tests 通过；Windows PowerShell 5.1 的 V4 Guest 纯构造检查 191 项通过。各层有重叠，不相加为独立总数。
 - 新版准确 Guest MSVC、COFF/PE/import、编译栈帧和真实遥测结果须在新 nonce 下另行记录；本段本地检查不代表已经运行。
+
+## 后续实际验证
+
+[第七次](A750P0-DIAGNOSTIC-V4-SEVENTH-EXECUTION-RESULT-2026-11-04.md)因新旧内部角色标记不一致在Preflight停止，零项Probe、不完整快照，不提供零请求证据。修复三处统一常量并新增四项role-flow回归后，[第八次](A750P0-DIAGNOSTIC-V4-EIGHTH-EXECUTION-RESULT-2026-11-04.md)取得正常sealed的完整十条UDP记录和完整30项实际调用。十个成功UDP有唯一记录对应，两项Active目标调用被完整覆盖但无相应成功recvfrom记录；严格UDP10060、TIME_WAIT和无PID归因边界保持。[CI #113](https://github.com/KleeCat/claude-network-guard/actions/runs/41822101275)在准确dac0546源码上七作业成功，相关Python已增至155；详细哈希与独立复核见实际结果文档。

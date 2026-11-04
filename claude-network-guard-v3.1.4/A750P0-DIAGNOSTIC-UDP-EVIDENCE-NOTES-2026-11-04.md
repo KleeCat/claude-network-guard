@@ -19,3 +19,5 @@ FWPM_NET_EVENT_CLASSIFY_DROP2 可提供 filterId、layerId、方向和 loopback 
 截至第六次实际运行使用的 UDP listener 会接收固定 ping 并发送固定 ACK，未按调用保存 peer 地址/临时端口、接收字节及 ACK 发送返回。端点身份和 Probe 的局部 send 返回不能代替 listener 的接收证据。若实际仍有超时，后续有界 listener 元数据可在不增加数据包的前提下补证；ACK sendto 返回成功仍不能代替 Probe 收到匹配 ACK。
 
 新增的[独立 V4 被动监听记录](A750P0-DIAGNOSTIC-UDP-LISTENER-OBSERVATIONS-2026-11-04.md)在原单次收发周围保存有界原文，不增加包或重试。只有稳定、sealed、无错且覆盖准确 Probe 调用时窗的完整快照，才能支持“本次留存中未观察到对应 tuple 的成功 recvfrom”；该结论仍不等于网络丢弃、filter 因果或客户端 PID 归因，也不能改写历史原文。
+
+[第八次实际结果](A750P0-DIAGNOSTIC-V4-EIGHTH-EXECUTION-RESULT-2026-11-04.md)现已取得稳定完整监听留存：十次成功UDP各有唯一recv16/ACKsend15记录，两项Active目标UDP的完整调用时窗被覆盖，但实际tuple无对应成功recvfrom。它补充了读取端观察，仍不证明datagram从未入队、指定filter完整因果或PID；Probe两项recv10060继续严格失败。
