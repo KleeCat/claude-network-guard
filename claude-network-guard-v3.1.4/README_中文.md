@@ -1,16 +1,12 @@
-## 当前状态（2026-11-04，UTC+08）：V4 已取得 UDP 接收超时和一致的分类丢弃元数据
+## 当前状态（2026-11-04，UTC+08）：V4 取得完整 30 项观察及十项恢复通信证据
 
-- 独立 V4 已完成准确零网卡 Guest 的三工具构建、应用 COFF/PE/import 审核、只读 AppID 和真实 bindings；每次改动均使用新包、新构建与执行 nonce，历史输入和原始失败结果保留。
-- [CI #109](https://github.com/KleeCat/claude-network-guard/actions/runs/41813371048) 七作业全通过，Ubuntu Python 为 353 + 128 + 149；新 Probe 2882 项合成检查、两模式 V4 编译/链接/导入及固定栈帧审核通过。不同测试层有重叠；云端没有执行实际诊断镜像。
-- V4 首次真实执行发生 0xC00000FD 栈溢出。已从准确 COFF 定位大局部对象嵌套超出 1 MiB，将独立 V4 的证据对象移到堆；保守固定帧路径降到 794400 字节，另留 128 KiB 余量，后续实际执行已正常推进。该审核不证明完整运行栈上界。详见[首次结果](A750P0-DIAGNOSTIC-V4-FIRST-EXECUTION-RESULT-2026-11-04.md)。
-- 第二次实际运行有 13 次调用，baseline 10 / active 3 / recovered 0；Target TCP7899 的 producer 拒绝并丢弃原 packet。新版本补充有界 raw fallback，继续 exit 3 和严格拒绝。[第三次实际结果](A750P0-DIAGNOSTIC-V4-REJECTED-EVIDENCE-RESULT-2026-11-04.md)再次得到 13 次，并准确保留 pending connect 10035、SO_ERROR 10013、getsockname 成功返回 0.0.0.0:49679，定位到 wildcard 加已分配端口的校验问题。该次证据不能补写上次丢失的 packet。
-- 第三次动态会话关闭及独立六键缺席观察完成，VM 正常 Off、零 NIC、磁盘和检查点身份不变。完整四表仍记录八条 TCP TIME_WAIT、无 LISTEN/UDP 残留，ALL-state endpoints_released=0 保持准确。active UDP、recovered 和事件观察仍未运行；10060 不计阻断成功，旧 V3 的 15 次/14 行一致不能拼接成完整 30 次。
-- 仅修复已观察的 IPv4 pending TCP SO_ERROR 10013 tuple 表达，其余错误、成功 wildcard、UDP 和未观察 IPv6 形状仍保留原边界；正常协议、cleanup 完整性、旧 V3/旧 Probe 和严格预期阻断规则保持。新版本的实际结果以后续准确记录为准。
-- [部分 Active 事件窗口修复](A750P0-DIAGNOSTIC-V4-PARTIAL-EVENT-WINDOW-2026-11-04.md)允许已验证交付、完整捕获和严格身份/时序的连续前缀读取既有原始事件，完整四项相关器仍拒绝未完成阶段。本地 17,147 项诊断核心检查、ASan/UBSan、旧相关器 117 项、相关 Python 149 项和 PowerShell 5.1 纯检查 191 项通过；与已链接的 CI #109 是不同修订，不能混作云端验收。[UDP 证据说明](A750P0-DIAGNOSTIC-UDP-EVIDENCE-NOTES-2026-11-04.md)保留 API 成功、数据交付与过滤归因的区别，10060 仍失败。
-- [第四次实际结果](A750P0-DIAGNOSTIC-V4-FOURTH-EXECUTION-RESULT-2026-11-04.md)为 baseline 10 / active 5 / recovered 0。TCP7899 的 pending denial 正常表达并符合严格规则；Target UDP4 connect=0、send=16，recv 在 3000 ms 后返回 10060，整体继续失败。部分窗口实际读取两条既有 classify-drop，filter/AppID/protocol/remote/time 分别与 TCP7899 和 UDP7898 调用一致；格式不含事件 local tuple 或 PID，不证明完整五元组或 PID 归因。会话关闭及六键缺席通过，VM 正常 Off；停止后九条 TIME_WAIT、无 LISTEN/UDP，端点释放仍失败。新修订已推送，CI dispatch 暂报服务端 502，尚无新运行可报告。
-- [独立完整观察模式](A750P0-DIAGNOSTIC-COMPLETE-OBSERVATIONS-2026-11-04.md)将 observations_complete 与严格 completed 分开，只在完整合法且唯一问题为行为不符时继续原固定计划；保留严格失败和旧相关器拒绝。恢复必须另过关闭、六键 VerifiedDelivery/缺席、时钟/期限及监听安全门，后续停止原因独立留存。本地严格 GCC 与 ASan/UBSan 各 31580 checks、相关 Python 151 tests、旧相关器 117 cases 及 WinPS 5.1 纯检查 191 项通过；新 Guest 构建及运行结果另行记录。
-- [第五次实际结果](A750P0-DIAGNOSTIC-V4-FIFTH-EXECUTION-RESULT-2026-11-04.md)取得 17 次调用，Target UDP 超时后 NonTarget UDP 收到正确 ACK，再于 Target TCP6 的新 wildcard/已分配端口形状发生协议拒绝并停止。首个行为错误与第二停止原因均保留，recovered 未运行，事件未尝试读取；九条 TIME_WAIT 仍未释放。[CI #110](https://github.com/KleeCat/claude-network-guard/actions/runs/41818384473) 在完整观察模式 f7627fb 上七作业全通过。后续 TCP6 表达修复及新源码绑定本地检查通过，新实际结果另记，历史拒绝不改写。
-- 用户已持续授权必要构建、诊断、实跑与修复；旧固定提案中的 NOT_GRANTED 保留历史原貌。生产继续 **NO_GO**，PR 保持 Draft；下方“尚未运行”等描述仅代表对应历史时点。
+- [第六次实际结果](A750P0-DIAGNOSTIC-V4-SIXTH-EXECUTION-RESULT-2026-11-04.md)在同一准确零网卡 Guest 中完成 baseline / Active / recovered 各十项，30 条正常协议和诊断均完整。严格 matched 为 **28/30**；Active Target UDP4、UDP6 均在 recv 3016 ms 后返回 10060，仍是失败。Recovered 十项全部成功，包括目标 UDP4/UDP6 的正确 ACK；它是实际恢复通信证据，不能改称完整严格矩阵通过。
+- 四条既有 classify-drop 的准确 filter ID、AppID、协议、远端与时间分别和 TCP4:7899、UDP4:7898、TCP6:7898、UDP6:7898 调用一致。原文没有事件 local tuple 或 PID；Active completed=0，旧完整四项相关器仍全部 Unavailable。只能报告元数据一致，不能报告五元组、PID 或完整相关归因通过。
+- 动态会话显式关闭及独立六键缺席观察通过，active 至缺席样本 6672 ms；监听正常 exit0、Job 空。独立 ALL-state 四表仍有 16 条 owner_pid=0 TIME_WAIT，无 LISTEN/UDP，**endpoints_released=0** 保持。准确 VM 正常 Off、0 NIC，磁盘及检查点身份不变；本次不证明操作系统硬期限或生产防护。
+- [CI #111](https://github.com/KleeCat/claude-network-guard/actions/runs/41819321922)在相同源码 1a8a1b8 上七作业全通过：Ubuntu Python 353 + 128 + 151、Probe3001/endpoint154/fake-query29 构造检查、V4 两模式编译/链接/COFF/PE/import/编译栈帧审核及既有 Windows 检查通过。云端实际诊断工具未执行，临时产物删除；测试层重叠，不合并成独立场景总数。
+- 独立 V4 修复了首次实际栈溢出，将大证据对象移到堆；准确编译固定帧保守路径现为 795984 字节，加 128 KiB 余量小于 1 MiB reserve，仍不是完整运行栈证明。后续有界 rejected packet 保留和 TCP4/TCP6 pending SO_ERROR10013 tuple 表达修复逐次绑定新包与新镜像，历史失败原文保留。[首次](A750P0-DIAGNOSTIC-V4-FIRST-EXECUTION-RESULT-2026-11-04.md)、[第三次](A750P0-DIAGNOSTIC-V4-REJECTED-EVIDENCE-RESULT-2026-11-04.md)、[第四次](A750P0-DIAGNOSTIC-V4-FOURTH-EXECUTION-RESULT-2026-11-04.md)、[第五次](A750P0-DIAGNOSTIC-V4-FIFTH-EXECUTION-RESULT-2026-11-04.md)记录各自实际及缺失证据，不能跨运行拼接。
+- [完整观察模式](A750P0-DIAGNOSTIC-COMPLETE-OBSERVATIONS-2026-11-04.md)分开 observations_complete 与严格 completed，只在完整合法且唯一问题为行为不符时继续原固定计划；恢复仍须通过关闭、六键 VerifiedDelivery/缺席、时钟/期限和监听安全门。[部分事件窗口](A750P0-DIAGNOSTIC-V4-PARTIAL-EVENT-WINDOW-2026-11-04.md)只提供有界既有原始事件，不放宽旧相关器。[UDP 证据说明](A750P0-DIAGNOSTIC-UDP-EVIDENCE-NOTES-2026-11-04.md)保留 API 成功、数据交付及归因的区别。
+- 两项 UDP10060、ALL-state 端点释放、完整 PID/五元组归因、IPv4 地址不匹配分支、60 秒操作系统硬期限和生产防泄漏仍未验收。用户持续授权必要构建、诊断、实跑与修复；历史固定提案的 NOT_GRANTED 保留原貌。生产继续 **NO_GO**，PR 保持 Draft，main 未合并。下方记录仅代表各自历史时点。
 
 ## 历史实际结果（2026-11-04）：V3 第三次执行 15 次，UDP 超时触发失败停止
 
