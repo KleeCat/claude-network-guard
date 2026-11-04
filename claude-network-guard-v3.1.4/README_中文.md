@@ -1,9 +1,10 @@
-## 当前状态（2026-11-04，UTC+08）：V4 首次诊断已收容，栈溢出已定位
+## 当前状态（2026-11-04，UTC+08）：V4 已运行到 13 次，协议拒绝与 TIME_WAIT 已记录
 
 - 持续授权下完成三诊断工具的准确 Guest 构建、应用 COFF/PE/import 审核和只读 AppID 绑定；随后独立 V4 BuildOnly 成功。相关失败及修正保留在[三工具构建记录](A750P0-DIAGNOSTIC-GUEST-BUILD-RESULT-2026-11-04.md)与[V4 准备记录](A750P0-DIAGNOSTIC-V4-PREPARATION-2026-11-04.md)。
-- [CI #107](https://github.com/KleeCat/claude-network-guard/actions/runs/41809861298) 七作业全通过；WinPS 5.1/PS7 各 191 项 V4 入口纯检查，两种模式编译、链接及静态审核通过。云端没有执行诊断输出。
+- [CI #108](https://github.com/KleeCat/claude-network-guard/actions/runs/41811852391) 七作业全通过，630 项 Ubuntu Python 检查；WinPS 5.1/PS7 各 191 项 V4 入口纯检查，两种模式编译、链接、导入及实际固定栈帧审核通过。云端没有执行诊断输出。
 - V4 首次真实 Execute 以 **0xC00000FD 栈溢出**结束，526 字节 stdout 与空 stderr 完整回传，没有新的矩阵、端点或恢复行。进程树 containment 通过，准确 VM 正常关闭、Off/0 NIC、磁盘与检查点不变。详见[首次结果及准确产物根因](A750P0-DIAGNOSTIC-V4-FIRST-EXECUTION-RESULT-2026-11-04.md)。
 - 实际 COFF 固定栈帧的首次嵌套超过 PE 的 1 MiB；独立 V4 已把大证据对象移到堆，准确 Guest 重编译和 COFF/PE/import 审核通过；编译固定帧最大保守路径降到 794400 字节，额外留 128 KiB 余量，尚待新的实际执行。旧 V3、两个旧 Probe、10013 严格判据及所有 TCP 状态的端点检查均不放宽。V3 第三次的 15 次/14 行一致仍是历史结果，不能拼接成完整 30 次。
+- 修复版第二次实际运行 **baseline 10 / active 3 / recovered 0**，目标 TCP7899 的 producer Format 拒绝导致 exit 3，原字段未输出，尚未运行 active UDP。四表完整记录 listener 退出后的 **8 条 TCP TIME_WAIT**、无 LISTEN/UDP 残留，严格 release 仍为 0；动态会话关闭及六键缺席观察通过、准确 VM 正常 Off。详见[第二次结果](A750P0-DIAGNOSTIC-V4-SECOND-EXECUTION-RESULT-2026-11-04.md)。正在补充拒绝 packet 的受界原始字段，现阶段不修改严格判据。
 - 用户已持续授权必要构建、诊断、实跑与修复；旧固定提案中的 NOT_GRANTED 保留历史原貌。生产继续 **NO_GO**，PR 保持 Draft；下方旧阶段的“尚未运行”等说法仅描述对应历史时点。
 
 ## 历史实际结果（2026-11-04）：V3 第三次执行 15 次，UDP 超时触发失败停止
