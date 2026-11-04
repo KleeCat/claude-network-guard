@@ -1,6 +1,6 @@
 # 已提交过滤器后终止 Parent V1：源码准备
 
-此入口已完成独立 Parent 死亡有限清理样本的源码准备与 [CI #128](https://github.com/KleeCat/claude-network-guard/actions/runs/41874092544) 全12项编译及构造验证。准确Guest构建017仍未排队，本入口尚无实际执行结果；新的仅内存凭据窗口仍等待本机输入。此前的 [Worker 直接退出](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)、[真实 Deadline](A750P0-COMMITTED-DEADLINE-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)及 [Supervisor 异常退出](A750P0-COMMITTED-SUPERVISOR-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)保持各自结论，不能替代父级死亡的实际证据。
+此入口已完成独立 Parent 死亡有限清理样本的源码准备、[CI #128](https://github.com/KleeCat/claude-network-guard/actions/runs/41874092544) 全12项验证及[首次准确Guest实际结果](A750P0-COMMITTED-PARENT-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-05.md)。用户完成本机凭据输入后，017构建与018实跑各仅执行一次，held Parent96 / Supervisor0 / Worker0、不同observer Job0、新Outer final六键缺席及独立Sentinel存活收尾均通过。此前的 [Worker 直接退出](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)、[真实 Deadline](A750P0-COMMITTED-DEADLINE-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)及 [Supervisor 异常退出](A750P0-COMMITTED-SUPERVISOR-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)保持各自结论，不能替代父级死亡的实际证据。
 
 新 Outer 控制器在创建时把被测 Parent 放入自己的 observer Job。Parent 独自创建原生 fault rescue Job，冻结 Supervisor 再创建原有 inner Job。Outer、Sentinel 及所有显式继承白名单均不持有被测 rescue Job；Outer 只从确切已创建的 Parent 进程拉取两个受限、不可继承的 Supervisor/Worker 进程句柄。额外同进程复制的只读 Sentinel 观察句柄单独计数，不能把跨进程传输次数冒充全部 DuplicateHandle 次数。
 
@@ -96,3 +96,8 @@ fresh BuildOnly动作016使用独立nonce `db1ff4790f2f468894e237519b8fc131`，2
 上述最大199080字节另加131072字节未建模余量，仍低于原1048576字节reserve；没有提高`/STACK`。该门禁只覆盖已编译固定帧与保守本地代码引用图，完整运行栈、OS硬期限与实际故障清理证明仍为false。
 
 017的独立包装器审查另验证22文件、18项有序生产pin及41项静态不变量，归一化nonce与operation摘要后动作正文与016完全一致。冻结编译helper采用挂起创建、分配Job、随后resume；Parent/Sentinel角色的创建时Job机制另行保留。该审查没有改变原有完成字段转换、导出role唯一性及关闭前隔离守卫的精度限制，也没有访问Guest。2026-11-04 17:09 UTC复核新的凭据broker仍在运行，ready/finished/error均不存在、动作request为空；017尚未排队，没有自动重试或新增VM动作。继续准确Guest构建需要完成既有Windows本机凭据输入；密码不写文件或聊天。
+
+
+2026-11-05 07:37:38（UTC+8）017准确构建正常完成，实际导出COFF/PE/导入/固定帧重新审核通过；07:41:40的018实跑正常完成，分类EXPECTED_PARENT_DEATH_CLEANUP_SAMPLE、exit3。两个动作均Off/0NIC、六项内存恢复、无主错误/清理错误/应急关机或自动重试。新的本机凭据输入已完成，上述17:09 UTC等待状态仅为历史记录。
+
+[首次实际结果](A750P0-COMMITTED-PARENT-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-05.md)明确区分queried Outer observer Job0与tested Job不可查询；实际Shared仍Pending0/worker元数据259。独立复核从全部673个数值/Boolean/枚举Evidence叶字段和384 GUID字节显式重建1057个叶字段，20个Assessment字段一致；严格GCC重放接受，19项突变拒绝及六组任意held退出变体通过。普通成功、PID/OS硬期限、完整运行栈、独占KILL_ON_CLOSE因果和生产证明仍false。
