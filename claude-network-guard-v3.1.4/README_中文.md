@@ -7,6 +7,7 @@
 - [CI #118](https://github.com/KleeCat/claude-network-guard/actions/runs/41843180857)八作业全部成功，九份地址输出静态审核、PS5.1/7各327项及五组纯fixture2068/2530/1391/599/861通过。两份Probe及Writer实际Guest构建另行复核COFF/PE/imports、AppID/绑定来源和800040字节编译路径+128KiB余量；不是完整运行栈上界，云端未运行实际工具。
 - [提交后Worker直接退出首次实际结果](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)已完成准确Guest构建、实际制品复核和单次实跑：初始六键缺席、独立midpoint全部Present且四ID67499..67502与安装一致；一次CAS后heldWorker29/Supervisor33/WorkerError2，Job空，新的final六键缺席。无显式close、Probe/listener或应急清理；exit3为**EXPECTED_FAULT_CLEANUP_SAMPLE**，普通成功false。gate至final查询差31ms/UTC34.8499ms，仅属本次采样。
 - [CI #119](https://github.com/KleeCat/claude-network-guard/actions/runs/41849221964)九作业全部成功，WinPS5.1/7各334项及新1920项纯fixture通过；新实际编译路径202024字节+128KiB<1MiB。独立原文复核及在明确固定源码/默认值前提下的C++重放一致，未声称所有Evidence字段均已逐项打印；原始stdout16628字节完整，实际构建/运行均正常Off、0NIC并恢复原4GiB。
+- 新增[真实Deadline源码准备](A750P0-COMMITTED-DEADLINE-V1-SOURCE-PREPARATION-2026-11-04.md)：提交并独立确认存在后固定Sleep45000，要求原监督器实际Deadline3/heldWorker98/Supervisor33、正常收净树和新final缺席；2013项纯核心、40项编译审核构造、WinPS5.1各342项通过，实际新Guest结果尚未取得。
 - 实际exit3、**BEHAVIOR_MATCHED_INCONCLUSIVE**，准确VM正常Off、0NIC，临时2GiB已逐项恢复原4GiB及其余设置，无应急断电或HOST网络/审计变更。提交后timeout、Supervisor/父进程死亡、无关进程存活、PID/OS硬期限及生产防泄漏仍需各自证据；生产**NO_GO**，PR **Draft**，main未合并。下方保留各历史时点。
 
 ## 历史状态（2026-11-04，第九次执行）：V4取得准确UDP事件tuple与停止后的空表样本
