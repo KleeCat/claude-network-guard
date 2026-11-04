@@ -1,4 +1,11 @@
-## 当前状态（2026-11-04 JST）：CI #86 四个现有作业通过；V3 链接审核已准备，尚未授权或执行
+## 当前状态（2026-11-04 JST）：完整 V3 Writer 编译、链接及静态检查通过；CI #89 五作业成功
+
+- 用户批准的云端链接审核已完成，详见[完整结果和产物哈希](A750P0-V3-AUTHORIZED-WRITER-LINK-RESULT-2026-11-04.md)。Writer EXE 未执行、上传或部署，临时源码、对象、EXE 与诊断文本均已删除。
+- [CI #89](https://github.com/KleeCat/claude-network-guard/actions/runs/41760046013) 在 `1c532f8` 上五个作业全部成功：416 项 Python 检查、Windows 28 项链接审核回归，以及既有 723 项 C++ 合成用例和 13 项无 WFP 进程演练通过。Python 驱动和 C++ 用例有重叠。
+- #87/#88 的编译与链接已成功，但导入检查未识别 Winsock 序号导入。现通过同 runner DLL 导出表及前后哈希核对解决，保留必需项、禁止项与完整失败记录，没有硬编码序号或修改候选 C++。
+- 候选及 16 个共享输入、原始 Writer 阻挡和 A732 均保持原样。链接器解析已验证；真实 WFP 矩阵仍为 0/30，运行时恢复、PID 归因及生产防护等仍待验收，生产保持 NO_GO。
+
+## 历史准备（2026-11-04 JST）：CI #86 四个现有作业通过；V3 链接审核已准备，尚未授权或执行
 
 - 新增独立云端链接审核作业、文件检查工具及[具体审核请求](A750P0-V3-WRITER-LINK-ONLY-REVIEW-REQUEST-2026-11-04.md)。作业保持 `if: ${{ false }}`，工具保持 `LINK_REVIEW_AUTHORIZATION = "NOT_GRANTED"`；本轮没有链接 Writer。
 - [CI #86](https://github.com/KleeCat/claude-network-guard/actions/runs/41758508368) 在 `db12133` 上四个既有作业全部通过，新链接作业明确 **SKIPPED**。新增 22 项纯文件/伪 PE/导入文本及工作流负面检查在 Ubuntu 与 Windows 均通过；Windows 无跳过。

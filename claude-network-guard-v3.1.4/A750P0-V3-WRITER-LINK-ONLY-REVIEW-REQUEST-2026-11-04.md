@@ -8,6 +8,8 @@ HOST/Guest access, real WFP or network/audit changes are authorized. A732 remain
 `NOT_GRANTED`. The original proposal and its preparation evidence below are
 preserved as history; they do not request approval again.
 
+The approved loop is now complete: [CI #89 and the exact link result](A750P0-V3-AUTHORIZED-WRITER-LINK-RESULT-2026-11-04.md). Compilation, linking, static inspection and owned cleanup passed; no Writer execution or upload occurred. The original proposal below is historical.
+
 **Original preparation state:** The new
 `windows-v3-writer-link-review` job is unconditionally disabled with
 `if: ${{ false }}`. Its separate helper also refuses command-line operations while

@@ -1,13 +1,8 @@
-# A750 P0 V3 shared lifecycle integration — 2026-11-03 JST
+# A750 P0 V3 shared lifecycle integration
 
-**CI #85 passed all four jobs on workflow commit `f3a171b`, including the newly
-authorized complete V3 Writer object compilation. Candidate C++ remains identical
-to `e445850`; no Writer executable was linked or run. A732 is NOT_GRANTED and
-production is NO_GO.** V1/V2 are byte-identical to their prior reviewed copies.
+**2026-11-04 JST: CI #89 passed all five jobs, including the separately approved complete Writer compile/link/inspect/delete loop. No Writer was run or uploaded. Candidate C++ remains identical to `e445850`; A732 is NOT_GRANTED and production is NO_GO.**
 
-The [authorized Writer object result](A750P0-V3-AUTHORIZED-WRITER-OBJECT-COMPILE-RESULT-2026-11-03.md)
-records original/temp/object hashes, 388 Python checks and successful cleanup.
-The earlier CI #83 validation is preserved below as its historical stage.
+The [authorized link result](A750P0-V3-AUTHORIZED-WRITER-LINK-RESULT-2026-11-04.md) records exact hashes, ordinal-import correction, 416 Python checks and successful cleanup. The [earlier object result](A750P0-V3-AUTHORIZED-WRITER-OBJECT-COMPILE-RESULT-2026-11-03.md) preserves CI #85. Older validation sections below represent their historical stage; full Writer linkage has now been checked, while its runtime remains untested.
 
 ## Shared implementation actually used by V3
 
