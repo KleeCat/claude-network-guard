@@ -1,6 +1,14 @@
 # V3 Writer link-only review request — 2026-11-04 JST
 
-**Prepared, not approved or executed.** The new
+**Explicitly approved by the user on 2026-11-04 JST.** The user replied “批准”
+to this exact cloud compile/link/inspect/delete request, including necessary
+corrections and retests. The job now requires successful static checks and the
+helper records this separate link-only grant. No execution, upload, deployment,
+HOST/Guest access, real WFP or network/audit changes are authorized. A732 remains
+`NOT_GRANTED`. The original proposal and its preparation evidence below are
+preserved as history; they do not request approval again.
+
+**Original preparation state:** The new
 `windows-v3-writer-link-review` job is unconditionally disabled with
 `if: ${{ false }}`. Its separate helper also refuses command-line operations while
 `LINK_REVIEW_AUTHORIZATION` is `NOT_GRANTED`. The previously approved

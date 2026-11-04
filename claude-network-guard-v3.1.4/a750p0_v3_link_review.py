@@ -1,7 +1,7 @@
-"""Dormant preparation and file checks for a future, separately approved link review.
+"""File preparation and static checks for the user's approved cloud link review.
 
 No function invokes a compiler, linker, executable, WFP API or network API.
-The CLI is disabled until the human link-only grant is recorded in this file.
+The CLI is restricted to the separately approved hosted Windows link-only job.
 Pure helpers accept fabricated inputs so their failure paths can be tested now.
 """
 from __future__ import annotations
@@ -16,7 +16,9 @@ import struct
 
 import a750p0_v3_compile_review as objects
 
-LINK_REVIEW_AUTHORIZATION = "NOT_GRANTED"
+# User explicitly approved the pinned cloud link-only request on 2026-11-04 JST.
+# This grant never permits execution, upload, deployment or real WFP operations.
+LINK_REVIEW_AUTHORIZATION = "GRANTED"
 ROOT = objects.ROOT
 STAGING_NAME = "cng-a750p0-v3-pending-link-review"
 JOB_NAME = "windows-v3-writer-link-review"

@@ -1,5 +1,5 @@
 # Manual-only checks; the separately authorized Writer review produces only a temporary object.
-# The separate link-review job is disabled pending a new explicit grant.
+# The separate link-review job has its own explicit cloud-only grant.
 # No Writer executable may be executed, uploaded or deployed.
 name: CNG A750 P0 corrected-candidate source contract
 on:
@@ -77,14 +77,14 @@ jobs:
           } finally { Pop-Location }
           if ($LASTEXITCODE -ne 0) { throw 'P0G4_SYNTHETIC_WATCHDOG_TEST_FAILED' }
           Write-Host 'P0G4_SYNTHETIC_TEMPFILE_WATCHDOG_TESTS_PASSED=True'
-      - name: Test pending link review with fabricated files and imports only
+      - name: Test approved link review with fabricated files and imports only
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Push-Location 'claude-network-guard-v3.1.4'
           try { & python -B -m unittest -v test_a750p0_v3_link_review test_a750p0_v3_link_workflow }
           finally { Pop-Location }
-          if ($LASTEXITCODE -ne 0) { throw 'PENDING_LINK_REVIEW_SCOPE_TEST_FAILED' }
+          if ($LASTEXITCODE -ne 0) { throw 'APPROVED_LINK_REVIEW_SCOPE_TEST_FAILED' }
           Write-Host 'V3_LINK_REVIEW_PREPARATION_TESTED_NOT_LINKED=True'
       - name: Locate MSVC
         shell: pwsh
@@ -430,8 +430,8 @@ jobs:
 
 
   windows-v3-writer-link-review:
-    # Preparation only. Enabling this and the helper's grant requires approval.
-    if: ${{ false }}
+    # Explicitly approved cloud link/inspect/delete only; never execute Writer.
+    if: ${{ success() }}
     needs: static-contracts-and-approval-guard
     runs-on: windows-2022
     timeout-minutes: 8

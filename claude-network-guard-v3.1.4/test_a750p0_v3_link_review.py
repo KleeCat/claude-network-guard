@@ -60,17 +60,18 @@ class WriterLinkReviewTests(unittest.TestCase):
         inputs = review.objects.verify_inputs()
         self.assertEqual(set(inputs), review.objects.SHARED_FILES | {review.objects.CANDIDATE})
 
-    def test_pending_cli_blocks_every_operation_before_paths_or_files(self):
-        self.assertEqual(review.LINK_REVIEW_AUTHORIZATION, "NOT_GRANTED")
+    def test_revoked_cli_blocks_every_operation_before_paths_or_files(self):
+        self.assertEqual(review.LINK_REVIEW_AUTHORIZATION, "GRANTED")
         for operation in ("prepare", "verify", "cleanup"):
             with self.subTest(operation=operation), patch("sys.argv", ["link-review", operation]), \
+                    patch.object(review, "LINK_REVIEW_AUTHORIZATION", "NOT_GRANTED"), \
                     patch.object(review, "hosted_destination") as destination, \
                     self.assertRaisesRegex(ValueError, "NOT_GRANTED"):
                 review.main()
             destination.assert_not_called()
 
     def test_authorization_requires_exact_grant(self):
-        for value in ("", "true", "granted", "APPROVED", None):
+        for value in ("", "true", "granted", "APPROVED", "NOT_GRANTED", None):
             with self.subTest(value=value), patch.object(review, "LINK_REVIEW_AUTHORIZATION", value), \
                     self.assertRaises(ValueError):
                 review.require_authorization()
@@ -81,8 +82,8 @@ class WriterLinkReviewTests(unittest.TestCase):
         original = dict(self.inputs)
         receipt = self.stage()
         self.assertEqual(original, self.inputs)
-        self.assertEqual(receipt["authorization_state"], "NOT_GRANTED")
-        self.assertFalse(receipt["link_only_authorized"])
+        self.assertEqual(receipt["authorization_state"], "GRANTED")
+        self.assertTrue(receipt["link_only_authorized"])
         self.assertFalse(receipt["execution_authorized"])
         self.assertFalse(receipt["upload_authorized"])
         self.assertNotIn("object_only_authorized", receipt)
