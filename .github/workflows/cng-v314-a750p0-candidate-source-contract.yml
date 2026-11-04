@@ -22,7 +22,7 @@ jobs:
           cd claude-network-guard-v3.1.4
           python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750p0_source_only_supervisor_model test_a750p0_supervisor_windows_source_audit test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract test_a750p0_v3_compile_review test_a750p0_v3_link_review test_a750p0_v3_link_workflow test_a750p0_v3_runtime_review test_a750p0_v3_runtime_evidence test_a750p0_v3_runtime_bundle test_a750p0_v3_host_runtime_contract
-          python3 -B -m unittest -v test_a750p0_diagnostic_source_review test_a750p0_diagnostic_coff_review test_a750p0_diagnostic_guest_artifact_review
+          python3 -B -m unittest -v test_a750p0_diagnostic_source_review test_a750p0_diagnostic_coff_review test_a750p0_diagnostic_guest_artifact_review test_a750p0_diagnostic_guest_bindings_review test_a750p0_diagnostic_v4_compile_review
           python3 -B a732_wfp_guest_approval_gate.py
           python3 -B a750p0_v3_runtime_review.py
           cd ..
@@ -114,7 +114,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $base = 'claude-network-guard-v3.1.4'
-          foreach ($test in @('test_a750p0_diagnostic_guest_build.ps1', 'test_a750p0_diagnostic_host_build.ps1')) {
+          foreach ($test in @('test_a750p0_diagnostic_guest_build.ps1', 'test_a750p0_diagnostic_host_build.ps1', 'test_a750p0_diagnostic_guest_appid.ps1')) {
             $path = Join-Path $base $test
             & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $path
             if ($LASTEXITCODE -ne 0) { throw ('DIAGNOSTIC_BUILD_WINPS51_PURE_FAILED: ' + $test) }
@@ -687,3 +687,78 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_OWNED_CLEANUP_FAILED' }
           & git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_TRACKED_SOURCE_CHANGED' }
+
+  windows-diagnostic-v4-compile-review:
+    # Compile/link/static-inspect/delete only. Fake bindings are not Guest identities.
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test and prepare exact immutable diagnostic V4 source copies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location 'claude-network-guard-v3.1.4'
+          try { & python -B -m unittest -v test_a750p0_diagnostic_v4_compile_review }
+          finally { Pop-Location }
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_V4_SCOPE_TEST_FAILED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_diagnostic_v4_compile_review.py prepare
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_V4_STAGE_FAILED' }
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'DIAGNOSTIC_V4_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'DIAGNOSTIC_V4_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "DIAGNOSTIC_V4_VCVARS=$setup" -Encoding utf8
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "DIAGNOSTIC_V4_WINSOCK_SHA256=$hash" -Encoding utf8
+          Write-Host ('A750P0_DIAGNOSTIC_V4_WINSOCK_DLL_SHA256=' + $hash)
+          Write-Host ('A750P0_DIAGNOSTIC_V4_WINSOCK_DLL_BYTES=' + (Get-Item -LiteralPath $dll).Length)
+      - name: Compile and link both V4 modes without executing either output
+        shell: cmd
+        run: |
+          @echo off
+          call "%DIAGNOSTIC_V4_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          set "CNG_V4_REVIEW_STAGE=%RUNNER_TEMP%\cng-a750p0-diagnostic-v4-compile-review"
+          cl /nologo /W4 /WX /O2 /MD /EHsc /std:c++17 /c /Fo:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.obj" "%CNG_V4_REVIEW_STAGE%\readonly\wfp_lab\CNG-WfpLab-A750P0-Diagnostic-V4.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.exe" "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.exe" > "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /std:c++17 /c /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /DCNG_ACK_DIAGNOSTIC_V4_BINDINGS /Fo:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.obj" "%CNG_V4_REVIEW_STAGE%\writer\wfp_lab\CNG-WfpLab-A750P0-Diagnostic-V4.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.exe" "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.exe" > "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer-imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /exports "%SystemRoot%\System32\ws2_32.dll" > "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-winsock-exports.txt"
+          if errorlevel 1 exit /b 1
+      - name: Verify object PE imports and unchanged pinned source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -cne $env:DIAGNOSTIC_V4_WINSOCK_SHA256) { throw 'DIAGNOSTIC_V4_WINSOCK_CHANGED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_diagnostic_v4_compile_review.py verify
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_V4_STATIC_POSTCHECK_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_V4_TRACKED_SOURCE_CHANGED' }
+      - name: Delete only this run's owned source fixture and all native outputs
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_diagnostic_v4_compile_review.py cleanup
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_V4_CLEANUP_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_V4_TRACKED_SOURCE_CHANGED' }
