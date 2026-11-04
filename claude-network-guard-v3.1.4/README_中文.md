@@ -5,7 +5,7 @@
 - 监听进程退出、Job 已清空，但 **endpoints_released=0**；未执行 recovered 或事件观察阶段。10060 不当作预期阻断，未放宽规则或补齐缺失调用。
 - HOST 不能独立确认候选树 containment，按批准应急关闭准确 VM。之后 VM 保持 **Off、0 网卡**，没有自动重启、重跑或检查点恢复。独立磁盘副本取证恢复文本，原链前后哈希一致，临时副本已卸载删除；部分全零文件保留为不可用，Guest EXE/OBJ 删除未获证明。
 - 已修复原始输出留存：Guest 返回固定四份受界原始文本及捕获哈希，HOST 在 containment 前校验并落盘；Dispose 清理错误独立保留。离线 reviewer 同时报告行为不匹配与监听清理问题。新关闭 scope 与源码包另行绑定，尚未在 Guest 执行；候选和两个 Probe 保持原样。[CI #94](https://github.com/KleeCat/claude-network-guard/actions/runs/41791056639) 五作业通过，包括 481 项 Python 及 PowerShell 5.1/7 各 60 项新增留存检查。生产 **NO_GO**，PR 为 Draft。
-- 已继续准备[独立分阶段 Probe 与端点诊断源码](A750P0-DIAGNOSTIC-SOURCE-PREPARATION-REVIEW-2026-11-04.md)，记录即时错误、本地 tuple、残留 TCP 状态和 owner PID，保持独立版本协议和严格释放条件。没有运行实际诊断工具或改动旧 V3；新源码包只为下一次单独批准的 Guest 构建准备，尚未启动 VM。
+- 已完成[独立分阶段 Probe 与端点诊断源码及构建审核](A750P0-DIAGNOSTIC-SOURCE-PREPARATION-REVIEW-2026-11-04.md)。[CI #100](https://github.com/KleeCat/claude-network-guard/actions/runs/41796598121) 六作业全部通过：543 项 Python、2839 项 Probe 构造检查、154 项端点构造检查、29 项 Windows 假查询，以及既有 728 项 C++ 构造用例、13 项无 WFP 进程场景；不同测试层有重叠。七个应用 COFF 与六份 PE/导入检查通过，实际工具仅编译后删除，未执行。旧 V3/两个 Probe 保持原样；新包尚未在 Guest 构建或运行，没有重启 VM 或发起第四次实验。
 
 ## 历史结果（2026-11-04 JST）：第二次授权操作定位到 Guest 入口执行策略拒绝
 
