@@ -200,7 +200,15 @@ def verify_copy(destination: Path, inputs: dict[str, bytes], owner: dict, *, req
         executable = (destination / EXECUTABLE_NAME).read_bytes()
         verify_pe(executable)
         imports = (destination / IMPORTS_NAME).read_text(encoding="utf-8-sig")
-        verify_imports(imports)
+        try:
+            verify_imports(imports)
+        finally:
+            # Preserve bounded raw diagnostics before always-cleanup removes
+            # the temporary dump, including a rejected import table.
+            if len(imports) <= 1024 * 1024:
+                print("A750P0_V3_LINK_REVIEW_IMPORT_DUMP_BEGIN")
+                print(imports, end="" if imports.endswith("\n") else "\n")
+                print("A750P0_V3_LINK_REVIEW_IMPORT_DUMP_END")
     if actual != permitted:
         raise ValueError("LINK_REVIEW_UNEXPECTED_OUTPUT_FILES")
     if require_linked:
@@ -208,9 +216,6 @@ def verify_copy(destination: Path, inputs: dict[str, bytes], owner: dict, *, req
         print("A750P0_V3_LINK_REVIEW_OBJECT_BYTES=" + str(len(object_content)))
         print("A750P0_V3_LINK_REVIEW_EXE_SHA256=" + objects.digest(executable))
         print("A750P0_V3_LINK_REVIEW_EXE_BYTES=" + str(len(executable)))
-        print("A750P0_V3_LINK_REVIEW_IMPORT_DUMP_BEGIN")
-        print(imports, end="" if imports.endswith("\n") else "\n")
-        print("A750P0_V3_LINK_REVIEW_IMPORT_DUMP_END")
 
 
 def cleanup_copy(destination: Path, owner: dict) -> None:

@@ -158,6 +158,17 @@ class WriterLinkReviewTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "UNEXPECTED_OUTPUT"):
             review.verify_copy(self.destination, self.inputs, self.owner, require_linked=True)
 
+    def test_rejected_import_dump_is_retained_before_owned_cleanup(self):
+        self.stage()
+        self.outputs()
+        imports = fabricated_imports().replace("WSAStartup", "UnrelatedFunction")
+        (self.destination / review.IMPORTS_NAME).write_text(imports, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaisesRegex(ValueError, "REQUIRED_IMPORT_MISSING"):
+            review.verify_copy(self.destination, self.inputs, self.owner, require_linked=True)
+        self.assertIn(imports, output.getvalue())
+        review.cleanup_copy(self.destination, self.owner)
+        self.assertFalse(self.destination.exists())
+
     def test_pe_must_be_linked_amd64_console_not_coff_or_dll(self):
         review.verify_pe(fabricated_pe())
         for content in (b"", b"MZ", struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 0, 0)):
