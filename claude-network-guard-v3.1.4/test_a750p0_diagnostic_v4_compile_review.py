@@ -60,10 +60,10 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
         return result.getvalue()
 
     def test_repository_exact_pins_and_recursive_closure(self):
-        self.assertEqual(len(self.inputs), 12)
+        self.assertEqual(len(self.inputs), 13)
         self.assertEqual(set(self.inputs), set(review.SOURCE_MANIFEST))
         self.assertEqual(review.digest(self.inputs[review.CANDIDATE]),
-                         "1540C239BC80367BA5BF7D96EAD2998FEE7B4CF7BB60A6D3352EEBBE91D16867")
+                         "D0A3E4522C8212E863B2F9A75386BBD09A8A81D9C160DDCC83DF1A7569E75DAA")
         for relative, content in self.inputs.items():
             self.assertEqual(review.SOURCE_MANIFEST[relative], {"sha256": review.digest(content), "bytes": len(content)})
         self.assertFalse((review.ROOT / review.BINDINGS).exists())

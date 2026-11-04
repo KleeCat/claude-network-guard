@@ -321,6 +321,100 @@ inline EventWindow PartialActiveEventWindow(const PhaseExecution& trace) noexcep
     return window;
 }
 
+// V4-only parallel copy of the local fields from the SAME enumeration row.
+// Legacy TypedEvent and its complete-phase correlator remain unchanged.
+inline constexpr std::uint32_t kEventLocalAddressFlag=0x2,kEventLocalPortFlag=0x8,
+    kEventScopeFlag=0x80;
+struct LocalEventTuple {
+    std::uint32_t index=0xFFFFFFFFu,raw_flags=0,local_v4=0,scope_id=0;
+    std::uint16_t local_port=0;
+    std::array<std::uint8_t,16> local_v6{};
+    bool copied=false,address_present=false,port_present=false,scope_present=false;
+};
+struct DetailedEventObservation {
+    EventObservation common{};
+    bool local_malformed=false;
+    std::array<LocalEventTuple,kEventCapacity> local{};
+    bool Complete() const noexcept {
+        if(!common.Complete() || local_malformed)return false;
+        for(std::size_t i=0;i<common.count;++i) {
+            const auto& row=local[i];const auto flags=common.records[i].raw_flags;
+            if(!row.copied || row.index!=i || row.raw_flags!=flags ||
+               row.address_present!=((flags&kEventLocalAddressFlag)!=0) ||
+               row.port_present!=((flags&kEventLocalPortFlag)!=0) ||
+               row.scope_present!=((flags&kEventScopeFlag)!=0))return false;
+        }
+        return true;
+    }
+};
+static_assert(std::is_trivially_copyable_v<DetailedEventObservation>);
+struct TupleCaseMatch {
+    std::uint32_t invocation=0,matches=0,event_index=0xFFFFFFFFu;
+    EventMatchCode code=EventMatchCode::Unavailable;
+    bool probe_local_complete=false,event_scope_available=false;
+};
+struct TupleCorrelation {
+    std::array<TupleCaseMatch,4> cases{};
+    bool process_identity_proved=false,production_authorized=false;
+};
+inline TupleCorrelation CorrelateObservedLocalTuples(const PhaseExecution& trace,
+        const DetailedEventObservation& observed) noexcept {
+    TupleCorrelation result;
+    for(std::size_t i=0;i<4;++i)result.cases[i].invocation=static_cast<std::uint32_t>(12+i*2);
+    const auto window=PartialActiveEventWindow(trace);
+    if(!trace.observations_complete || trace.count!=10 || !window.valid || !observed.common.process.VerifiedDelivery() || !observed.Complete() ||
+       observed.common.window_start!=window.start || observed.common.window_end!=window.end)return result;
+    for(std::size_t i=0;i<4;++i) {
+        if(!trace.filter_ids[i])return result;
+        for(std::size_t j=0;j<i;++j)if(trace.filter_ids[i]==trace.filter_ids[j])return result;
+    }
+    for(std::size_t i=0;i<10;++i) {
+        const auto verdict=EvaluateProbeRecord(kPlan[10+i],trace.records[i]);
+        if(!verdict.matched && !CompleteBehaviorMismatch(verdict))return result;
+    }
+    try {
+        for(std::size_t i=0;i<4;++i) {
+            const std::size_t endpoint=i+1,record=endpoint*2;
+            const auto& probe=trace.records[record];auto& match=result.cases[i];
+            probe_v2::Packet packet;
+            if(!probe_v2::Parse(std::string(probe.output.data(),probe.output_size),packet))continue;
+            // An assigned port plus a TCP wildcard does not prove the local
+            // address. Never substitute the event's address for that Probe.
+            const auto& spec=probe_v2::kEndpoints[endpoint];
+            if(packet.local_family!=spec.family || packet.local_address!=spec.address ||
+               !packet.local_port || packet.local_port>65535)continue;
+            match.probe_local_complete=true;
+            const std::size_t filter=endpoint==1?1:endpoint==2?2:3;
+            const auto layer=endpoint<3?observed.common.layer_v4:observed.common.layer_v6;
+            for(std::size_t e=0;e<observed.common.count;++e) {
+                const auto& event=observed.common.records[e];const auto& local=observed.local[e];
+                if(event.kind!=EventKind::ClassifyDrop ||
+                   (event.fields&kRequiredEventFields)!=kRequiredEventFields ||
+                   event.timestamp<probe.started_utc || event.timestamp>probe.finished_utc ||
+                   event.filter_id!=trace.filter_ids[filter] || event.layer_id!=layer ||
+                   event.direction!=0x3901u || !event.loopback ||
+                   !SameEventAppId(event.app_id,observed.common.target_app_id) ||
+                   !EventEndpointMatches(event,endpoint) || !local.address_present ||
+                   !local.port_present || local.local_port!=packet.local_port ||
+                   (local.scope_present && local.scope_id!=packet.local_scope))continue;
+                bool address=event.ip_version==4?local.local_v4==0x7F000001u:local.local_v6[15]==1;
+                if(event.ip_version==6)for(std::size_t b=0;b<15;++b)if(local.local_v6[b])address=false;
+                if(!address)continue;
+                ++match.matches;match.event_index=static_cast<std::uint32_t>(e);
+                match.event_scope_available=local.scope_present;
+            }
+            match.code=match.matches==1?EventMatchCode::Matched:
+                match.matches?EventMatchCode::Ambiguous:EventMatchCode::Missing;
+            if(match.matches!=1){match.event_index=0xFFFFFFFFu;match.event_scope_available=false;}
+        }
+    } catch(...) {
+        // No partial successful verdict survives a parser/allocation failure.
+        for(auto& match:result.cases){match.matches=0;match.event_index=0xFFFFFFFFu;
+            match.code=EventMatchCode::Unavailable;match.event_scope_available=false;}
+    }
+    return result;
+}
+
 template<class Observed> PhaseExecution BindPhaseEvidence(Phase expected,
         const Observed& observed,bool expected_exit) noexcept {
     PhaseExecution result;

@@ -692,8 +692,98 @@ void RunUdpListenerChecks() {
     Check(!UdpComplete(*scope),"raw IPv6 scope must agree with loopback scope zero");
 }
 
+void CheckLocalEventTuples() {
+    auto trace=DeliveredActive(10);trace->observations_complete=true;trace->completed=false;
+    for(const auto endpoint:{2u,4u})
+        Store(trace->records[endpoint*2],Fail(Packet(endpoint,p0::Identity::Target),probe::Stage::Receive,10060));
+    for(const auto endpoint:{1u,3u}) {
+        auto packet=Fail(Packet(endpoint,p0::Identity::Target),probe::Stage::Connect,10013);
+        packet.local_address=endpoint==1?"0.0.0.0":"::";packet.local_port=0;
+        Store(trace->records[endpoint*2],packet);
+    }
+    const auto window=diag::PartialActiveEventWindow(*trace);
+    auto base=std::make_unique<diag::DetailedEventObservation>();
+    base->common=*ExistingObservation(window);base->common.count=2;
+    base->common.process={true,true,true,true,true,true,0,0,0,0,0,0,0};
+    for(std::size_t i=0;i<2;++i) {
+        const std::size_t endpoint=i?4:2;auto& event=base->common.records[i];auto& local=base->local[i];
+        event.kind=p0::EventKind::ClassifyDrop;event.raw_type=3;event.raw_flags=0x57F;
+        event.fields=p0::kRequiredEventFields;event.direction=0x3901;event.loopback=true;
+        event.timestamp=trace->records[endpoint*2].started_utc;
+        event.filter_id=trace->filter_ids[i?3:2];event.layer_id=i?45:44;
+        event.ip_version=i?6:4;event.protocol=17;event.remote_port=7898;
+        if(i)event.remote_v6[15]=1;else event.remote_v4=0x7F000001u;
+        event.app_id=base->common.target_app_id;
+        local.index=static_cast<std::uint32_t>(i);local.raw_flags=event.raw_flags;
+        local.copied=local.address_present=local.port_present=true;local.local_port=52000;
+        if(i)local.local_v6[15]=1;else local.local_v4=0x7F000001u;
+    }
+    const auto correlate=[&](const diag::DetailedEventObservation& evidence) {
+        return diag::CorrelateObservedLocalTuples(*trace,evidence);
+    };
+    auto result=correlate(*base);
+    Check(base->Complete() && result.cases[1].code==p0::EventMatchCode::Matched &&
+          result.cases[3].code==p0::EventMatchCode::Matched,"exact UDP local and remote tuples correlate independently");
+    Check(!result.cases[1].event_scope_available && !result.process_identity_proved &&
+          !result.production_authorized,"absent scope and PID are never invented");
+    Check(result.cases[0].code==p0::EventMatchCode::Unavailable &&
+          result.cases[2].code==p0::EventMatchCode::Unavailable,"TCP wildcard remains incomplete");
+    Check(!diag::EvaluateProbeRecord(p0::kPlan[14],trace->records[4]).matched &&
+          !p0::CorrelateBlockedTargetDrops(*trace,base->common).metadata_matched,
+          "tuple evidence neither accepts timeout nor opens legacy completed-phase gate");
+    for(int fault=0;fault<24;++fault) {
+        auto changed=std::make_unique<diag::DetailedEventObservation>(*base);
+        auto& local=changed->local[0];auto& event=changed->common.records[0];
+        switch(fault) {
+        case 0:local.copied=false;break;case 1:local.index=1;break;
+        case 2:local.raw_flags^=2;break;case 3:local.address_present=false;break;
+        case 4:local.port_present=false;break;case 5:changed->local_malformed=true;break;
+        case 6:local.local_v4=0x0100007Fu;break;case 7:local.local_port=0x20CB;break;
+        case 8:event.filter_id++;break;case 9:event.layer_id++;break;
+        case 10:event.timestamp=trace->records[4].started_utc-1;break;
+        case 11:event.app_id.bytes[0]++;break;case 12:event.direction=0x3900;break;
+        case 13:event.loopback=false;break;case 14:event.remote_port++;break;
+        case 15:event.protocol=6;break;case 16:changed->common.options_unchanged=false;break;
+        case 17:changed->common.process.attempted=false;break;
+        case 18:event.kind=p0::EventKind::ClassifyAllow;break;
+        case 19:changed->common.layer_v4=0;break;
+        case 20:changed->common.process={};break;case 21:changed->common.process.cleanup_error=1;break;
+        case 22:changed->common.process.payload_stable=false;break;
+        case 23:changed->common.process.expected_exit=false;break;
+        }
+        Check(correlate(*changed).cases[1].code!=p0::EventMatchCode::Matched,
+              "missing, unbound, swapped or wrong tuple and event evidence cannot match");
+    }
+    for(const auto flag:{diag::kEventLocalAddressFlag,diag::kEventLocalPortFlag}) {
+        auto changed=std::make_unique<diag::DetailedEventObservation>(*base);
+        changed->common.records[0].raw_flags&=~flag;changed->local[0].raw_flags&=~flag;
+        if(flag==diag::kEventLocalAddressFlag)changed->local[0].address_present=false;
+        else changed->local[0].port_present=false;
+        Check(changed->Complete() && correlate(*changed).cases[1].code==p0::EventMatchCode::Missing,
+              "genuinely absent local field remains a complete observation but no tuple match");
+    }
+    auto scoped=std::make_unique<diag::DetailedEventObservation>(*base);
+    scoped->common.records[1].raw_flags|=diag::kEventScopeFlag;
+    scoped->local[1].raw_flags|=diag::kEventScopeFlag;scoped->local[1].scope_present=true;
+    Check(correlate(*scoped).cases[3].code==p0::EventMatchCode::Matched &&
+          correlate(*scoped).cases[3].event_scope_available,"provided zero scope is explicitly available");
+    scoped->local[1].scope_id=1;
+    Check(correlate(*scoped).cases[3].code==p0::EventMatchCode::Missing,"provided wrong scope cannot match");
+    auto duplicate=std::make_unique<diag::DetailedEventObservation>(*base);
+    duplicate->common.count=3;duplicate->common.records[2]=duplicate->common.records[0];
+    duplicate->local[2]=duplicate->local[0];duplicate->local[2].index=2;
+    result=correlate(*duplicate);
+    Check(result.cases[1].code==p0::EventMatchCode::Ambiguous && result.cases[1].matches==2 &&
+          result.cases[1].event_index==0xFFFFFFFFu,"duplicate exact tuple events remain ambiguous");
+    auto wrong6=std::make_unique<diag::DetailedEventObservation>(*base);wrong6->local[1].local_v6[0]=1;
+    Check(correlate(*wrong6).cases[3].code==p0::EventMatchCode::Missing,"IPv6 comparison checks every byte");
+    trace->observations_complete=false;
+    Check(correlate(*base).cases[1].code==p0::EventMatchCode::Unavailable,"incomplete phase cannot open tuple correlator");
+}
+
 void Run() {
     CheckPartialActiveWindows();
+    CheckLocalEventTuples();
     CheckCompleteObservations();
     for(const auto& planned:p0::kPlan) {
         const auto record=Record(planned);

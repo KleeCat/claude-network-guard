@@ -39,7 +39,7 @@ $valid=Make-Request;Assert-V4RequestValue $valid;$cases++
 foreach($change in @(@('Schema','INVALID'),@('BuildNonce',('A'*32)),@('ApprovalReference',"ref`nsecret"))){$v=Clone $valid;$v.($change[0])=$change[1];Reject {Assert-V4RequestValue $v} 'V4_REQUEST_BINDING'}
 $v=Clone $valid;$v|Add-Member Extra 'x';Reject {Assert-V4RequestValue $v} 'V4_SHAPE_REQUEST'
 $v=Clone $valid;$v.Sources=@($v.Sources|Select-Object -Skip 1);Reject {Assert-V4RequestValue $v} 'V4_SOURCE_SET'
-for($i=0;$i -lt 12;$i++){$v=Clone $valid;$v.Sources[$i].Sha256='0'*64;Reject {Assert-V4RequestValue $v} 'V4_SOURCE_PIN'}
+for($i=0;$i -lt @(Get-V4SourcePins).Count;$i++){$v=Clone $valid;$v.Sources[$i].Sha256='0'*64;Reject {Assert-V4RequestValue $v} 'V4_SOURCE_PIN'}
 $v=Clone $valid;$v.Sources[0].Bytes=$true;Reject {Assert-V4RequestValue $v} 'V4_SOURCE_PIN'
 foreach($bytes in @($true,0,-1,16385,2.5)){$v=Clone $valid;$v.Bindings.Bytes=$bytes;Reject {Assert-V4RequestValue $v} 'V4_BINDINGS_PIN'}
 $v=Clone $valid;$v.Bindings.Sha256='a'*64;Reject {Assert-V4RequestValue $v} 'V4_BINDINGS_PIN'
@@ -105,6 +105,13 @@ try {
     $truncated=Get-V4RawEvidence $stage @('candidate.stdout.txt') 262144 ('A'*64) ('a'*32) $true
     Check (-not $truncated.Complete);Equal $truncated.Files[0].State 'Truncated';Equal $truncated.Files[0].ObservedBytes 400000
     Equal $truncated.Files[0].CapturedBytes 262144;Check $truncated.Files[0].Truncated
+    $large=New-Object byte[] 1200000
+    Write-V4NewBytes (Join-Path $stage 'drain.stdout.txt') $large
+    $full=Get-V4RawEvidence $stage @('drain.stdout.txt') 2097152 ('A'*64) ('a'*32) $true
+    Check $full.Complete;Equal $full.TotalCapturedBytes 1200000
+    Equal $full.Files[0].CapturedSha256 (Get-V4Sha256 $large)
+    $oldLimit=Get-V4RawEvidence $stage @('drain.stdout.txt') 1048576 ('A'*64) ('a'*32) $true
+    Check (-not $oldLimit.Complete);Check $oldLimit.Files[0].Truncated
     $missing=Get-V4RawEvidence $stage @('missing.txt') 1048576 ('A'*64) ('a'*32) $true
     Equal $missing.Files[0].State 'Missing';Check (-not $missing.Complete)
     $notOwned=Get-V4RawEvidence '\\never-contacted-server\share' @('candidate.stdout.txt') 1048576 ('A'*64) ('a'*32) $false
@@ -138,7 +145,7 @@ Check $growth.Partial;Equal $growth.Error 'V4_RAW_LENGTH_CHANGED';Equal $growth.
 $io=Read-V4BoundedStream (Fake-Stream 'IoError') 1048576
 Equal $io.Bytes.Length 3;Equal ([Text.Encoding]::ASCII.GetString($io.Bytes)) 'ABC';Check $io.Partial;Check $io.Error.Contains('SYNTHETIC_READ_IO_FAILURE')
 Reject {Read-V4BoundedStream (Fake-Stream 'Normal') 0} 'V4_RAW_LIMIT'
-Reject {Read-V4BoundedStream (Fake-Stream 'Normal') 1048577} 'V4_RAW_LIMIT'
+Reject {Read-V4BoundedStream (Fake-Stream 'Normal') 2097153} 'V4_RAW_LIMIT'
 
 # Run whole operation flows against fabricated files and a fake NativeJob. AST
 # extraction cannot execute the imported library's entry body or native type.

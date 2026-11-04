@@ -44,8 +44,9 @@ function Assert-V4PropertySet {
 function Get-V4SourcePins {
     return @(
 
-        @{ Name='wfp_lab/CNG-WfpLab-A750P0-Diagnostic-V4.cpp'; Bytes=110899L; Sha256='1540C239BC80367BA5BF7D96EAD2998FEE7B4CF7BB60A6D3352EEBBE91D16867' },
-        @{ Name='a750p0_diagnostic_experiment.hpp'; Bytes=31919L; Sha256='96673155D9E8829EB9B8A97C3D6A1982861D675B3A9BACAE829A2E3C9C9AE3BE' },
+        @{ Name='wfp_lab/CNG-WfpLab-A750P0-Diagnostic-V4.cpp'; Bytes=123734L; Sha256='D0A3E4522C8212E863B2F9A75386BBD09A8A81D9C160DDCC83DF1A7569E75DAA' },
+        @{ Name='a750p0_diagnostic_experiment.hpp'; Bytes=37283L; Sha256='3D1F94A7C1E519638F2866B6C64A1D52F84E21F914DE667B4AA4209F7535C82B' },
+        @{ Name='a750p0_endpoint_drain.hpp'; Bytes=9220L; Sha256='0D8C3020DAA8A939C11DF138050B5CE7BB816780A664FE28480D3681C5DD798E' },
         @{ Name='a750p0_matrix.hpp'; Bytes=6779L; Sha256='4FC07B9D4039A1250E2123D85B9BAE027C320643A0A49CD9D2F5D1E739786D32' },
         @{ Name='a750p0_probe_diagnostics_v2.hpp'; Bytes=21097L; Sha256='B68B8F4D1116C41F76404C3DB85572C03DC4A72D4947FDC16665FA28030701FB' },
         @{ Name='a750p0_sixkey_recovery.hpp'; Bytes=5159L; Sha256='A9508D0D72AA0D1BB89FCC32D5D5692A606A8F7A896A543F9F92D2C199C8AE6A' },
@@ -221,7 +222,7 @@ function Assert-V4Pe {
 }
 function Read-V4BoundedStream {
     param($Stream,[int]$Limit)
-    if($Limit -lt 1 -or $Limit -gt 1048576){throw 'V4_RAW_LIMIT'}
+    if($Limit -lt 1 -or $Limit -gt 2097152){throw 'V4_RAW_LIMIT'}
     $before=[long]$Stream.Length
     if($before -lt 0){throw 'V4_RAW_LENGTH'}
     $length=[int][Math]::Min($before,$Limit);$bytes=New-Object byte[] $length;$offset=0;$errorText=$null;$after=$null
@@ -377,7 +378,7 @@ function Invoke-DiagnosticV4Guest {
         }
         foreach($pin in $pins){try{$pin.Dispose()}catch{$cleanup.Add('PIN_DISPOSE:'+(Limit-V4Error $_.Exception.Message))}}
         $names=@('build.stdout.txt','build.stderr.txt','writer-imports.txt','winsock-exports.txt');$limit=262144;$nonce=$result.BuildNonce
-        if($Operation -ceq 'Execute'){$names=@('candidate.stdout.txt','candidate.stderr.txt');$limit=1048576;$nonce=$ExecNonce}
+        if($Operation -ceq 'Execute'){$names=@('candidate.stdout.txt','candidate.stderr.txt');$limit=2097152;$nonce=$ExecNonce}
         $result.RawTextEvidence=Get-V4RawEvidence $directory $names $limit $RequestHash $nonce $owned
         if($owned -and -not $result.RawTextEvidence.Complete){$cleanup.Add('RAW_TEXT_EVIDENCE_INCOMPLETE')}
         $result.CleanupErrors=@($cleanup.ToArray())

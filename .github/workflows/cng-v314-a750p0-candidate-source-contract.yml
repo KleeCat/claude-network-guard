@@ -114,7 +114,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $base = 'claude-network-guard-v3.1.4'
-          foreach ($test in @('test_a750p0_diagnostic_guest_build.ps1', 'test_a750p0_diagnostic_host_build.ps1', 'test_a750p0_diagnostic_guest_appid.ps1', 'test_a750p0_diagnostic_v4_guest.ps1')) {
+          foreach ($test in @('test_a750p0_diagnostic_guest_build.ps1', 'test_a750p0_diagnostic_host_build.ps1', 'test_a750p0_diagnostic_guest_appid.ps1', 'test_a750p0_diagnostic_v4_guest.ps1', 'test_a750p0_diagnostic_security5157.ps1')) {
             $path = Join-Path $base $test
             & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $path
             if ($LASTEXITCODE -ne 0) { throw ('DIAGNOSTIC_BUILD_WINPS51_PURE_FAILED: ' + $test) }
@@ -403,6 +403,10 @@ jobs:
           if errorlevel 1 exit /b 1
           dumpbin /imports "%RUNNER_TEMP%\diagnostic-experiment-core.exe" > "%RUNNER_TEMP%\diagnostic-experiment-core-imports.txt"
           if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\endpoint-drain-core.obj" /Fe:"%RUNNER_TEMP%\endpoint-drain-core.exe" "claude-network-guard-v3.1.4\a750p0_endpoint_drain_test.cpp"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\endpoint-drain-core.exe" > "%RUNNER_TEMP%\endpoint-drain-core-imports.txt"
+          if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\sixkey-readonly-compile-only.obj" "claude-network-guard-v3.1.4\a750p0_sixkey_recovery_windows_compile.cpp"
           if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\event-core.obj" /Fe:"%RUNNER_TEMP%\event-core.exe" "claude-network-guard-v3.1.4\a750p0_event_attribution_test.cpp"
@@ -461,6 +465,10 @@ jobs:
           if ($diagnosticImports -match 'Fwpm|Fwps|Fwpuclnt|WSAStartup|WSASocket|GetExtendedTcpTable|GetExtendedUdpTable|WinHttp|WinInet|InternetOpen|RegOpen|RegCreate|RegSet|CreateProcess|ShellExecute') { throw 'DIAGNOSTIC_EXPERIMENT_CONSTRUCTED_FIXTURE_FORBIDDEN_IMPORT' }
           & (Join-Path $env:RUNNER_TEMP 'diagnostic-experiment-core.exe')
           if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_EXPERIMENT_CONSTRUCTED_CORE_FAILED' }
+          $drainImports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'endpoint-drain-core-imports.txt') -Raw
+          if ($drainImports -match 'Fwpm|Fwps|Fwpuclnt|WSAStartup|WSASocket|GetExtendedTcpTable|GetExtendedUdpTable|WinHttp|WinInet|InternetOpen|RegOpen|RegCreate|RegSet|CreateProcess|ShellExecute|Sleep') { throw 'ENDPOINT_DRAIN_CONSTRUCTED_FIXTURE_FORBIDDEN_IMPORT' }
+          & (Join-Path $env:RUNNER_TEMP 'endpoint-drain-core.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'ENDPOINT_DRAIN_CONSTRUCTED_CORE_FAILED' }
           & (Join-Path $env:RUNNER_TEMP 'event-core.exe')
           if ($LASTEXITCODE -ne 0) { throw 'EVENT_SHARED_CORE_FAILED' }
           Write-Host 'SHARED_CORE_WINDOWS_VALIDATED=True'

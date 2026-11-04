@@ -30,6 +30,7 @@
 #include <vector>
 #include "../a750p0_diagnostic_experiment.hpp"
 #include "../a750p0_endpoint_snapshot_v1_windows.hpp"
+#include "../a750p0_endpoint_drain.hpp"
 #include "../a750p0_sixkey_recovery_windows.hpp"
 #include "../a750p0_supervised_worker_windows.hpp"
 #include "../a750p0_owned_listener_windows.hpp"
@@ -1444,6 +1445,100 @@ public:
 // All child roles use the same fixed image and source-reviewed shared protocol.
 constexpr cng::p0::native::Settings kV4Settings{
     L"CNG-A750P0-Diagnostic-V4.exe", 50000, 10000};
+static_assert(FWPM_NET_EVENT_FLAG_LOCAL_ADDR_SET==cng::p0::diagnostic::kEventLocalAddressFlag &&
+              FWPM_NET_EVENT_FLAG_LOCAL_PORT_SET==cng::p0::diagnostic::kEventLocalPortFlag &&
+              FWPM_NET_EVENT_FLAG_SCOPE_ID_SET==cng::p0::diagnostic::kEventScopeFlag);
+cng::p0::diagnostic::DetailedEventObservation ObserveDetailedEvents(const wchar_t* pinned_target_path,
+        std::uint64_t start,std::uint64_t end,DWORD budget_ms=4000) noexcept {
+    using namespace cng::p0;
+    using namespace cng::p0::events;
+    cng::p0::diagnostic::DetailedEventObservation captured;
+    auto& report=captured.common;report.window_start=start;report.window_end=end;
+    if(!pinned_target_path || !*pinned_target_path || !start || end<start ||
+       end-start>600000000ULL || !budget_ms || budget_ms>5000) {report.malformed=true;return captured;}
+    const auto begun=GetTickCount64();
+    const auto expired=[&]() noexcept {
+        const auto now=GetTickCount64();
+        if(now<begun || now-begun>=budget_ms) report.timed_out=true;
+        return report.timed_out;
+    };
+    HANDLE engine=nullptr,enumeration=nullptr;
+    const auto read=[&]() noexcept {
+        report.engine_open={true,FwpmEngineOpen0(nullptr,RPC_C_AUTHN_WINNT,nullptr,nullptr,&engine)};
+        report.engine_returned=engine!=nullptr;
+        if(report.engine_open.error || !engine || expired()) return;
+        FWP_BYTE_BLOB* app_id=nullptr;
+        report.app_id_query={true,FwpmGetAppIdFromFileName0(pinned_target_path,&app_id)};
+        const bool app_valid=!report.app_id_query.error && app_id && CopyAppId(*app_id,report.target_app_id);
+        if(app_id) FwpmFreeMemory0(reinterpret_cast<void**>(&app_id));
+        if(!app_valid) {report.malformed=true;return;}
+        const bool collect_typed=ReadOption(engine,FWPM_ENGINE_COLLECT_NET_EVENTS,
+                                            report.collection_query,report.collection_enabled);
+        const bool keywords_typed=ReadOption(engine,FWPM_ENGINE_NET_EVENT_MATCH_ANY_KEYWORDS,
+                                             report.keyword_query,report.keyword_mask);
+        constexpr std::uint32_t allowed_keywords=FWPM_NET_EVENT_KEYWORD_INBOUND_MCAST|FWPM_NET_EVENT_KEYWORD_INBOUND_BCAST;
+        report.options_typed=collect_typed && keywords_typed && report.collection_enabled<=1 &&
+                             !(report.keyword_mask&~allowed_keywords);
+        if(!report.options_typed || report.collection_enabled!=1 || expired()) return;
+        const bool v4=ReadLayer(engine,FWPM_LAYER_ALE_AUTH_CONNECT_V4,report.layer_v4_query,report.layer_v4);
+        const bool v6=ReadLayer(engine,FWPM_LAYER_ALE_AUTH_CONNECT_V6,report.layer_v6_query,report.layer_v6);
+        if(!v4 || !v6 || report.layer_v4==report.layer_v6 || expired()) return;
+        FWPM_NET_EVENT_ENUM_TEMPLATE0 query{};query.startTime=Time(start);query.endTime=Time(end);
+        report.enum_create={true,FwpmNetEventCreateEnumHandle0(engine,&query,&enumeration)};
+        report.enum_returned=enumeration!=nullptr;
+        if(report.enum_create.error || !enumeration || expired()) return;
+        while(!report.exhausted && report.count<kEventCapacity && !expired()) {
+            const UINT32 capacity=static_cast<UINT32>(kEventCapacity)-report.count;
+            const UINT32 request=capacity<8?capacity:8;
+            FWPM_NET_EVENT2** entries=nullptr;UINT32 returned=0;
+            report.enumeration={true,FwpmNetEventEnum2(engine,enumeration,request,&entries,&returned)};
+            if(report.enumeration.error || returned>request || (returned && !entries)) {
+                if(!report.enumeration.error) report.malformed=true;
+                if(entries) FwpmFreeMemory0(reinterpret_cast<void**>(&entries));
+                return;
+            }
+            for(UINT32 i=0;i<returned;++i) {
+                if(!entries[i]) {report.malformed=true;continue;}
+                auto& event=report.records[report.count+i];
+                CopyEvent(*entries[i],event,report.malformed);
+                auto& local=captured.local[report.count+i];
+                const auto& header=entries[i]->header;
+                local.copied=true;local.index=report.count+i;local.raw_flags=header.flags;
+                local.address_present=(header.flags&FWPM_NET_EVENT_FLAG_LOCAL_ADDR_SET)!=0;
+                local.port_present=(header.flags&FWPM_NET_EVENT_FLAG_LOCAL_PORT_SET)!=0;
+                local.scope_present=(header.flags&FWPM_NET_EVENT_FLAG_SCOPE_ID_SET)!=0;
+                if(local.address_present) {
+                    if(!(header.flags&FWPM_NET_EVENT_FLAG_IP_VERSION_SET))captured.local_malformed=true;
+                    else if(header.ipVersion==FWP_IP_VERSION_V4)local.local_v4=header.localAddrV4;
+                    else if(header.ipVersion==FWP_IP_VERSION_V6)
+                        for(std::size_t b=0;b<16;++b)local.local_v6[b]=header.localAddrV6.byteArray16[b];
+                    else captured.local_malformed=true;
+                }
+                if(local.port_present)local.local_port=header.localPort;
+                if(local.scope_present)local.scope_id=header.scopeId;
+                if(event.timestamp<start || event.timestamp>end) report.malformed=true;
+            }
+            report.count+=returned;
+            if(entries) FwpmFreeMemory0(reinterpret_cast<void**>(&entries));
+            if(returned<request) report.exhausted=true;
+            else if(report.count==kEventCapacity) report.truncated=true;
+        }
+    };
+    read();
+    // Read both current options again; changes or errors remain inconclusive.
+    if(engine && report.options_typed) {
+        std::uint32_t collect_after=0,keywords_after=0;
+        const bool collect_ok=ReadOption(engine,FWPM_ENGINE_COLLECT_NET_EVENTS,report.collection_after_query,collect_after);
+        const bool keywords_ok=ReadOption(engine,FWPM_ENGINE_NET_EVENT_MATCH_ANY_KEYWORDS,report.keyword_after_query,keywords_after);
+        report.options_unchanged=collect_ok && keywords_ok && collect_after==report.collection_enabled &&
+                                 keywords_after==report.keyword_mask;
+    }
+    if(enumeration) report.enum_destroy={true,FwpmNetEventDestroyEnumHandle0(engine,enumeration)};
+    if(engine) report.engine_close={true,FwpmEngineClose0(engine)};
+    (void)expired();
+    return captured;
+}
+
 struct V4Payload {
     DWORD action = 0; // 0 baseline, 1 active, 2 recovered, 3 recovery, 4 events, 5 endpoint snapshot.
     cng::p0::diagnostic::PhaseExecution phase{};
@@ -1451,7 +1546,7 @@ struct V4Payload {
     cng::p0::listener::ListenerIdentity listener{};
     cng::p0::RecoveryReport recovery{};
     cng::p0::EventWindow event_window{};
-    cng::p0::EventObservation events{};
+    cng::p0::diagnostic::DetailedEventObservation events{};
     cng::p0::endpoint_diag::Snapshot endpoint_snapshot{};
     ULONGLONG endpoint_started_utc = 0, endpoint_finished_utc = 0;
     bool endpoint_verify_live_listener = false;
@@ -1555,7 +1650,7 @@ int V4Worker(V4Payload& payload, const cng::p0::native::WorkerContext& context) 
         RequirePinnedProbeHash(target, kExpectedTargetProbeSha256, targetPinned);
         context.RequireAlive();
         if (!payload.event_window.valid) return 44;
-        payload.events = cng::p0::events::ObserveExistingEvents(target.c_str(),
+        payload.events = ObserveDetailedEvents(target.c_str(),
             payload.event_window.start, payload.event_window.end);
         InterlockedExchange(&payload.completed, 1);
         return payload.events.Complete() ? 0 : 43;
@@ -1704,8 +1799,8 @@ public:
              observed->worker_exit == 40 && observed->supervisor_exit == 33);
         return cng::p0::diagnostic::BindRecoveryEvidence(*observed, expectedControlExit);
     }
-    cng::p0::EventObservation ObserveEvents(const cng::p0::diagnostic::PhaseExecution& active) noexcept {
-        cng::p0::EventObservation report;
+    cng::p0::diagnostic::DetailedEventObservation ObserveEvents(const cng::p0::diagnostic::PhaseExecution& active) noexcept {
+        cng::p0::diagnostic::DetailedEventObservation report;
         try {
             auto initial = std::make_unique<V4Payload>(); initial->action = 4;
             initial->event_window = cng::p0::ActiveEventWindow(active);
@@ -1727,13 +1822,13 @@ public:
                  observed->worker_exit == 0 && observed->supervisor_exit == 0) ||
                 (observed->outcome == cng::p0::native::Outcome::WorkerError &&
                  observed->worker_exit == 43 && observed->supervisor_exit == 33);
-            report.process = cng::p0::BindProcessEvidence(*observed,
+            report.common.process = cng::p0::BindProcessEvidence(*observed,
                 observed->payload_stable && observed->payload.completed != 0, expectedExit);
         } catch (const cng::p0::native::Error& error) {
-            report.process.attempted = true;
-            report.process.error = error.code ? error.code : ERROR_INVALID_DATA;
+            report.common.process.attempted = true;
+            report.common.process.error = error.code ? error.code : ERROR_INVALID_DATA;
         } catch (...) {
-            report.process.attempted = true; report.process.error = ERROR_UNHANDLED_EXCEPTION;
+            report.common.process.attempted = true; report.common.process.error = ERROR_UNHANDLED_EXCEPTION;
         }
         return report;
     }
@@ -1744,6 +1839,43 @@ public:
         return now - activeStarted;
     }
 };
+
+cng::p0::endpoint_drain::Observation DrainObservation(const EndpointCapture& capture) noexcept {
+    cng::p0::endpoint_drain::Observation out;
+    out.process=capture.process;out.snapshot=capture.snapshot;
+    out.listener_pid=capture.expected_listener.pid;out.listener_created=capture.expected_listener.created;
+    out.started_utc=capture.started_utc;out.finished_utc=capture.finished_utc;
+    out.payload_present=capture.payload_present;return out;
+}
+struct EndpointDrainBackend {
+    V4Backend& backend;
+    cng::p0::endpoint_drain::Clock Now() const noexcept {return {GetTickCount64(),UtcFileTimeNow()};}
+    void Wait(std::uint32_t milliseconds) const noexcept {Sleep(milliseconds);}
+    cng::p0::endpoint_drain::Observation Observe() const noexcept {
+        return DrainObservation(backend.ObserveEndpointSnapshot());
+    }
+};
+cng::p0::endpoint_drain::StopEvidence DrainStopEvidence(
+    const cng::p0::listener::ListenerStopReport& cleanup,const EndpointCapture& capture) noexcept {
+    cng::p0::endpoint_drain::StopEvidence out;
+    out.listener_pid=capture.expected_listener.pid;out.listener_created=capture.expected_listener.created;
+    out.attempted=cleanup.attempted;
+    out.no_child_created=cleanup.no_child_created;
+    out.process_stopped=cleanup.process_stopped;
+    out.job_empty=cleanup.job_empty;
+    out.forced_termination=cleanup.forced_termination;
+    out.exit_code=cleanup.exit_code;
+    out.signal_error=cleanup.signal_error;
+    out.terminate_error=cleanup.terminate_error;
+    out.wait_error=cleanup.wait_error;
+    out.job_error=cleanup.job_error;
+    out.close_error=cleanup.close_error;
+    out.service_error=cleanup.service_error;
+    out.socket_close_error=cleanup.socket_close_error;
+    out.winsock_cleanup_error=cleanup.winsock_cleanup_error;
+    out.endpoint_query_error=cleanup.endpoint_query_error;
+    return out;
+}
 
 void PrintProcessEvidence(const char* name, const cng::p0::ProcessEvidence& process) {
     std::cout << "A750P0_DIAGNOSTIC_V4_PROCESS=" << name << " attempted=" << process.attempted
@@ -1770,6 +1902,29 @@ void PrintEndpointEvidence(const char* name, const EndpointCapture& report) {
     // text between explicit framing markers; no arbitrary child text enters it.
     std::cout << text
               << "A750P0_DIAGNOSTIC_V4_ENDPOINT_END name=" << name << '\n';
+}
+
+void PrintEndpointDrain(const cng::p0::endpoint_drain::Report& report) {
+    std::cout << "A750P0_DIAGNOSTIC_V4_ENDPOINT_DRAIN attempted=" << report.attempted
+              << " code=" << static_cast<unsigned>(report.code) << " count=" << report.count
+              << " capacity=" << report.samples.size() << " history_complete=" << report.history_complete
+              << " observed_empty=" << report.observed_empty << " initial_released=" << report.initial_released
+              << " origin_ms=" << report.origin_ms << " finished_ms=" << report.finished_ms
+              << " origin_filetime=" << report.origin_utc << " finished_filetime=" << report.finished_utc
+              << " maximum_ms=" << cng::p0::endpoint_drain::kMaximumDurationMs
+              << " immediate_verdict_changed=0 os_deadline_proved=0 pid_attribution=0\n";
+    for(std::size_t i=0;i<report.count && i<report.samples.size();++i) {
+        const auto& sample=report.samples[i];const auto& observed=sample.observation;
+        std::cout << "A750P0_DIAGNOSTIC_V4_DRAIN_SAMPLE index=" << i << " initial=" << sample.initial
+                  << " before_ms=" << sample.parent_before.ms << " after_ms=" << sample.parent_after.ms
+                  << " before_filetime=" << sample.parent_before.utc << " after_filetime=" << sample.parent_after.utc << '\n';
+        auto capture=std::make_unique<EndpointCapture>();capture->process=observed.process;
+        capture->snapshot=observed.snapshot;capture->expected_listener.pid=observed.listener_pid;
+        capture->expected_listener.created=observed.listener_created;
+        capture->started_utc=observed.started_utc;capture->finished_utc=observed.finished_utc;
+        capture->payload_present=observed.payload_present;
+        const std::string name="drain_"+std::to_string(i);PrintEndpointEvidence(name.c_str(),*capture);
+    }
 }
 
 void PrintProbeCleanupEvidence(const cng::p0::diagnostic::ExperimentReport& report,
@@ -1856,6 +2011,30 @@ void PrintEventEvidence(const cng::p0::EventObservation& report,
     std::cout << "A750P0_DIAGNOSTIC_V4_DROP_METADATA_MATCHED=" << correlation.metadata_matched << '\n'
               << "A750P0_DIAGNOSTIC_V4_EVENT_PROCESS_IDENTITY_PROVED=False\n"
               << "A750P0_DIAGNOSTIC_V4_COMPLETE_FILTER_COVERAGE=False\n";
+}
+
+void PrintLocalEventEvidence(const cng::p0::diagnostic::DetailedEventObservation& report,
+                             const cng::p0::diagnostic::TupleCorrelation& correlation) {
+    std::cout << "A750P0_DIAGNOSTIC_V4_LOCAL_EVENTS complete=" << report.Complete()
+              << " malformed=" << report.local_malformed << " count=" << report.common.count
+              << " layer_v4=" << report.common.layer_v4 << " layer_v6=" << report.common.layer_v6
+              << " same_enumeration=1 pid_attribution=0\n";
+    for(std::size_t i=0;i<report.common.count && i<report.local.size();++i) {
+        const auto& row=report.local[i];
+        std::cout << "A750P0_DIAGNOSTIC_V4_EVENT_LOCAL index=" << i << " copied=" << row.copied
+                  << " source_index=" << row.index << " flags=" << row.raw_flags
+                  << " address_available=" << row.address_present << " port_available=" << row.port_present
+                  << " local_port=" << row.local_port << " local_v4_raw=" << row.local_v4
+                  << " local_v6_raw=";
+        for(const auto byte:row.local_v6)std::cout << static_cast<unsigned>(byte) << ':';
+        std::cout << " scope_available=" << row.scope_present << " scope_raw=" << row.scope_id << '\n';
+    }
+    for(const auto& match:correlation.cases)
+        std::cout << "A750P0_DIAGNOSTIC_V4_EVENT_TUPLE_MATCH invocation=" << match.invocation
+                  << " probe_local_complete=" << match.probe_local_complete << " matches=" << match.matches
+                  << " code=" << static_cast<unsigned>(match.code) << " event_index=" << match.event_index
+                  << " event_scope_available=" << match.event_scope_available
+                  << " pid_attribution=0 strict_verdict_changed=0\n";
 }
 
 void PrintExperimentReport(const cng::p0::diagnostic::ExperimentReport& report) {
@@ -1948,6 +2127,7 @@ int wmain(int argc, wchar_t** argv) {
 #else
     try {
         std::cout << "A750P0_DIAGNOSTIC_V4_MODE=COMPLETE_VALID_OBSERVATIONS_STRICT_VERDICTS\n";
+        const auto diagnosticStarted=GetTickCount64();
         auto backend = std::make_unique<V4Backend>();
         const auto report = std::unique_ptr<cng::p0::diagnostic::ExperimentReport>(
             new cng::p0::diagnostic::ExperimentReport(cng::p0::diagnostic::RunThreePhaseObservations(*backend)));
@@ -1959,14 +2139,15 @@ int wmain(int argc, wchar_t** argv) {
         cleanup.endpoints_released = endpointAfter->Released();
         // Existing-event observation occurs after recovery/cleanup; it cannot
         // consume or postpone the active-to-absence safety budget.
-        const auto events = std::unique_ptr<cng::p0::EventObservation>(
-            new cng::p0::EventObservation(backend->ObserveEvents(report->phases[1])));
-        const auto correlation = cng::p0::CorrelateBlockedTargetDrops(report->phases[1], *events);
+        const auto events = std::unique_ptr<cng::p0::diagnostic::DetailedEventObservation>(
+            new cng::p0::diagnostic::DetailedEventObservation(backend->ObserveEvents(report->phases[1])));
+        const auto correlation = cng::p0::CorrelateBlockedTargetDrops(report->phases[1], events->common);
         PrintExperimentReport(*report);
         PrintProbeCleanupEvidence(*report, backend->ProbeCleanup());
         PrintEndpointEvidence("listener_ready", backend->ListenerReadySnapshot());
         PrintEndpointEvidence("listener_stopped", *endpointAfter);
-        PrintEventEvidence(*events, correlation);
+        PrintEventEvidence(events->common, correlation);
+        PrintLocalEventEvidence(*events, cng::p0::diagnostic::CorrelateObservedLocalTuples(report->phases[1],*events));
         backend->PrintUdpListenerEvidence(std::cout);
         std::cout << "A750P0_DIAGNOSTIC_V4_LISTENER_CLEANUP attempted=" << cleanup.attempted
                   << " no_child_created=" << cleanup.no_child_created
@@ -1981,6 +2162,15 @@ int wmain(int argc, wchar_t** argv) {
                   << " parent_endpoint_query_attempted=0"
                   << " release_source=SUPERVISED_ALL_STATE_SNAPSHOT"
                   << " endpoint_snapshot_complete=" << endpointAfter->Complete() << '\n';
+        // Existing-event capture precedes the optional read-only wait. The
+        // original immediate endpoint verdict above is never overwritten.
+        const auto beforeDrain=GetTickCount64();
+        if(beforeDrain>=diagnosticStarted && beforeDrain-diagnosticStarted<=20000) {
+            EndpointDrainBackend drainBackend{*backend};
+            const auto drain=cng::p0::endpoint_drain::Run(drainBackend,
+                DrainStopEvidence(cleanup,*endpointAfter),DrainObservation(*endpointAfter));
+            PrintEndpointDrain(*drain);
+        } else std::cout << "A750P0_DIAGNOSTIC_V4_ENDPOINT_DRAIN attempted=0 reason=OUTER_EXECUTION_HEADROOM observed_empty=0 immediate_verdict_changed=0\n";
         if (!cleanup.Succeeded()) return 2;
         // Behavioral consistency alone is inconclusive until independent
         // filter attribution and listener identity are reviewed and observed.

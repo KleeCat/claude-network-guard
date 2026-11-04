@@ -1,5 +1,6 @@
 ## 当前状态（2026-11-04，UTC+08）：V4 取得完整 UDP 监听记录及十项恢复通信证据
 
+- 持续推进中的[本地事件字段及端点消退补证](A750P0-DIAGNOSTIC-LOCAL-TUPLE-AND-DRAIN-2026-11-04.md)已确认旧采集器丢弃flags表明已提供的local地址/端口，新增同次枚举及独立关联；即时TIME_WAIT释放失败不改写，另行进行有界只读消退观察。新源码尚待准确MSVC/Guest实际验证，不能当成第八次新增事实。
 - [第八次实际结果](A750P0-DIAGNOSTIC-V4-EIGHTH-EXECUTION-RESULT-2026-11-04.md)在同一准确零网卡 Guest 中完成 baseline / Active / recovered 各十项，30 条正常协议和诊断均完整，严格 matched 为 **28/30**。Active Target UDP4/UDP6 分别在 recv 3016/3015 ms 后返回10060，仍失败；recovered十项全部成功，包括目标UDP4/UDP6的正确ACK。完整监听快照记录十次recv16/ACKsend15，与十次成功UDP唯一对应；两项目标Active调用被完整覆盖，但其tuple在稳定listener留存中无成功recvfrom，不能升级为网络丢弃或PID归因。
 - [第七次实际结果](A750P0-DIAGNOSTIC-V4-SEVENTH-EXECUTION-RESULT-2026-11-04.md)在新监听角色 Preflight 失败，实际 Probe 为 0，producer/ready 未启动，UDP 快照不完整。已定位并统一 Start、内部 Dispatch 与 wmain 的角色参数，新增可拒绝本次旧外层标记和缺失 VM/NIC 守卫的回归；相关 Python155、WinPS5.1 纯检查191通过。后续第八次已另用新 nonce 取得完整监听记录，不能将本次 count0 解释为无请求或补写第六次结果。
 - 四条既有 classify-drop 的准确 filter ID、AppID、协议、远端与时间分别和 TCP4:7899、UDP4:7898、TCP6:7898、UDP6:7898 调用一致。原文没有事件 local tuple 或 PID；Active completed=0，旧完整四项相关器仍全部 Unavailable。只能报告元数据一致，不能报告五元组、PID 或完整相关归因通过。
