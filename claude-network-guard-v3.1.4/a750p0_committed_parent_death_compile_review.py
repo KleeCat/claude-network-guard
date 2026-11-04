@@ -65,6 +65,14 @@ REQUIRED_WRITER_IMPORTS = frozenset({
     "CryptAcquireContextW", "CryptCreateHash", "CryptHashData", "CryptGetHashParam",
     "CryptDestroyHash", "CryptReleaseContext",
 })
+# These exact SDK GUID objects are referenced by the frozen install function.
+# They are undefined external data in application COFF, never API grants or
+# final-PE import exceptions.  Definitions, thunks and function types reject.
+WRITER_GUID_DATA_SYMBOLS = frozenset({
+    "FWPM_LAYER_ALE_AUTH_CONNECT_V4", "FWPM_LAYER_ALE_AUTH_CONNECT_V6",
+    "FWPM_CONDITION_IP_REMOTE_ADDRESS", "FWPM_CONDITION_IP_PROTOCOL",
+    "FWPM_CONDITION_IP_REMOTE_PORT", "FWPM_CONDITION_ALE_APP_ID",
+})
 WRITER_EXTRA_FORBIDDEN = re.compile(
     r"^(?:Audit|Reg(?!GetValueW$)|FwpmNetEvent|Fwpm(?:Filter|Provider|SubLayer)Delete|"
     r"WSA|socket$|bind$|listen$|accept$|connect$|send|recv|getsock|setsock|ioctlsocket|"
@@ -303,6 +311,14 @@ def _writer_check_name(name):
         _writer_coff_fail("FORBIDDEN_SYMBOL:" + name)
 
 
+def _writer_check_primary_name(name, value, section, symbol_type, storage, auxiliary):
+    if name in WRITER_GUID_DATA_SYMBOLS:
+        if (value, section, symbol_type, storage, auxiliary) != (0, 0, 0, 2, 0):
+            _writer_coff_fail("GUID_DATA_SYMBOL_SHAPE:" + name)
+        return
+    _writer_check_name(name)
+
+
 def verify_writer_object(raw: bytes) -> dict:
     """Strict bounded ordinary AMD64 COFF with the explicit writer API policy.
 
@@ -426,7 +442,7 @@ def verify_writer_object(raw: bytes) -> dict:
         offset = symbol_pointer + index * coff._SYMBOL.size
         name_bytes, value, section, symbol_type, storage, auxiliary = coff._SYMBOL.unpack_from(raw, offset)
         name = symbol_name(name_bytes)
-        _writer_check_name(name)
+        _writer_check_primary_name(name, value, section, symbol_type, storage, auxiliary)
         if section < -2 or section > section_count or storage not in coff._STORAGE_CLASSES:
             _writer_coff_fail("SYMBOL_FIELDS")
         if index + auxiliary >= symbol_count:
@@ -525,13 +541,14 @@ def writer_rejection_diagnostic(raw, error):
     graph edge never establishes that an API or function is unused.
     """
     parsed = stack.CompiledFrames(raw)
+    symbol_pointer = coff._HEADER.unpack_from(raw)[3]
     clip = lambda text: text[:200]
     root = parsed.functions.get("wmain")
     reachable = reachable_functions(parsed, root) if root is not None else set()
     forbidden = []
     for index, symbol in parsed.symbols.items():
         try:
-            _writer_check_name(symbol[0])
+            _writer_check_primary_name(*symbol, raw[symbol_pointer + index * 18 + 17])
         except ValueError:
             forbidden.append((index, symbol))
     indices = {index for index, _ in forbidden}
@@ -573,7 +590,6 @@ def writer_rejection_diagnostic(raw, error):
                      "section_flags": None if section is None else section["flags"],
                      "incoming_relocation_count": counts.get(index, 0),
                      "incoming_relocation_samples": samples.get(index, [])})
-    symbol_pointer = coff._HEADER.unpack_from(raw)[3]
     weak, weak_count = [], 0
     for index, (name, _, _, _, storage) in parsed.symbols.items():
         offset = symbol_pointer + index * 18

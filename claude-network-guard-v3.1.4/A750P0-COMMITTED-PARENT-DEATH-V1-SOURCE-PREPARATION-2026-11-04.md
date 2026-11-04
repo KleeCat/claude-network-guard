@@ -61,3 +61,10 @@ Windows PowerShell 5.1 的 dormant Guest 驱动通过347项构造测试，没有
 Writer对象若继续被拒绝，审查器将额外输出最多65536字节的静态诊断JSON：主要禁止符号的准确字段、节属性、全部入向重定位计数及有界来源样本、真实wmain本地代码图状态，另附有界`.drectve`与weak target/search元数据。记录明确不把本地图中的缺边解释成无引用，也不把诊断作为替代接受证据；解析、格式化或stdout失败均保留原拒绝异常。七项新增构造回归覆盖这些失败保持和输出上限。
 
 fresh BuildOnly动作016使用独立nonce `db1ff4790f2f468894e237519b8fc131`，22个文本文件及所有源码和驱动pin重新绑定；动作SHA-256为 `284A2112AB14844A58CC3376125FED66BF7BE7DFD4B3A01E22C32DDFE800EF2F`，operation摘要为 `5EE6E375900FFD645845ED080A061E7708E0CAB4B3B0DEE6879F60F43C8F153A`。动作仅已准备，准确Guest构建与运行仍未执行；旧015没有被覆盖。
+
+
+第四次 [CI #126](https://github.com/KleeCat/claude-network-guard/actions/runs/41871079951) 在 `0a85c01` 上继续通过默认只读对象和导入审查。Writer失败诊断完整列出6个主要禁止符号，已不包含此前的`__WSAFDIsSet`：`FWPM_LAYER_ALE_AUTH_CONNECT_V4/V6`以及`FWPM_CONDITION_IP_REMOTE_ADDRESS`、`FWPM_CONDITION_IP_PROTOCOL`、`FWPM_CONDITION_IP_REMOTE_PORT`、`FWPM_CONDITION_ALE_APP_ID`。实际记录均为section0、storage2、type0、value0；全部入向重定位计数保留，有界样本均为REL32。来源既包括安装函数，也包括若干不在本地wmain图中的已包含条件helper；不存在一般可达性证明。aux数量未在该诊断中作为字段导出。
+
+这些准确名称是[Microsoft SDK fwpmu.h](https://raw.githubusercontent.com/microsoft/win32metadata/main/generation/WinSDK/RecompiledIdlHeaders/um/fwpmu.h)中的GUID对象，普通声明由[guiddef.h](https://raw.githubusercontent.com/microsoft/win32metadata/main/generation/WinSDK/RecompiledIdlHeaders/shared/guiddef.h)展开为外部const GUID。新的例外仅作用于Writer COFF主要记录，要求六个准确原始名字且section0/type0/storage2/value0/aux0；aux0是新的准入要求，不能冒充此前诊断已测量的字段。定义、函数类型、weak、非零value、附带aux、大小写/装饰/thunk/近似名均拒绝；aux扫描、最终PE导入、readonly和fixture仍用原严格名字规则。这是固定源码闭包中的准确SDK数据声明例外，不是单凭type0或REL32证明不可调用的通用分析。
+
+三个新增回归后，Parent编译72项及制品51项共123项通过；独立107项内存构造边界检查符合预期。原生源码、两个manifest、Guest驱动和016包保持不变，Writer导入与`.pdata`帧门禁仍需后续云端通过。

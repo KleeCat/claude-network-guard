@@ -666,6 +666,51 @@ class CommittedParentDeathCompileReviewTests(unittest.TestCase):
                     with self.subTest(name=name, dll=dll, kind=kind), self.assertRaises(ValueError):
                         review.verify_imports(bad, fabricated_exports(), target, kind, coff())
 
+    def test_writer_sdk_guid_exception_is_exact_undefined_external_data_only(self):
+        self.assertEqual(review.WRITER_GUID_DATA_SYMBOLS, {
+            "FWPM_LAYER_ALE_AUTH_CONNECT_V4", "FWPM_LAYER_ALE_AUTH_CONNECT_V6",
+            "FWPM_CONDITION_IP_REMOTE_ADDRESS", "FWPM_CONDITION_IP_PROTOCOL",
+            "FWPM_CONDITION_IP_REMOTE_PORT", "FWPM_CONDITION_ALE_APP_ID"})
+        frozen = self.inputs["wfp_lab/CNG-WfpLab-A750P0-Diagnostic-V4.cpp"]
+        for name in sorted(review.WRITER_GUID_DATA_SYMBOLS):
+            self.assertIn(name.encode(), frozen)
+            raw = coff([{"name": name}])
+            review.verify_writer_object(raw)
+            with patch.object(review, "WRITER_GUID_DATA_SYMBOLS", frozenset()), self.assertRaisesRegex(
+                    ValueError, "FORBIDDEN_SYMBOL"):
+                review.verify_writer_object(raw)
+            # Representative RIP-relative data address reference.
+            review.verify_writer_object(coff([{"name": name}],
+                data=b"\x48\x8d\x05\0\0\0\0\xc3", relocations=((3, 0, 4),)))
+            for fields in ({"section": 1}, {"section": -1}, {"type": 0x20}, {"storage": 3},
+                           {"storage": 105}, {"value": 16}, {"aux": (b"\0" * 18,)}):
+                with self.subTest(name=name, fields=fields), self.assertRaisesRegex(ValueError, "GUID_DATA_SYMBOL_SHAPE"):
+                    review.verify_writer_object(coff([{"name": name, **fields}]))
+
+    def test_writer_sdk_guid_data_grant_does_not_allow_api_imports_thunks_or_other_roles(self):
+        target = self.destination / (Path(review.CANDIDATE).stem + ".exe")
+        for name in sorted(review.WRITER_GUID_DATA_SYMBOLS):
+            for variant in (name.lower(), name + "Ex", "__imp_" + name, "_" + name):
+                with self.subTest(name=variant), self.assertRaises(ValueError):
+                    review.verify_writer_object(coff([{"name": variant}]))
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                review.verify_writer_imports(writer_imports(target, extra=(name,),
+                    wrong_origin=(name, "fwpuclnt.dll")), target)
+            for checker in (review.verify_fixture_object, review.verify_readonly_object):
+                with self.subTest(name=name, checker=checker.__name__), self.assertRaises(ValueError):
+                    checker(coff([{"name": name}]))
+        with self.assertRaises(ValueError):
+            review.verify_writer_object(coff([{"name": "FWPM_LAYER_ALE_AUTH_LISTEN_V4"}]))
+
+    def test_writer_rejection_diagnostic_distinguishes_allowed_guid_data_shape(self):
+        raw = coff([{"name": "FWPM_CONDITION_ALE_APP_ID"}, {"name": "__imp_WSAStartup"}])
+        diagnostic = review.writer_rejection_diagnostic(raw, ValueError("original"))
+        self.assertEqual(diagnostic["forbidden_primary_count"], 1)
+        self.assertEqual(diagnostic["forbidden_symbols"][0]["name"], "__imp_WSAStartup")
+        bad = coff([{"name": "FWPM_CONDITION_ALE_APP_ID", "type": 0x20}])
+        diagnostic = review.writer_rejection_diagnostic(bad, ValueError("original"))
+        self.assertEqual(diagnostic["forbidden_primary_count"], 1)
+
     def test_crt_registration_near_names_thunks_and_direct_object_calls_are_rejected(self):
         for name in sorted(review.CRT_REGISTRATION_LINK_IMPORTS):
             for variant in (name.upper(), name + "Ex", name[1:], "__imp_" + name):
