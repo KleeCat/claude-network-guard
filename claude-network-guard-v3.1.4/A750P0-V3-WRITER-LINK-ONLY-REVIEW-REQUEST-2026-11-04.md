@@ -72,6 +72,8 @@ import text; they do not invoke a compiler or linker.
 Approve the cloud-only compile/link/inspect/delete loop above, including ordinary
 source or link corrections and revalidation needed to complete that same loop.
 Any corrected input must be re-pinned and its changes recorded before retesting.
+Enabling the review also requires updating the tests that currently require the
+pending/disabled state; silently changing only one gate will fail those checks.
 This would not authorize executing the executable, publishing or deploying it,
 accessing HOST/Guest, starting listeners or probes, calling WFP, changing audit
 policy, or changing network/firewall/Clash settings.
@@ -80,6 +82,34 @@ Actual WFP matrix execution remains 0/30. A successful future link would not pro
 real filtering or recovery, independent PID attribution, the address-mismatch
 case, a hard scheduling deadline, audit rollback or production protection. A732
 stays `NOT_GRANTED` and production stays `NO_GO`.
+
+## Preparation validation
+
+[CI #86](https://github.com/KleeCat/claude-network-guard/actions/runs/41758508368)
+completed on preparation commit `db121336179fdf59550c883bb759309780a6cc0a`:
+
+- All four existing jobs passed; the new link-review job was **SKIPPED**.
+- Ubuntu ran 353 existing plus 57 integration/review checks, **410 Python checks**
+  in total. The 57 include the **22 new preparation regressions**: 18 helper
+  checks and four disabled-workflow checks.
+- Windows repeated all 22 new fabricated-file/workflow checks successfully,
+  without skips. Its 62 existing synthetic recovery checks also passed.
+- The unchanged native fixtures repeated **13 WFP-free process scenarios** and
+  **723 fabricated C++ cases** successfully. Python drivers overlap the C++
+  counts; these are not independent totals to add together.
+- The previously approved complete Writer object-only compilation passed again.
+  The new object was 1,603,558 bytes, SHA-256
+  `11198A81642FEE380D13505432DFEDC2B716061F6590893A41F159B40EDE217B`,
+  and was deleted with its temporary copy. This identifies that run's
+  intermediate; it is not a reproducible-build claim or a published artifact.
+- Default-read-only compilation, PowerShell 5.1/7, observer import/manifest
+  verification, tracked-source checks and all 48 manual-only workflow checks
+  passed. The final documentation update changes no validated code.
+
+Independent source reviews found no material defect in the existing shared
+lifecycle or the newly prepared link-review path. Neither those reviews nor the
+fabricated PE/import fixtures are a Writer linking result. The candidate, shared
+manifest, original Writer barrier and A732 authorization remain unchanged.
 
 ## References
 
