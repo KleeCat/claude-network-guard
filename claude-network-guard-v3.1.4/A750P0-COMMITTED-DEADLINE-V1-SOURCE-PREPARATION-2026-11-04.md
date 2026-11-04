@@ -1,6 +1,6 @@
 # 已提交过滤器后 Worker 停顿与真实 Deadline V1：源码准备
 
-本实验单独验证提交后的真实监督器截止时间路径。此前直接 `ExitProcess(29)` 的[首次实际样本](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)保留原结论；新入口没有改写旧 V1、V3/V4、30项严格 oracle 或历史28/30结果。目前尚无本入口的实际 Guest Deadline 结果。
+本实验单独验证提交后的真实监督器截止时间路径。此前直接 `ExitProcess(29)` 的[首次实际样本](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)保留原结论；新入口没有改写旧 V1、V3/V4、30项严格 oracle 或历史28/30结果。后续已取得本入口[首次实际Guest Deadline结果](A750P0-COMMITTED-DEADLINE-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)：Outcome3、held Worker98/Supervisor33、正常Job0和新final六键缺席；以下准备及首次内存预检记录按实际时序保留。
 
 初始独立 reader 必须确认准确六键缺席。原 `InstallTemporaryFilters` 正常返回并发布四个实际 ID 后，新的受监督 reader 必须观察六键全部 Present，且四 ID 与安装一致。父级核对实际持有的进程句柄、创建 FILETIME、镜像、Job 和存活信息，以一次 CAS 释放门。Worker 发布 acknowledge、实际 context 起点、30,000ms执行预算和唯一 stall mark，随后固定 `Sleep(45000)`；期间不调用 `RequireAlive`，以便触发原 Supervisor 的真实 Deadline，而非合作式自退。若 Sleep 返回则 `ExitProcess(28)`，此 fallback 无法成为接受样本。
 
@@ -22,4 +22,4 @@
 
 唯一BuildOnly动作010在HOST内存预检处失败，尚未执行Set-VMMemory、Start-VM、Guest上传、编译或候选入口。最终准确VM保持Off、0NIC和原磁盘/checkpoint；temporaryMemoryTouched=false，原设置未改动，不能把OriginalMemoryRestored=false误读为修改后恢复失败。原复合预检要求固定4GiB且禁用dynamic、HOST可用至少3145728KiB；随后只读HOST测得约2.8–2.9GiB，低于既定门槛。清理WSL任务缓存后仍未达标，已请求用户释放约512MiB；没有关闭用户应用、降低门槛或反复启动。
 
-保留010失败全部记录，另准备fresh nonce的BuildOnly动作011，源码/驱动/绑定字节未变，只有request nonce与外围身份不同；17源码/21文件哈希核对、独立wrapper复核、Windows Parser及6+4项纯恢复检查均通过。011尚未排队，等待内存条件实际变化。准确Guest构建、独立制品复核和真实Deadline仍待证。
+保留010失败全部记录，另准备fresh nonce的BuildOnly动作011，源码/驱动/绑定字节未变，只有request nonce与外围身份不同；17源码/21文件哈希核对、独立wrapper复核、Windows Parser及6+4项纯恢复检查均通过。准备时011尚未排队，等待内存条件实际变化。随后用户释放内存，HOST可用5159212KiB；011与经实际制品审核后的012各单次执行成功，正常Off/0NIC/六项内存还原，无应急和自动重试。完整结果及有限证明范围见上述首次实际记录。
