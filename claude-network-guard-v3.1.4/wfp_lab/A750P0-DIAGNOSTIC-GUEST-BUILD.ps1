@@ -581,7 +581,7 @@ function Get-DiagnosticRawTextEvidence {
 }
 function Invoke-DiagnosticGuestBuild {
     param([string]$PackageRoot,[string]$RunNonce,[string]$ApprovalReference,[string]$ExpectedPackageSha256,[string]$OperationKind)
-    $reviewHash='E633AAC6F462FA2F9C1094317DCC5296E3253351996587C3F24BA7E676FB1921'
+    $reviewHash='8EC9A7578CB9645FEE57FCC45E9C94A87F807B087C097D437E7823CBE58D1223'
     $result=@{
         Schema='CNG_A750P0_DIAGNOSTIC_GUEST_BUILD_RESULT_V1'; RunNonce=$RunNonce; ApprovalReference=$ApprovalReference
         OperationKind=$OperationKind; PackageSha256=$ExpectedPackageSha256; SourceReviewSha256=$reviewHash

@@ -2,6 +2,7 @@
 #include "a750p0_probe_diagnostics_v2.hpp"
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 using namespace cng::p0::probe_v2;
@@ -151,7 +152,8 @@ void Run() {
             Set(p,Stage::SocketError);Time(p);Rejected(p);
         }
         p=observed;p.endpoint=Endpoint::Tcp6;p.local_family=6;p.local_address="::";
-        Set(p,Stage::Ipv6Only);Time(p);Rejected(p);
+        // Changing family without the required IPv6-only option remains invalid.
+        Time(p);Rejected(p);
         for(const auto endpoint:{Endpoint::Udp4,Endpoint::Udp6}) {
             p=Good(endpoint);p.local_address=endpoint==Endpoint::Udp4?"0.0.0.0":"::";Rejected(p);
             p=Failure(endpoint,Stage::Send,10013);
@@ -161,6 +163,64 @@ void Run() {
             p=observed;Set(p,stage,-1,10060);Time(p);const auto incomplete=Assess(p);
             Check(incomplete.valid && !incomplete.diagnostics_complete && incomplete.ExitCode()==3 &&
                   !incomplete.ConsistentWithExpectedBlock(),"observed denial does not excuse cleanup failure");
+            RoundTrip(p);
+        }
+    }
+    {
+        // Exact stage/tuple shape of the later independently identified IPv6
+        // rejection. This fabricates the record and proves no WFP attribution.
+        Packet observed=Good(Endpoint::Tcp6);observed.socket_raw=0xDC;
+        Set(observed,Stage::Connect,-1,10035);Set(observed,Stage::WaitWritable,1);
+        Set(observed,Stage::SocketError);observed.socket_error=10013;
+        observed.local_address="::";observed.local_port=49681;
+        for(auto& stage:observed.stages)stage.elapsed_ms=0;
+        observed.elapsed_ms=0;
+        const auto a=Assess(observed);
+        Check(a.valid && a.diagnostics_complete && a.kind==ResultKind::ApiError &&
+              a.failure_stage==Stage::SocketError && a.error_source==ErrorSource::SocketOption &&
+              a.wsa_error==10013 && a.ExitCode()==1 && !a.TransportSucceeded() &&
+              a.ConsistentWithExpectedBlock(),"observed pending TCP6 denial retains assigned wildcard tuple");
+        RoundTrip(observed);
+        std::string text;Check(Format(observed,text),"observed TCP6 denial formatted");
+        Check(text.find("local_family=6 local_address=:: local_port=49681 local_scope=0")!=std::string::npos &&
+              text.find("socket_raw=00000000000000DC")!=std::string::npos,
+              "observed IPv6 address port scope and socket emitted without rewriting");
+        Packet parsed;
+        for(const auto& replacement:{
+                std::pair<const char*,const char*>{"error_source=SO_ERROR_VALUE","error_source=WSA_LAST_ERROR"},
+                {"exit_code=1","exit_code=0"},
+                {"local_family=6","local_family=4"},
+                {"local_scope=0","local_scope=1"},
+                {"local_port=49681","local_port=65536"}})
+            Check(!Parse(Replace(text,replacement.first,replacement.second),parsed),
+                  "observed TCP6 denial cannot forge source exit family scope or port");
+        for(const auto stage:{Stage::Startup,Stage::Socket,Stage::Ipv6Only,Stage::Nonblocking,
+                              Stage::Connect,Stage::WaitWritable,Stage::SocketError,
+                              Stage::LocalName,Stage::SocketClose,Stage::WinsockCleanup}) {
+            Packet p=observed;Remove(p,stage);Rejected(p);
+        }
+        for(const auto error:{0u,10060u,10061u}) {
+            Packet p=observed;p.socket_error=error;Rejected(p);
+            Check(!Assess(p).ConsistentWithExpectedBlock(),"TCP6 assigned wildcard exception is only SO_ERROR 10013");
+        }
+        Packet p=Failure(Endpoint::Tcp6,Stage::Connect,10013);
+        p.local_address="::";p.local_port=49681;Rejected(p);
+        p=observed;Set(p,Stage::SocketError,-1,10013);p.socket_error=0;Time(p);Rejected(p);
+        p=observed;Set(p,Stage::WaitWritable,0);Remove(p,Stage::SocketError);
+        p.socket_error=0;Time(p);Rejected(p);
+        p=Failure(Endpoint::Tcp6,Stage::Ipv6Only,10013);
+        p.local_address="::";p.local_port=49681;Rejected(p);
+        p=observed;p.endpoint=Endpoint::Udp6;Rejected(p);
+        p=observed;p.local_family=4;Rejected(p);
+        p=observed;p.local_scope=1;Rejected(p);
+        p=observed;p.local_port=65536;Rejected(p);
+        p=observed;p.local_address="0.0.0.0";Rejected(p);
+        p=observed;p.local_address="2001:db8::1";Rejected(p);
+        p=observed;p.identity=static_cast<Identity>(2);Rejected(p);
+        for(const auto stage:{Stage::SocketClose,Stage::WinsockCleanup}) {
+            p=observed;Set(p,stage,-1,10060);Time(p);const auto incomplete=Assess(p);
+            Check(incomplete.valid && !incomplete.diagnostics_complete && incomplete.ExitCode()==3 &&
+                  !incomplete.ConsistentWithExpectedBlock(),"TCP6 tuple admission does not excuse cleanup failure");
             RoundTrip(p);
         }
     }

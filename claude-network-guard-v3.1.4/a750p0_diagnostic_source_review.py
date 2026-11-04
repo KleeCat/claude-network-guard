@@ -20,7 +20,7 @@ import a750p0_v3_link_review as pe_review
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = "a750p0_diagnostic_source_review.json"
-MANIFEST_SHA256 = "E633AAC6F462FA2F9C1094317DCC5296E3253351996587C3F24BA7E676FB1921"
+MANIFEST_SHA256 = "8EC9A7578CB9645FEE57FCC45E9C94A87F807B087C097D437E7823CBE58D1223"
 SOURCE_FILES = frozenset({
     "a750p0_probe_diagnostics_v2.hpp", "a750p0_probe_diagnostics_v2_test.cpp",
     "wfp_lab/CNG-LabProbe-Diagnostic-V2.cpp",

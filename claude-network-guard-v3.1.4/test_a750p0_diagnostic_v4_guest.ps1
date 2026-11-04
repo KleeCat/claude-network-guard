@@ -165,7 +165,7 @@ try {
     $wasNativeInitialized=($null -ne ('Cng.DiagnosticPreparation.NativeJob' -as [type]))
     Import-V4BuildLibrary (Join-Path $fixtureRoot 'A750P0-DIAGNOSTIC-GUEST-BUILD.ps1')
     Equal ($null -ne ('Cng.DiagnosticPreparation.NativeJob' -as [type])) $wasNativeInitialized
-    Equal (Get-DiagnosticFileIdentity (Join-Path $fixtureRoot 'A750P0-DIAGNOSTIC-GUEST-BUILD.ps1')).Sha256 'FCFCA7994778D8B80569E4EDA92376BA13A4048A113AC5A17F5AD931FFD9D74B'
+    Equal (Get-DiagnosticFileIdentity (Join-Path $fixtureRoot 'A750P0-DIAGNOSTIC-GUEST-BUILD.ps1')).Sha256 '41B50D685BCBA64CB2B039140D9395E940EA34D1308BA518CEFDE8C706B86568'
     $wrongLibrary=Join-Path $fixtureRoot 'wrong-library.ps1'
     Write-V4NewBytes $wrongLibrary ([Text.Encoding]::ASCII.GetBytes("throw 'NEVER_EXECUTE_THIS'"))
     Reject {Import-V4BuildLibrary $wrongLibrary} 'V4_BUILD_LIBRARY_PIN'
