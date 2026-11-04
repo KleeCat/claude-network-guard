@@ -5,6 +5,7 @@
 - 动态会话显式关闭成功，初始及最终独立六键均缺席，active至缺席样本312ms，之后四次recovered通信成功。listener正常exit0、固定身份及Job空；即时仍有11条TIME_WAIT，**endpoints_immediately_released0**。25个独立消退样本在约120.8秒后首次完整空表，不改写即时结果或证明60秒OS硬期限。
 - 准确Security5157时窗只读163ms完整结束、0条事件；没有启用审计，PID/创建身份仍缺失。完整原始输出140904字节及Base64/哈希一致；独立离线重算12协议、11交换、27端点帧、事件和双时钟消退，结果一致。没有独立重建原始打印未输出的内部事件布尔值。
 - [CI #118](https://github.com/KleeCat/claude-network-guard/actions/runs/41843180857)八作业全部成功，九份地址输出静态审核、PS5.1/7各327项及五组纯fixture2068/2530/1391/599/861通过。两份Probe及Writer实际Guest构建另行复核COFF/PE/imports、AppID/绑定来源和800040字节编译路径+128KiB余量；不是完整运行栈上界，云端未运行实际工具。
+- 新增[提交后 Worker 直接退出 V1](A750P0-COMMITTED-WORKER-EXIT-V1-SOURCE-PREPARATION-2026-11-04.md)独立入口，先以新 reader 核对六键和四个实际 ID，再固定ExitProcess29并检查Supervisor33、held身份、Job空及独立final缺席；没有Probe/listener。1920项纯核心、37项编译审核和WinPS5.1的334项Guest构造检查通过，准确MSVC与Guest实跑尚待取得；不把预期异常视为普通成功。
 - 实际exit3、**BEHAVIOR_MATCHED_INCONCLUSIVE**，准确VM正常Off、0NIC，临时2GiB已逐项恢复原4GiB及其余设置，无应急断电或HOST网络/审计变更。提交后异常退出、timeout/父进程死亡、PID/OS硬期限及生产防泄漏仍需证据；生产**NO_GO**，PR **Draft**，main未合并。下方保留各历史时点。
 
 ## 历史状态（2026-11-04，第九次执行）：V4取得准确UDP事件tuple与停止后的空表样本
