@@ -1,5 +1,9 @@
 # A750 P0 V3 shared lifecycle integration
 
+**Latest actual operation, 2026-11-04 JST:** the user approved one offline Guest operation and conditional exact-VM emergency-off. The Guest job did not complete normally or return a result; the entry invoked emergency-off and confirmed the designated VM Off with zero adapters. Validated calls are 0/30, while actual calls, build outcome and candidate start are unknown. See the [first authorized operation result](A750P0-V3-FIRST-AUTHORIZED-OFFLINE-ATTEMPT-RESULT-2026-11-04.md). There has been no automatic runtime retry or VM restart after that stop. The subsequent source-only diagnostic fix preserves job errors before removal; it does not grant or perform another experiment.
+
+The following paragraphs preserve earlier preparation stages and their source identities.
+
 **2026-11-04 JST: current runtime preparation is complete and gated; the actual WFP matrix remains 0/30.** The candidate now exports raw probe bytes and explicit observer/attempt status. CI #90 passed all five jobs on the updated source; CI #91 passed all five jobs, including the new dormant-driver and source-package checks on Windows PowerShell 5.1/7: 474 Python checks, 728 fabricated C++ cases and 13 WFP-free Windows process cases (overlapping test layers). See the [preparation validation record](A750P0-V3-RUNTIME-PREPARATION-RESULT-2026-11-04.md) for current hashes and the [single offline runtime request](A750P0-V3-SINGLE-OFFLINE-RUNTIME-REVIEW-REQUEST-2026-11-04.md) for the exact unapproved operation and contingency scope. A732 and all new runtime gates remain NOT_GRANTED; production remains NO_GO.
 
 The paragraph below preserves the earlier CI #89 source identity and validation stage. It does not describe the newer raw-output candidate as byte-identical to `e445850`.

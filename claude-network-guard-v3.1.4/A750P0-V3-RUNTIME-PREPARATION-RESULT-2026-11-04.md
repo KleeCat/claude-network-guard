@@ -1,6 +1,8 @@
 # V3 runtime preparation validation — 2026-11-04 JST
 
-This records preparation and cloud validation only. No Writer was executed in CI or on the HOST/Guest. The 30-call WFP experiment remains 0/30; A732 and all new runtime/activation/rescue gates remain `NOT_GRANTED`, production `NO_GO`.
+This is the historical CI #91 preparation record. No Writer was executed during those preparation checks. A later explicitly approved HOST/Guest operation did not return a Guest result and triggered the designated VM emergency-off; candidate execution and actual call count are unknown. See the [first authorized operation result](A750P0-V3-FIRST-AUTHORIZED-OFFLINE-ATTEMPT-RESULT-2026-11-04.md).
+
+The identities below describe the exact blocked proposal that was approved and staged for that attempt. Later source diagnostic fixes change a future package identity, not the historical approved package. Repository defaults and A732 remain `NOT_GRANTED`; the user's separate one-operation approval is recorded in the operation result. Production remains `NO_GO`.
 
 ## Current source and package identity
 

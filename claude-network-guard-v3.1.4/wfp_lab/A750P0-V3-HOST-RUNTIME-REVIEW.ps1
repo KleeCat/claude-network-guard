@@ -157,6 +157,87 @@ function Write-A750P0V3NewJson {
     try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
 }
 
+function Get-A750P0V3JobDiagnostic {
+    param([object]$Job, [string]$Nonce, [string]$Role)
+    Assert-A750P0V3Nonce $Nonce
+    if ($Role -cnotin @('guest-operation','exact-parent-rescue','final-guest-guard')) {
+        throw 'A750P0_V3_JOB_DIAGNOSTIC_ROLE'
+    }
+    if ($null -eq $Job) { throw 'A750P0_V3_JOB_DIAGNOSTIC_REQUIRED' }
+    # Project only these fields. Never serialize a Job/ErrorRecord/Exception,
+    # credentials, remoting arguments, InvocationInfo or arbitrary job output.
+    function Read-DiagnosticField {
+        param([object]$Value, [string]$Name)
+        if ($null -eq $Value) { return $null }
+        $property = $Value.PSObject.Properties[$Name]
+        if ($null -eq $property) { return $null }
+        return ,$property.Value
+    }
+    function Limit-DiagnosticText {
+        param([object]$Value, [int]$Limit)
+        $text = [string]$Value
+        [pscustomobject]@{ Text=$text.Substring(0,[Math]::Min($text.Length,$Limit)); Truncated=($text.Length -gt $Limit) }
+    }
+    function Read-DiagnosticException {
+        param([object]$Value, [int]$Limit)
+        if ($null -eq $Value) { return $null }
+        $message = if ($Value -is [string]) { $Value } else { Read-DiagnosticField $Value 'Message' }
+        [pscustomobject]@{
+            Type=Limit-DiagnosticText $Value.GetType().FullName 256
+            Message=Limit-DiagnosticText $message $Limit
+        }
+    }
+    function Read-DiagnosticNode {
+        param([object]$Value)
+        $stateInfo = Read-DiagnosticField $Value 'JobStateInfo'
+        $state = Read-DiagnosticField $Value 'State'
+        if ($null -eq $state) { $state = Read-DiagnosticField $stateInfo 'State' }
+        $errors = New-Object 'System.Collections.Generic.List[object]'
+        $errorsTruncated = $false
+        foreach ($entry in (Read-DiagnosticField $Value 'Error')) {
+            if ($null -eq $entry) { continue }
+            if ($errors.Count -ge 8) { $errorsTruncated = $true; break }
+            $categoryInfo = Read-DiagnosticField $entry 'CategoryInfo'
+            $errors.Add([pscustomobject]@{
+                Exception=Read-DiagnosticException (Read-DiagnosticField $entry 'Exception') 1024
+                FullyQualifiedErrorId=Limit-DiagnosticText (Read-DiagnosticField $entry 'FullyQualifiedErrorId') 256
+                Category=Limit-DiagnosticText (Read-DiagnosticField $categoryInfo 'Category') 128
+            })
+        }
+        [pscustomobject]@{
+            Id=Limit-DiagnosticText (Read-DiagnosticField $Value 'Id') 128
+            State=Limit-DiagnosticText $state 64
+            Reason=Read-DiagnosticException (Read-DiagnosticField $stateInfo 'Reason') 2048
+            Errors=@($errors.ToArray()); ErrorsTruncated=$errorsTruncated
+        }
+    }
+    $children = New-Object 'System.Collections.Generic.List[object]'
+    $childrenTruncated = $false
+    foreach ($child in (Read-DiagnosticField $Job 'ChildJobs')) {
+        if ($null -eq $child) { continue }
+        if ($children.Count -ge 8) { $childrenTruncated = $true; break }
+        $children.Add((Read-DiagnosticNode $child))
+    }
+    [pscustomobject]@{
+        Schema='CNG_A750P0_V3_HOST_JOB_DIAGNOSTIC_V1'
+        Utc=[DateTime]::UtcNow.ToString('o'); RunNonce=$Nonce; Role=$Role
+        Job=Read-DiagnosticNode $Job; Children=@($children.ToArray()); ChildJobsTruncated=$childrenTruncated
+        Limits=[pscustomobject]@{ Children=8; ErrorsPerNode=8; ReasonCharacters=2048; ErrorMessageCharacters=1024 }
+    }
+}
+
+function Save-A750P0V3JobDiagnostic {
+    param([object]$Job, [string]$Directory, [string]$Nonce, [string]$Role, [object]$CleanupErrors)
+    try {
+        $record = Get-A750P0V3JobDiagnostic $Job $Nonce $Role
+        Write-A750P0V3NewJson ([IO.Path]::Combine($Directory,($Role + '-job-diagnostic.json'))) $record
+    } catch {
+        # Persistence must not replace the primary operation failure or bypass
+        # process/VM containment. The caller's independent cleanup list retains it.
+        $CleanupErrors.Add('JOB_DIAGNOSTIC_PERSISTENCE_' + $Role + ': ' + $_.Exception.Message)
+    }
+}
+
 function Invoke-A750P0V3ExactParentRescue {
     param([PSCredential]$Credential, [string]$GuestRoot, [string]$Nonce, [string]$Digest)
     # An independent HOST process owns connection setup and the second Direct
@@ -212,6 +293,7 @@ function Invoke-A750P0V3ExactParentRescue {
             $values[0].ExactParentStopped -ne $true) { throw 'A750P0_V3_EXACT_PARENT_STOP_UNVERIFIED' }
         $values[0]
     } finally {
+        Save-A750P0V3JobDiagnostic $rescue $hostStage $Nonce 'exact-parent-rescue' $cleanupErrors
         # Stopping this HOST job never substitutes for stopping the Guest parent.
         if ($rescue.State -in @('Running','NotStarted')) { Stop-Job -Job $rescue -ErrorAction SilentlyContinue }
         Remove-Job -Job $rescue -Force -ErrorAction SilentlyContinue
@@ -421,6 +503,11 @@ try {
     # verifier must review its raw records; this launcher never reports approval.
 } catch { if ($null -eq $primaryError) { $primaryError = $_.Exception.Message } }
 finally {
+    if ($null -ne $job) {
+        # Capture the terminal failure or still-running timeout before rescue,
+        # Stop-Job or Remove-Job can discard the remote job's error records.
+        Save-A750P0V3JobDiagnostic $job $hostStage $RunNonce 'guest-operation' $cleanupErrors
+    }
     if ($rescueRequired) {
         $cleanupErrors.Add('GUEST_PROCESS_OR_BUILD_SUBTREE_CONTAINMENT_UNVERIFIED')
         if ($null -eq $rescueResult -and -not $timedOut) {
@@ -458,6 +545,7 @@ finally {
         } catch { $cleanupErrors.Add('FINAL_GUEST_GUARD: ' + $_.Exception.Message) }
         finally {
             if ($null -ne (Get-Variable guestAfterJob -ErrorAction SilentlyContinue)) {
+                Save-A750P0V3JobDiagnostic $guestAfterJob $hostStage $RunNonce 'final-guest-guard' $cleanupErrors
                 if ($guestAfterJob.State -in @('Running','NotStarted')) { Stop-Job $guestAfterJob -ErrorAction SilentlyContinue }
                 Remove-Job $guestAfterJob -Force -ErrorAction SilentlyContinue
             }
