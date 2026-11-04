@@ -1,5 +1,7 @@
 # 已提交过滤器后 Worker 直接退出 V1：源码与构建准备
 
+本文件保留准备阶段历史状态；后续已完成[首次准确Guest实际清理样本](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)。下文“尚未取得”等表述对应各段当时状态，当前结论以实际结果文件为准。
+
 本实验补充此前正常显式关闭动态会话以外的一个有限异常场景：Worker 在四条过滤器完整提交并 readback、独立进程观察六键存在后，调用固定 `ExitProcess(29)` 绕过局部 `Session` 和 C++ 析构。当前文件记录源码准备状态，准确 Guest 构建、实际退出及恢复结果均尚未取得。
 
 ## 触发条件与接受范围
@@ -29,3 +31,11 @@ HOST 构建输入共 20 个文本文件：16 源码、绑定头、两份 PowerSh
 新增云端第九个作业只编译、链接和审核 Writer、默认只读 image 与纯 fixture，执行前检查真实 COFF/PE、导入及固定栈帧；实际 Writer 与只读 image 均不执行、不上传。Writer 禁止 Winsock、网络事件、Audit、注册表写入和 WFP delete 导入。新栈审核要求真实编译路径包含 `fault_run → fault_hook → observe → reader_run`，避免遗漏 parent 同一栈上的嵌套 reader；保留默认 1 MiB reserve 和128 KiB 未建模预留。只有纯 fixture 完成自身 COFF、PE、导入与栈审核后可执行，全部拥有产物最终删除。完整运行栈上界仍不在此证明范围。
 
 已完成严格 GCC、ASan/UBSan、泄漏和 Linux 1 MiB 栈限制下的1920项纯核心检查。37项新增编译审核构造检查与相关回归合计161项通过；WinPS5.1 的334项 Guest 驱动构造检查通过。新增 HOST 文件复核器的36项构造检查通过，实际未排队包16源码/20文件的格式及全部哈希核对通过；准确 hosted MSVC、PS7、实际 Guest 制品复核和执行结果待后续补充。
+
+## 完整 hosted Windows 复验
+
+[CI #119](https://github.com/KleeCat/claude-network-guard/actions/runs/41849221964) 在 f0b2205 上九作业全部成功。Linux 三组 Python 分别353、128、296项通过；不同层次不合并为独立真实场景总数。新作业的三个输出全部完成严格 MSVC 编译和链接，实际 COFF、PE 与导入审核通过，WinPS5.1和PS7各334项 Guest 构造检查通过。
+
+准确 Writer 的保守固定帧引用链最大202024字节，独立核对的嵌套 midpoint 路径144240字节、initial/final reader路径140176字节；纯 fixture 的准确路径32720字节。各自加131072字节未建模余量后低于默认1048576字节 reserve，未提高 /STACK，仍不构成完整运行栈上界。只有通过自身静态检查的纯 fixture 在云端执行，1920项全部通过；Writer与默认只读 image未执行，拥有源码副本和所有原生输出清理成功。
+
+随后将准确20文件包、request和单次BuildOnly动作008送入既有授权 broker。该步骤将生成 Guest 的准确新产物；完成后仍须独立文件复核，不能把云端 fabricated binding 对应的构建当成实际 Guest 构建或 WFP 结果。

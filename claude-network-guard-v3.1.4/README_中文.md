@@ -1,12 +1,13 @@
-## 当前状态（2026-11-04，UTC+08）：独立地址实验实际12/12，生产仍NO_GO
+## 当前状态（2026-11-04，UTC+08）：地址12/12，提交后异常退出取得清理样本，生产仍NO_GO
 
 - [首次独立地址实验](A750P0-ADDRESS-DIAGNOSTIC-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)在准确零网卡 Guest 完成 baseline / Active / recovered 各四项，**12/12行为匹配**。保持TCP和7898，仅改变Target/NonTarget及127.0.0.1/.2；Active只有Target/.2返回SO_ERROR10013，其余11次完整request50/ACK50并匹配唯一receiver记录。
 - invocation5具有具体源127.0.0.1:49675，并和唯一既有classify-drop的filter67499、实际layer48、Target AppID、OUT/loopback、TCP、远端127.0.0.2:7898及自身时窗一致。scope仍未提供，事件无PID；不能把元数据匹配升级为进程创建身份归因。旧V4严格**28/30**及两项UDP10060保持。
 - 动态会话显式关闭成功，初始及最终独立六键均缺席，active至缺席样本312ms，之后四次recovered通信成功。listener正常exit0、固定身份及Job空；即时仍有11条TIME_WAIT，**endpoints_immediately_released0**。25个独立消退样本在约120.8秒后首次完整空表，不改写即时结果或证明60秒OS硬期限。
 - 准确Security5157时窗只读163ms完整结束、0条事件；没有启用审计，PID/创建身份仍缺失。完整原始输出140904字节及Base64/哈希一致；独立离线重算12协议、11交换、27端点帧、事件和双时钟消退，结果一致。没有独立重建原始打印未输出的内部事件布尔值。
 - [CI #118](https://github.com/KleeCat/claude-network-guard/actions/runs/41843180857)八作业全部成功，九份地址输出静态审核、PS5.1/7各327项及五组纯fixture2068/2530/1391/599/861通过。两份Probe及Writer实际Guest构建另行复核COFF/PE/imports、AppID/绑定来源和800040字节编译路径+128KiB余量；不是完整运行栈上界，云端未运行实际工具。
-- 新增[提交后 Worker 直接退出 V1](A750P0-COMMITTED-WORKER-EXIT-V1-SOURCE-PREPARATION-2026-11-04.md)独立入口，先以新 reader 核对六键和四个实际 ID，再固定ExitProcess29并检查Supervisor33、held身份、Job空及独立final缺席；没有Probe/listener。1920项纯核心、37项编译审核和WinPS5.1的334项Guest构造检查通过，准确MSVC与Guest实跑尚待取得；不把预期异常视为普通成功。
-- 实际exit3、**BEHAVIOR_MATCHED_INCONCLUSIVE**，准确VM正常Off、0NIC，临时2GiB已逐项恢复原4GiB及其余设置，无应急断电或HOST网络/审计变更。提交后异常退出、timeout/父进程死亡、PID/OS硬期限及生产防泄漏仍需证据；生产**NO_GO**，PR **Draft**，main未合并。下方保留各历史时点。
+- [提交后Worker直接退出首次实际结果](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)已完成准确Guest构建、实际制品复核和单次实跑：初始六键缺席、独立midpoint全部Present且四ID67499..67502与安装一致；一次CAS后heldWorker29/Supervisor33/WorkerError2，Job空，新的final六键缺席。无显式close、Probe/listener或应急清理；exit3为**EXPECTED_FAULT_CLEANUP_SAMPLE**，普通成功false。gate至final查询差31ms/UTC34.8499ms，仅属本次采样。
+- [CI #119](https://github.com/KleeCat/claude-network-guard/actions/runs/41849221964)九作业全部成功，WinPS5.1/7各334项及新1920项纯fixture通过；新实际编译路径202024字节+128KiB<1MiB。独立原文复核及在明确固定源码/默认值前提下的C++重放一致，未声称所有Evidence字段均已逐项打印；原始stdout16628字节完整，实际构建/运行均正常Off、0NIC并恢复原4GiB。
+- 实际exit3、**BEHAVIOR_MATCHED_INCONCLUSIVE**，准确VM正常Off、0NIC，临时2GiB已逐项恢复原4GiB及其余设置，无应急断电或HOST网络/审计变更。提交后timeout、Supervisor/父进程死亡、无关进程存活、PID/OS硬期限及生产防泄漏仍需各自证据；生产**NO_GO**，PR **Draft**，main未合并。下方保留各历史时点。
 
 ## 历史状态（2026-11-04，第九次执行）：V4取得准确UDP事件tuple与停止后的空表样本
 

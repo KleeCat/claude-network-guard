@@ -73,3 +73,5 @@ Probe 在 connect 前显式 bind `127.0.0.1:0`，立即取得实际源地址及�
 ## 执行计数字段的后续修正
 
 首次实际结果保留的 Execute 返回对象把 ToolExecutionCount 留在初始化的0，但实际十二条 Probe 原文证明它们已执行。后续驱动在 Execute 中将该字段置为 null，表示没有单独采集并验证工具执行总数；构建模式继续准确为0。成功、预期诊断失败、超时、未知 containment、捕获后异常及入口拒绝的构造路径均检查 null，WinPS5.1 共333项纯检查通过。没有改写首次结果文件或重跑地址实验；跨版本状态须使用准确原始记录和对应驱动身份。PS7复验与下一次新源码云端检查一并完成。
+
+[CI #119](https://github.com/KleeCat/claude-network-guard/actions/runs/41849221964) 已在后续 f0b2205 上完成全九作业复验；地址驱动 unavailable 计数修正的WinPS5.1与PS7各333项检查均通过，地址五组原生纯fixture实际exit0。首次地址实验的旧原始执行记录仍保持原貌，没有因此重跑该实验。
