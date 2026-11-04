@@ -474,6 +474,10 @@ function Assert-AddressPriorBuild {
 }
 function Invoke-AddressDiagnosticGuest {
     param([string]$Operation,[string]$Root,[string]$RequestHash,[string]$ExecNonce,[string]$ExeHash,[string]$BuildHash)
+    # Build modes never run diagnostic tools. Execute does not collect a
+    # verified tool count; its raw per-invocation records retain that evidence.
+    $toolExecutionCount=0
+    if($Operation -ceq 'Execute'){$toolExecutionCount=$null}
     $result=@{Schema='CNG_A750P0_ADDRESS_DIAGNOSTIC_V1_GUEST_OPERATION_RESULT_V1';Mode=$Operation;RequestSha256=$RequestHash;
         BuildNonce=$null;ExecutionNonce=$ExecNonce;ApprovalReference=$null;RequestRoot=$Root;Before=$null;After=$null;
         PostGuestGuardPassed=$false;WinsockBefore=$null;WinsockAfter=$null;Utc=[DateTime]::UtcNow.ToString('o');
@@ -481,7 +485,7 @@ function Invoke-AddressDiagnosticGuest {
         BuildOnlyCompleted=$false;ToolsBuildOnlyCompleted=$false;ExecutionRequested=($Operation -ceq 'Execute');
         ExecutionCommandStarted=$false;Classification='NOT_STARTED';RequiresExactVmEmergencyOff=$false;AutomaticRetryCount=0;
         AuditPolicyChanged=$false;ProductionAuthorized=$false;WfpAttributionProved=$false;HardDeadlineProved=$false;
-        Artifacts=@();Toolchain=@();ToolBindings=@();AppIdQueries=@();GeneratedBindings=$null;ToolExecutionCount=0;Sources=@();
+        Artifacts=@();Toolchain=@();ToolBindings=@();AppIdQueries=@();GeneratedBindings=$null;ToolExecutionCount=$toolExecutionCount;Sources=@();
         ToolPreparationNonce=$null;ToolPreparationResultIdentity=$null}
     $cleanup=New-Object 'Collections.Generic.List[string]';$pins=New-Object 'Collections.Generic.List[object]'
     $queries=New-Object 'Collections.Generic.List[object]';$owned=$false;$directory=$null;$nativePending=$false;

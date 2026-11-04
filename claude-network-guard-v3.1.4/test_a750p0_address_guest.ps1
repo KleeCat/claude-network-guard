@@ -224,6 +224,7 @@ try {
     foreach($scenario in @('Success','Execute2','ThrowAfterCapture','Uncontained','TimedOut')){
         $script:scenario=$scenario;$execNonce=[guid]::NewGuid().ToString('N')
         $executed=Invoke-AddressDiagnosticGuest 'Execute' $bp.Root $bp.Hash $execNonce $exe.Sha256 $built.ResultFileIdentity.Sha256
+        Check ($null -eq $executed.ToolExecutionCount)
         Check $executed.RawTextEvidence.Complete;Equal $executed.RawTextEvidence.Files.Count 2
         Equal ([Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($executed.RawTextEvidence.Files[0].ContentBase64))) 'RAW_DIAGNOSTIC_TRANSCRIPT'
         Equal $executed.RawTextEvidence.TotalLimitBytes 4194304;Check $executed.PostGuestGuardPassed
@@ -238,6 +239,7 @@ try {
     # A bad prior hash is refused before the fake child; no new execution output exists.
     $calls=$script:nativeCalls;$wrong=Invoke-AddressDiagnosticGuest 'Execute' $bp.Root $bp.Hash ([guid]::NewGuid().ToString('N')) $exe.Sha256 ('0'*64)
     Equal $wrong.PrimaryError 'Address_BUILD_RESULT_HASH';Equal $script:nativeCalls $calls;Check (-not $wrong.ExecutionCommandStarted)
+    Check ($null -eq $wrong.ToolExecutionCount)
     # Exact package closure rejects an extra source before even fabricated facts.
     Write-AddressNewBytes (Join-Path $tp.Root 'extra.txt') ([byte[]]@(1))
     $badPackage=Invoke-AddressDiagnosticGuest 'ToolsBuildOnly' $tp.Root $tp.Hash '' '' ''

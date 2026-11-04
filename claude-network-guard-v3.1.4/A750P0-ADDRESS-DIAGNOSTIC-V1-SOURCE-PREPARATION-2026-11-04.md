@@ -69,3 +69,7 @@ Probe 在 connect 前显式 bind `127.0.0.1:0`，立即取得实际源地址及�
 随后在准确零网卡 Guest 完成独立 ToolsBuildOnly，nonce `5d2438628096440a8f0791eaa88ce0bb`。编译命令 exit0，原始捕获完整、Job 空、前后 Guest 守卫通过，两个 Probe 执行次数为 0。HOST 只读审核实际导出的两份对象、PE、导入、原始输出、实际 AppID 字节及生成绑定头，全部通过；没有在 HOST 执行制品。Target EXE SHA-256 为 `9BAF9AAE66479337E5B79ACA375CD089E8A08E48C2E14C6932037B7F483CA504`，NonTarget 为 `553C1ED1C4825D43487AA2A410C97531617C6F1EB0D0C1178B2F1DE66E6C48FD`；绑定头为 `A74F65F9537150AB97FD2B38D6E78C3CEB8C7A82C650ABA1DAE2E55587ECE68F`。Guest API 观察值没有被描述成 HOST 独立重查询，Guest 持久 result 身份与 HOST 返回 JSON 的哈希分别保留。
 
 工具构建正常收尾，准确 VM Off、0 NIC、磁盘及 checkpoint 不变，启动内存从临时 2 GiB 恢复为原 4 GiB，其余五项内存设置逐项相符；没有主错误、清理错误或应急断电。可选编译 helper 的只读锁已释放、二进制身份不变。后续 Writer 使用本次准确工具结果和生成头，在独立构建及静态审核完成后才允许执行。
+
+## 执行计数字段的后续修正
+
+首次实际结果保留的 Execute 返回对象把 ToolExecutionCount 留在初始化的0，但实际十二条 Probe 原文证明它们已执行。后续驱动在 Execute 中将该字段置为 null，表示没有单独采集并验证工具执行总数；构建模式继续准确为0。成功、预期诊断失败、超时、未知 containment、捕获后异常及入口拒绝的构造路径均检查 null，WinPS5.1 共333项纯检查通过。没有改写首次结果文件或重跑地址实验；跨版本状态须使用准确原始记录和对应驱动身份。PS7复验与下一次新源码云端检查一并完成。
