@@ -40,6 +40,10 @@ def compiled_fixture(frames=None, edges=None, names=None):
     return stack_fixture(frames, EDGES if edges is None else edges, NAMES if names is None else names)[0]
 
 
+def portable_fixture_object(frame=32):
+    return stack_fixture({"fixture_main": frame}, {}, {"fixture_main": "main"})[0]
+
+
 def imports(target, kind, extra=(), dll=None):
     if kind == "writer":
         groups = {"KERNEL32.dll": set(), "FWPUCLNT.dll": set(),
@@ -76,7 +80,7 @@ class AddressCompileReviewTests(unittest.TestCase):
     def outputs(self):
         for executable, kind in review.EXECUTABLES.items():
             obj, _, imp = review.output_names(executable)
-            (self.destination / obj).write_bytes(compiled_fixture() if kind == "writer" else coff())
+            (self.destination / obj).write_bytes(compiled_fixture() if kind == "writer" else portable_fixture_object() if kind == "fixture" else coff())
             (self.destination / executable).write_bytes(fabricated_pe())
             (self.destination / imp).write_text(imports(self.destination / executable, kind), encoding="utf-8")
         (self.destination / review.WINSOCK_EXPORTS).write_text(fabricated_exports(), encoding="utf-8")
@@ -327,6 +331,18 @@ class AddressCompileReviewTests(unittest.TestCase):
         self.assertEqual(set(result["longest_compiled_chain_bytes"]), {"main", "worker"})
         self.assertFalse(result["runtime_stack_bound_proved"])
         self.assertFalse(result["images_executed"])
+
+    def test_portable_fixture_has_its_own_actual_main_stack_budget(self):
+        result = review.audit_fixture_stack(portable_fixture_object(4096), fabricated_pe())
+        self.assertEqual(result["maximum_reviewed_compiled_bytes"], 4112)
+        self.assertEqual(result["pe_stack_reserve_bytes"], 1048576)
+        self.assertFalse(result["images_executed"])
+
+    def test_oversized_portable_fixture_is_rejected_before_execution(self):
+        with self.assertRaisesRegex(ValueError, "FIXTURE_COMPILED_CHAIN_BUDGET_EXCEEDED"):
+            review.audit_fixture_stack(portable_fixture_object(1000000), fabricated_pe())
+        with self.assertRaisesRegex(ValueError, "FIXTURE_MAIN_COMPILED_FRAME_REQUIRED"):
+            review.audit_fixture_stack(coff(), fabricated_pe())
 
     def test_old_v4_symbols_do_not_satisfy_address_requirements(self):
         from test_a750p0_diagnostic_v4_stack_review import fixture

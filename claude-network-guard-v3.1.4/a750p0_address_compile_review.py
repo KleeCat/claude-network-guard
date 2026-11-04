@@ -356,6 +356,22 @@ def audit_stack(object_raw, pe_raw):
             "runtime_stack_bound_proved": False, "images_executed": False}
 
 
+def audit_fixture_stack(object_raw, pe_raw):
+    reserve = stack.stack_reserve(pe_raw)
+    compiled = stack.CompiledFrames(object_raw)
+    candidates = [key for name, key in compiled.functions.items() if name == "main"]
+    if len(candidates) != 1 or candidates[0] not in compiled.frames:
+        fail("FIXTURE_MAIN_COMPILED_FRAME_REQUIRED")
+    maximum, chain = compiled.longest_chain(candidates[0])
+    if maximum + stack.UNMODELED_HEADROOM > reserve:
+        fail("FIXTURE_COMPILED_CHAIN_BUDGET_EXCEEDED:" + str(maximum) + "+" + str(stack.UNMODELED_HEADROOM) + ">" + str(reserve))
+    return {"schema": "CNG_A750P0_ADDRESS_FIXTURE_COMPILED_STACK_REVIEW_V1",
+            "maximum_reviewed_compiled_bytes": maximum, "longest_compiled_chain": chain,
+            "pe_stack_reserve_bytes": reserve, "unmodeled_headroom_bytes": stack.UNMODELED_HEADROOM,
+            "object_sha256": digest(object_raw), "pe_sha256": digest(pe_raw),
+            "runtime_stack_bound_proved": False, "images_executed": False}
+
+
 def verify_copy(destination, inputs, owner, *, require_outputs):
     validate_inputs(inputs)
     require_owner(destination, inputs, owner)
@@ -386,6 +402,7 @@ def verify_copy(destination, inputs, owner, *, require_outputs):
             coff.verify_payload_object(object_raw)
         if kind == "fixture":
             verify_fixture_object(object_raw)
+            print("ADDRESS_FIXTURE_COMPILED_STACK_REVIEW=" + json.dumps({"name": executable, **audit_fixture_stack(object_raw, pe_raw)}, sort_keys=True))
         if kind == "writer":
             print("ADDRESS_COMPILED_STACK_REVIEW=" + json.dumps(audit_stack(object_raw, pe_raw), sort_keys=True))
         text = v4.bounded_read(destination / import_name, v4.MAX_DUMP_BYTES).decode("utf-8-sig")

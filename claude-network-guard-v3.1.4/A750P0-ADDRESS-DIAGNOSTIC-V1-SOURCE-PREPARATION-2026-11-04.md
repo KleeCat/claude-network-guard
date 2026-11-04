@@ -51,3 +51,11 @@ Probe 在 connect 前显式 bind `127.0.0.1:0`，立即取得实际源地址及�
 该地址作业在导入审核阶段失败：沿用旧 V3/V4 的 required 集合要求 `GetExtendedUdpTable`，本 TCP4 实验没有该调用，且未使用的 legacy 代码已被链接器删除。因此 fixture 尚未在此次云端运行；所有拥有的临时输出已清理，没有运行 Probe 或 Writer。新地址审核器使用独立 required 集合，仅去除该 UDP API 要求，并核对其余 required API 来自正确 DLL；旧审核器不改写。新增缺少 TCP、缺少其他 required、错误 DLL、未解析 ordinal、禁用 API 和失败导入原文保留检查。
 
 新增 HOST 文件复核器对准确 Guest 包、result、原始捕获、导出、两 Probe COFF/PE/imports、实际 AppID 字节及固定绑定头分别核对；Writer 还必须重新复核原工具证据并检查准确新入口栈帧。它不会在 HOST 执行制品，也不会把 Guest API 观察值描述成独立重查询。当前 37 项地址编译审核检查、37 项 Guest 制品构造检查通过，修正后的云端结果仍待取得。
+
+## Windows 构造测试栈修正
+
+[CI #117](https://github.com/KleeCat/claude-network-guard/actions/runs/41842051816) 的原有七个作业继续全部通过。地址作业的九份输出已全部通过 COFF、PE 和导入审核，新 Writer 的准确编译栈路径仍为 800040 字节。随后 Probe 2068、listener 2530 项构造检查通过；三阶段 fixture 非零退出且没有断言文本，后两组未执行，不能把该作业写成通过。拥有的临时输出已完整删除，Probe/Writer 未执行。
+
+三阶段 fixture 含大量按值 Backend 和 Phase 构造对象。GCC 测得其 main 固定帧为 535296 字节；本次将这些构造对象和副本改为堆存储、三份 Phase 原地初始化后，main 为 6592 字节，1391 项原检查全部保留。Evidence main 原为 26912 字节，无需修改。两组严格 GCC、ASan/UBSan 和 Linux 1 MiB 栈限制均通过；旧 fixture 在 Linux 1 MiB 限制下也通过，因此 Windows 退出原因仍需通过准确 MSVC 后续结果判断，不能只凭 Linux 推断。
+
+现在五个纯 fixture 也必须在执行前检查准确 main 的编译固定帧引用链，并保留 128 KiB 预留、默认 1 MiB PE 栈；不允许提高 /STACK 绕过。执行时逐项保留实际退出码。新增构造检查拒绝无 main 帧和超预算 fixture，地址审核共 39 项。生产 21 源码和已准备工具包的身份均未因此改变。

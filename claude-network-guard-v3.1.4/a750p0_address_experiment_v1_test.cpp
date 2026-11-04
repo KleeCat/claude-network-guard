@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -51,12 +52,12 @@ p::Packet Packet(unsigned invocation,bool blocked=false) {
 void Store(e::FixedRawProbeRecord& record,const p::Packet& packet) {
     std::string text;Check(p::Format(packet,text),"fixture Probe formats");
     Check(text.size()<=record.output.size(),"fixture within capture bound");
-    record.output={};std::copy(text.begin(),text.end(),record.output.begin());
+    record.output.fill(0);std::copy(text.begin(),text.end(),record.output.begin());
     record.output_size=static_cast<unsigned>(text.size());
     record.exit_code=static_cast<unsigned>(p::Assess(packet).ExitCode());
 }
-e::PhaseExecution Phase(e::Phase phase) {
-    e::PhaseExecution value;value.phase=phase;value.process=Delivery();
+void InitializePhase(e::PhaseExecution& value,e::Phase phase) {
+    value.phase=phase;value.process=Delivery();
     value.completed=value.observations_complete=value.process_stopped=value.job_empty=true;value.count=4;
     if(phase==e::Phase::Active) {
         value.close_attempted=value.close_completed=true;value.filter_ids={101,102,103,104};
@@ -68,11 +69,13 @@ e::PhaseExecution Phase(e::Phase phase) {
         record.started_utc=record.process_created+1;record.finished_utc=record.started_utc+50;
         record.output_complete=true;Store(record,Packet(invocation,e::kPlan[invocation].block));
     }
-    return value;
 }
 struct Backend {
     std::vector<int> calls;
-    std::array<e::PhaseExecution,3> phases{{Phase(e::Phase::Baseline),Phase(e::Phase::Active),Phase(e::Phase::Recovered)}};
+    // Keep the large fabricated phase set in its owning heap Backend. Initialize
+    // each row in place instead of making three by-value Phase temporaries.
+    std::array<e::PhaseExecution,3> phases{};
+    Backend(){for(unsigned i=0;i<3;++i)InitializePhase(phases[i],static_cast<e::Phase>(i));}
     std::array<cng::p0::RecoveryReport,2> recovery{{Absent(),Absent()}};
     int throw_on=-1;unsigned observations=0,listeners=0;
     std::uint64_t elapsed=1000;
@@ -104,34 +107,36 @@ int main() {
     }
     Check(blocked==1&&e::kPlan[5].block,"only active target other address expects denial");
     {
-        Backend backend;const auto report=e::RunThreePhases(backend,kNonce);
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::None&&report->behavior_matrix_matched,"complete matrix");
         Check(report->recovery_admissible&&report->active_elapsed_verified&&report->active_to_absence_ms==1000,"clean recovery admission");
         Check(report->listener_checks_passed==3&&report->active_attempted&&report->final_observer_attempted,"three listener checks");
         Check(report->cleanup_failures==0&&backend.calls==std::vector<int>({0,20,10,30,11,31,21,40,12,32}),"exact sequence");NoClaims(*report);
     }
     for(const auto& nonce:std::vector<std::string>{"",std::string(31,'a'),std::string(32,'A'),std::string(33,'a')}) {
-        Backend backend;const auto report=e::RunThreePhases(backend,nonce);
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;const auto report=e::RunThreePhases(backend,nonce);
         Check(report->primary==e::Error::InvalidNonce&&backend.calls.empty(),"nonce refused before operations");NoClaims(*report);
     }
     const std::vector<std::pair<int,e::Error>> exceptions{{0,e::Error::Preflight},{20,e::Error::InitialAbsence},
         {10,e::Error::Listener},{30,e::Error::Baseline},{11,e::Error::Listener}};
     for(const auto& fault:exceptions) {
-        Backend backend;backend.throw_on=fault.first;const auto report=e::RunThreePhases(backend,kNonce);
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;backend.throw_on=fault.first;const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==fault.second&&!report->active_attempted&&!backend.Called(31),"preactive exception stops before writes");
         Check(!report->final_observer_attempted&&!report->behavior_matrix_matched,"preactive exception no recovery claim");NoClaims(*report);
     }
     for(unsigned i=0;i<6;++i) {
-        Backend backend;backend.recovery[0].keys[i].state=cng::p0::ObjectState::Present;
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;backend.recovery[0].keys[i].state=cng::p0::ObjectState::Present;
         const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::InitialAbsence&&!backend.Called(30),"every initially present key refuses baseline");
     }
     {
-        Backend backend;backend.recovery[0].process={};
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;backend.recovery[0].process={};
         Check(e::RunThreePhases(backend,kNonce)->primary==e::Error::InitialAbsence,"standalone AllAbsent requires supervised delivery");
     }
     for(unsigned phase=0;phase<3;++phase) {
-        const auto expected=static_cast<e::Phase>(phase);const auto valid=Phase(expected);
+        const auto expected=static_cast<e::Phase>(phase);
+        auto validStorage=std::make_unique<e::PhaseExecution>();InitializePhase(*validStorage,expected);
+        const auto& valid=*validStorage;
         Check(e::AssessPhase(valid,expected,kNonce).behavior_matched,"phase complete valid");
         const std::vector<std::function<void(e::PhaseExecution&)>> mutations{
             [](auto& v){v.phase=static_cast<e::Phase>(9);},[](auto& v){v.process.attempted=false;},
@@ -160,11 +165,11 @@ int main() {
             [](auto& v){v.records[1].exit_code=99;},[](auto& v){v.records[1].output[0]='!';}
         };
         for(const auto& mutate:mutations) {
-            auto changed=valid;mutate(changed);const auto assessed=e::AssessPhase(changed,expected,kNonce);
+            auto changedStorage=std::make_unique<e::PhaseExecution>(valid);auto& changed=*changedStorage;mutate(changed);const auto assessed=e::AssessPhase(changed,expected,kNonce);
             Check(!assessed.complete&&!assessed.behavior_matched,"phase malformed metadata/capture rejects");
         }
         for(unsigned wrong=0;wrong<4;++wrong) {
-            auto changed=valid;const auto index=phase*4+1;auto packet=Packet(index,e::kPlan[index].block);
+            auto changedStorage=std::make_unique<e::PhaseExecution>(valid);auto& changed=*changedStorage;const auto index=phase*4+1;auto packet=Packet(index,e::kPlan[index].block);
             if(wrong==0)packet.run_nonce=std::string(32,'b');
             if(wrong==1)packet.invocation=(packet.invocation+1)%12;
             if(wrong==2)packet.identity=packet.identity==p::Identity::Target?p::Identity::NonTarget:p::Identity::Target;
@@ -175,13 +180,13 @@ int main() {
         }
         if(expected==e::Phase::Active) {
             for(unsigned i=0;i<4;++i) {
-                auto changed=valid;changed.filter_ids[i]=0;Check(!e::AssessPhase(changed,expected,kNonce).complete,"missing active filter id");
+                auto changedStorage=std::make_unique<e::PhaseExecution>(valid);auto& changed=*changedStorage;changed.filter_ids[i]=0;Check(!e::AssessPhase(changed,expected,kNonce).complete,"missing active filter id");
             }
-            auto changed=valid;changed.filter_ids[3]=changed.filter_ids[0];
+            auto changedStorage=std::make_unique<e::PhaseExecution>(valid);auto& changed=*changedStorage;changed.filter_ids[3]=changed.filter_ids[0];
             Check(!e::AssessPhase(changed,expected,kNonce).complete,"duplicate active filter id");
         } else {
             for(unsigned mutation=0;mutation<4;++mutation) {
-                auto changed=valid;
+                auto changedStorage=std::make_unique<e::PhaseExecution>(valid);auto& changed=*changedStorage;
                 if(mutation==0)changed.filter_ids[0]=99;
         if(mutation==1)changed.close_attempted=true;
                 if(mutation==2)changed.close_completed=true;
@@ -191,17 +196,17 @@ int main() {
         }
     }
     {
-        Backend backend;Store(backend.phases[0].records[0],Packet(0,true));
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;Store(backend.phases[0].records[0],Packet(0,true));
         const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::Baseline&&report->assessments[0].complete&&!report->active_attempted,"baseline denial refuses activation");
     }
     {
-        Backend backend;backend.throw_on=31;const auto report=e::RunThreePhases(backend,kNonce);
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;backend.throw_on=31;const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::Active&&report->final_observer_attempted&&backend.Called(21)&&backend.Called(40),"active exception always attempts independent recovery");
         Check((report->cleanup_failures&e::WorkerUnverified)&&(report->cleanup_failures&e::CloseUnverified)&&!backend.Called(32),"active exception cleanup retained no recovery probe");
     }
     for(unsigned mutation=0;mutation<9;++mutation) {
-        Backend backend;auto& active=backend.phases[1];
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;auto& active=backend.phases[1];
         if(mutation==0)active.process_stopped=false;
         if(mutation==1)active.job_empty=false;
         if(mutation==2)active.process.worker_stopped=false;
@@ -216,13 +221,13 @@ int main() {
         Check(report->cleanup_failures!=0&&!report->behavior_matrix_matched,"active cleanup fault recorded");
     }
     {
-        Backend backend;Store(backend.phases[1].records[1],Packet(5,false));
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;Store(backend.phases[1].records[1],Packet(5,false));
         const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::Active&&report->assessments[1].complete&&!report->assessments[1].behavior_matched,"successful bypass remains behavioral mismatch");
         Check(report->recovery_admissible&&backend.Called(32)&&report->assessments[2].behavior_matched&&!report->behavior_matrix_matched,"complete mismatch retains recovered observations");NoClaims(*report);
     }
     for(unsigned mutation=0;mutation<3;++mutation) {
-        Backend backend;
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;
         if(mutation==0)backend.throw_on=21;
         if(mutation==1)backend.recovery[1].keys[2].query.error=0;
         if(mutation==2)backend.recovery[1].process.payload_stable=false;
@@ -230,25 +235,25 @@ int main() {
         Check(report->primary==e::Error::Recovery&&(report->cleanup_failures&e::RecoveryUnverified)&&!backend.Called(32),"recovery exception/query/delivery failure fail closed");
     }
     for(auto elapsed:{59999ull,60000ull,60001ull}) {
-        Backend backend;backend.elapsed=elapsed;const auto report=e::RunThreePhases(backend,kNonce);
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;backend.elapsed=elapsed;const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->active_elapsed_verified==(elapsed<60000)&&backend.Called(32)==(elapsed<60000),"strict observed deadline admission");
         if(elapsed>=60000)Check(report->primary==e::Error::Deadline&&!report->behavior_matrix_matched,"late recovery refusal");
         NoClaims(*report);
     }
     {
-        Backend backend;backend.throw_on=40;const auto report=e::RunThreePhases(backend,kNonce);
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;backend.throw_on=40;const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::Deadline&&!report->active_elapsed_verified&&!backend.Called(32),"unavailable active clock fails closed");
     }
     {
-        Backend backend;backend.throw_on=12;const auto report=e::RunThreePhases(backend,kNonce);
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;backend.throw_on=12;const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::Listener&&!report->recovery_admissible&&!backend.Called(32),"post-recovery listener must be verified");
     }
     {
-        Backend backend;backend.throw_on=32;const auto report=e::RunThreePhases(backend,kNonce);
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;backend.throw_on=32;const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::Recovered&&report->recovery_admissible&&!report->behavior_matrix_matched,"recovered phase exception retained");
     }
     for(unsigned mutation=0;mutation<3;++mutation) {
-        Backend backend;
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;
         if(mutation==0) {
             backend.phases[1].records[0].process_id=backend.phases[0].records[0].process_id;
             backend.phases[1].records[0].process_created=backend.phases[0].records[0].process_created;
@@ -266,7 +271,7 @@ int main() {
         if(mutation<2)Check(!backend.Called(32),"cross-phase active metadata stops recovery probes");
     }
     {
-        Backend backend;Store(backend.phases[1].records[1],Packet(5,false));backend.recovery[1].engine_close.error=5;backend.elapsed=60001;
+        auto backendStorage=std::make_unique<Backend>();auto& backend=*backendStorage;Store(backend.phases[1].records[1],Packet(5,false));backend.recovery[1].engine_close.error=5;backend.elapsed=60001;
         const auto report=e::RunThreePhases(backend,kNonce);
         Check(report->primary==e::Error::Active&&(report->cleanup_failures&e::RecoveryUnverified)&&!report->active_elapsed_verified,"first failure preserved with cleanup/deadline details");
     }
