@@ -187,6 +187,8 @@ int wmain(int argc,wchar_t** argv) {
         Run(packet);
         std::string output;
         if(!protocol::Format(packet,output)) {
+            if(protocol::FormatRejectedEvidence(packet,output))
+                std::cout << output << std::flush;
             std::cerr << "CNG_PROBE_DIAGNOSTICS_V2_INTERNAL_SCHEMA_ERROR\n";return 3;
         }
         std::cout << output;

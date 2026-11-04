@@ -33,3 +33,9 @@ active 动态会话关闭 attempted/completed 均为 1、error 0，四个 filter
 Guest 命令退出 2、分类 `DIAGNOSTIC_FAILED_CONTAINED`，进程树 containment 确认、未超时、前后守卫通过、cleanup errors 为空。外层 action012 `Succeeded=true` 仅说明完整收集了受控失败结果，不代表矩阵通过。准确 VM 正常关闭，EmergencyVmOff=false，最终 Off/0 NIC，磁盘路径及检查点身份不变，原 VM 仍 Off。未自动重试、未恢复检查点、未改审计策略。
 
 recovered 与 existing-event 观察未运行。生产仍 NO_GO，没有新的 filter/PID 归因、硬期限或防泄漏证明。
+
+## 后续：拒绝包的有界原始证据
+
+该次第 13 个 packet 已被旧 producer 丢弃，无法补回。后续独立 Probe 仅增加拒绝路径的原始 fallback：最多 4096 字节，保留全部 stage 的 attempted、signed return、立即 Winsock 错误和时间，以及 socket、SO_ERROR、本地 tuple 与身份标量；地址以最多 64 字节十六进制记录，附原长度及截断标记。独立 `CNG_PROBE_DIAGNOSTICS_V2_REJECTED` 标头和 `schema_valid=0` 明确区分该数据，正常 Parse 继续拒绝，producer 继续 exit 3。未更改 Assess、网络步骤、10013 规则或端点释放标准。
+
+严格 GCC 和独立 ASan/UBSan 各通过 2882 项合成检查。最大宽度字段、13 个 stage 全满、8192 字节地址时实际输出 1935 字节。此次只验证证据保留与拒绝边界；下一次是否重现以及真实原因，必须由新 nonce、新 Probe 制品和实际原文确定。准确源码清单、三工具构建及 V4 闭包 pins 随该独立版本重新固定；历史包与已记录结果保持原样。

@@ -158,6 +158,53 @@ void Run() {
         p=Good();p.elapsed_ms=0;Rejected(p);
         p=Good(Endpoint::Tcp4Proxy);Set(p,Stage::Send,kPingBytes);Rejected(p);
     }
+    // Rejected raw evidence is deliberately outside the accepted packet schema.
+    // These are bounded observability checks, not additional network scenarios.
+    for(const auto error:{10013u,10060u,0xffffffffu}) {
+        Packet p=Failure(Endpoint::Tcp4Other,Stage::Connect,error);
+        p.local_address="0.0.0.0";p.local_port=52000;
+        Rejected(p);
+        std::string raw;Check(FormatRejectedEvidence(p,raw),"rejected raw formatting");
+        Check(raw.size()<=kMaximumOutputBytes,"rejected raw capture bound");
+        Check(raw.find("local_port_raw=52000")!=std::string::npos &&
+              raw.find("local_address_hex=302E302E302E30")!=std::string::npos,
+              "rejected wildcard and assigned port retained");
+        Check(raw.find("raw_stage=CONNECT attempted=1 return=-1 wsa_error="+
+              std::to_string(error)+" elapsed_ms=1")!=std::string::npos,
+              "rejected immediate API error retained without reinterpretation");
+        Packet parsed;Check(!Parse(raw,parsed) && !Assess(parsed).valid,
+              "rejected fallback cannot become an accepted packet");
+        Check(!Assess(p).ConsistentWithExpectedBlock(),"rejected fallback never a block");
+    }
+    {
+        Packet p;
+        p.identity=static_cast<Identity>(0xffffffffu);p.endpoint=static_cast<Endpoint>(0xffffffffu);
+        p.socket_raw=std::numeric_limits<std::uint64_t>::max();p.socket_error=0xffffffffu;
+        p.local_family=0xffffffffu;p.local_port=0xffffffffu;p.local_scope=0xffffffffu;
+        p.local_address=std::string(8192,'\xFF');p.ack_matches=true;
+        p.elapsed_ms=std::numeric_limits<std::uint64_t>::max();
+        for(auto& stage:p.stages)stage={true,std::numeric_limits<std::int32_t>::min(),
+            0xffffffffu,std::numeric_limits<std::uint64_t>::max()};
+        std::string raw;Check(FormatRejectedEvidence(p,raw),"maximum raw scalar widths");
+        Check(raw.size()<=kMaximumOutputBytes,"maximum rejected record still bounded");
+        Check(raw.find("local_address_bytes=8192 local_address_captured=64 local_address_truncated=1")!=std::string::npos,
+              "long rejected address truncation explicit");
+        Check(raw.find("local_address_hex="+std::string(128,'F')+"\n")!=std::string::npos,
+              "address bytes use bounded unsigned hex");
+        for(const auto name:kStageNames)Check(raw.find("raw_stage="+std::string(name)+
+              " attempted=1 return=-2147483648 wsa_error=4294967295 elapsed_ms=18446744073709551615")!=std::string::npos,
+              "all raw stages preserve signed return and full elapsed width");
+        Check(raw.find("identity_raw=4294967295 endpoint_raw=4294967295")!=std::string::npos &&
+              raw.find("elapsed_ms_raw=18446744073709551615")!=std::string::npos,
+              "raw enums and elapsed values retained");
+        Packet parsed;Check(!Parse(raw,parsed),"maximal rejected evidence is not normal protocol");
+        p.local_address=std::string("a\0\nb",4);Check(FormatRejectedEvidence(p,raw),"binary raw address");
+        Check(raw.find("local_address_bytes=4 local_address_captured=4 local_address_truncated=0 local_address_hex=61000A62")!=std::string::npos,
+              "embedded controls never enter raw evidence as controls");
+        Check(raw.find("schema_valid=0 exit_code=3")!=std::string::npos &&
+              raw.find("protocol_accepted=0 attribution_proved=0 production_authorized=0")!=std::string::npos,
+              "rejected scope cannot advertise acceptance or attribution");
+    }
     std::string good;Check(Format(Good(),good),"format parser seed");Packet parsed;
     Check(!Parse(std::string(kMaximumOutputBytes+1,'A'),parsed),"oversize rejected");
     Check(!Parse(good.substr(0,good.size()-1),parsed),"truncated newline rejected");

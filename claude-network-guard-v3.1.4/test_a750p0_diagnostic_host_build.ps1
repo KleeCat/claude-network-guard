@@ -31,7 +31,7 @@ Check (@($commands | Where-Object {$_.GetCommandName() -ceq 'Get-Credential'}).C
 Check (@($commands | Where-Object {$_.GetCommandName() -ceq 'Wait-Job' -and $_.Extent.Text -match '-Timeout 300\b'}).Count -eq 1) 'HOST_EXACT_300_SECOND_DEADLINE'
 Check (@($commands | Where-Object {$_.GetCommandName() -ceq 'Get-A750DiagnosticGuestInvocation'}).Count -eq 1) 'HOST_SINGLE_BUILD_INVOCATION'
 Check ($ast.Extent.Text -notmatch 'A750P0-V3-GUEST-RUNTIME-REVIEW\.ps1|RuntimeAuthorization|RUNTIME_NOT_GRANTED') 'HOST_MUST_NOT_INVOKE_LEGACY_WRITER_OR_REOPEN_GATE'
-$nonce='b'*32;$packageHash='013414C693C6ED4996842503E75A8236E2F95AB706E0C4C09417C50001B60B17';$driverHash='A'*64
+$nonce='b'*32;$packageHash='62C86EFC94B54626532EE773B09DC20E7CC0888B49C6DF9CF12D55F1DA921FB1';$driverHash='A'*64
 Assert-A750DiagnosticNonce $nonce
 foreach ($bad in @('',('B'*32),('b'*31),('b'*33),'../escape')) {Reject {Assert-A750DiagnosticNonce $bad} 'HOST_NONCE_BYPASS'}
 Assert-A750DiagnosticLocalPath 'C:\Users\fixture\AppData\Local'
@@ -234,7 +234,7 @@ $callFile=Join-Path $PackageRoot 'inert-calls.txt'
 # Bound result fixtures may clear containment even when a compiler fails;
 # only a successful result with the exact ten artifacts passes full validation.
 $result=@{Schema='CNG_A750P0_DIAGNOSTIC_GUEST_BUILD_RESULT_V1';RunNonce=$nonce;ApprovalReference='fixture approval'
-    PackageSha256=$packageHash;SourceReviewSha256='94DA71597ADF42756965D600EE9CDB6CF092C3E92395FDF85037EA1E43C8423A'
+    PackageSha256=$packageHash;SourceReviewSha256='102C6CBF79279EA44F1E2152E6E166F8DB934FA8145FDE5ED28BEC90404FEFAB'
     PackageRoot=$paths.Package;EvidenceDirectory=$paths.Evidence;Success=$true;BuildStarted=$true;BuildTimedOut=$false
     ContainmentUnverified=$false;PrimaryError=$null;CleanupErrors=@();ToolExecutionCount=0;EndpointQueryCount=0;WfpChangeCount=0
     Artifacts=@($artifacts|ForEach-Object {[pscustomobject]@{Path=(Join-Path $paths.Build $_);Bytes=100;Sha256=('A'*64)}})}

@@ -47,7 +47,7 @@ function Get-V4SourcePins {
         @{ Name='wfp_lab/CNG-WfpLab-A750P0-Diagnostic-V4.cpp'; Bytes=98531L; Sha256='AF7866A697968F138DD6BD7D84ACC06B24E328DACFF0629C2F9795294155D9BE' },
         @{ Name='a750p0_diagnostic_experiment.hpp'; Bytes=13646L; Sha256='B6519443604A67921FC6CA45CC386BDA8BB49B57600DB3F37FB07185260B651B' },
         @{ Name='a750p0_matrix.hpp'; Bytes=6779L; Sha256='4FC07B9D4039A1250E2123D85B9BAE027C320643A0A49CD9D2F5D1E739786D32' },
-        @{ Name='a750p0_probe_diagnostics_v2.hpp'; Bytes=17716L; Sha256='4ADF4D792ADF8ED81FFAFB2E4DDBE153AFFF9FF45622B65CC9A147A3048B2A24' },
+        @{ Name='a750p0_probe_diagnostics_v2.hpp'; Bytes=20074L; Sha256='52B8496A911261C9FF771690C6B2CE8C83A68471DB4945CC5BCA20247A8E8F47' },
         @{ Name='a750p0_sixkey_recovery.hpp'; Bytes=5159L; Sha256='A9508D0D72AA0D1BB89FCC32D5D5692A606A8F7A896A543F9F92D2C199C8AE6A' },
         @{ Name='a750p0_endpoint_snapshot_v1_windows.hpp'; Bytes=5543L; Sha256='63BD42E4ACF2175C83CC94CD2222C2978984CF27754FA0C3F4C74C3982FC3B75' },
         @{ Name='a750p0_endpoint_snapshot_v1.hpp'; Bytes=11877L; Sha256='CDE21C7860107ED97DC2969EE71E83426EA254FF212FE7A0763A572A2E48E19B' },
@@ -104,7 +104,7 @@ function Import-V4BuildLibrary {
     param([string]$Path)
     $null=Assert-V4Path $Path
     $raw=[IO.File]::ReadAllBytes($Path)
-    if((Get-V4Sha256 $raw) -cne '286D3C70DA703BDE49A8B4AF639C34E545F06AD2220C4D8CF8D39B73A2E6C8C2'){throw 'V4_BUILD_LIBRARY_PIN'}
+    if((Get-V4Sha256 $raw) -cne '8FD67F6724B49C54DA0F2DDC59A388EA21DA7A84E3812E23CDFE351AA7ABE8BF'){throw 'V4_BUILD_LIBRARY_PIN'}
     $tokens=$null;$errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseInput(([Text.Encoding]::UTF8.GetString($raw)),[ref]$tokens,[ref]$errors)
     if(@($errors).Count){throw 'V4_BUILD_LIBRARY_PARSE'}

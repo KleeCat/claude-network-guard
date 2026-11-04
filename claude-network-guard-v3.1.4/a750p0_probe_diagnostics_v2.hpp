@@ -230,6 +230,42 @@ inline bool Format(const Packet& p,std::string& output) {
     output+="attribution_proved=0 production_authorized=0\n";
     if(output.size()>kMaximumOutputBytes){output.clear();return false;}return true;
 }
+// Rejected packets remain diagnostic data, never normal protocol input. Every
+// scalar is emitted raw even when outside Assess's ranges. Address bytes are
+// hex-encoded with a fixed capture bound; no child-controlled text is inserted.
+inline constexpr std::size_t kMaximumRejectedAddressBytes=64;
+inline bool FormatRejectedEvidence(const Packet& p,std::string& output) {
+    output="CNG_PROBE_DIAGNOSTICS_V2_REJECTED schema_valid=0 exit_code=3\n";
+    output+="identity_raw="+std::to_string(static_cast<std::uint32_t>(p.identity))+
+        " endpoint_raw="+std::to_string(static_cast<std::uint32_t>(p.endpoint))+"\n";
+    output+="socket_raw="+HexSocket(p.socket_raw)+" so_error_raw="+std::to_string(p.socket_error)+"\n";
+    output+="local_family_raw="+std::to_string(p.local_family)+" local_port_raw="+
+        std::to_string(p.local_port)+" local_scope_raw="+std::to_string(p.local_scope)+"\n";
+    const auto captured=p.local_address.size()<kMaximumRejectedAddressBytes?
+        p.local_address.size():kMaximumRejectedAddressBytes;
+    output+="local_address_bytes="+std::to_string(p.local_address.size())+
+        " local_address_captured="+std::to_string(captured)+" local_address_truncated="+
+        std::to_string(captured<p.local_address.size()?1:0)+" local_address_hex=";
+    constexpr char digits[]="0123456789ABCDEF";
+    for(std::size_t i=0;i<captured;++i) {
+        const auto value=static_cast<unsigned char>(p.local_address[i]);
+        output+=digits[value>>4];output+=digits[value&15];
+    }
+    output+="\nack_match_raw="+std::to_string(p.ack_matches?1:0)+
+        " elapsed_ms_raw="+std::to_string(p.elapsed_ms)+"\n";
+    for(std::size_t i=0;i<kStageCount;++i) {
+        const auto& record=p.stages[i];
+        output+="raw_stage="+std::string(kStageNames[i])+" attempted="+
+            std::to_string(record.attempted?1:0)+" return="+std::to_string(record.returned)+
+            " wsa_error="+std::to_string(record.wsa_error)+" elapsed_ms="+
+            std::to_string(record.elapsed_ms)+"\n";
+    }
+    output+="protocol_accepted=0 attribution_proved=0 production_authorized=0\n";
+    // Fixed scalar widths and address capture keep even fully malformed data
+    // below the normal per-record capture bound. Never emit an oversized record.
+    if(output.size()>kMaximumOutputBytes){output.clear();return false;}
+    return true;
+}
 namespace detail {
 inline bool Unsigned(const std::string& raw,std::uint64_t& value) noexcept {
     if(raw.empty() || raw.size()>20 || (raw.size()>1 && raw[0]=='0'))return false;
