@@ -1,5 +1,9 @@
 # A750 P0 V3 shared lifecycle integration
 
+**2026-11-04 JST: current runtime preparation is complete and gated; the actual WFP matrix remains 0/30.** The candidate now exports raw probe bytes and explicit observer/attempt status. CI #90 passed all five jobs on the updated source; CI #91 passed all five jobs, including the new dormant-driver and source-package checks on Windows PowerShell 5.1/7: 474 Python checks, 728 fabricated C++ cases and 13 WFP-free Windows process cases (overlapping test layers). See the [preparation validation record](A750P0-V3-RUNTIME-PREPARATION-RESULT-2026-11-04.md) for current hashes and the [single offline runtime request](A750P0-V3-SINGLE-OFFLINE-RUNTIME-REVIEW-REQUEST-2026-11-04.md) for the exact unapproved operation and contingency scope. A732 and all new runtime gates remain NOT_GRANTED; production remains NO_GO.
+
+The paragraph below preserves the earlier CI #89 source identity and validation stage. It does not describe the newer raw-output candidate as byte-identical to `e445850`.
+
 **2026-11-04 JST: CI #89 passed all five jobs, including the separately approved complete Writer compile/link/inspect/delete loop. No Writer was run or uploaded. Candidate C++ remains identical to `e445850`; A732 is NOT_GRANTED and production is NO_GO.**
 
 The [authorized link result](A750P0-V3-AUTHORIZED-WRITER-LINK-RESULT-2026-11-04.md) records exact hashes, ordinal-import correction, 416 Python checks and successful cleanup. The [earlier object result](A750P0-V3-AUTHORIZED-WRITER-OBJECT-COMPILE-RESULT-2026-11-03.md) preserves CI #85. Older validation sections below represent their historical stage; full Writer linkage has now been checked, while its runtime remains untested.

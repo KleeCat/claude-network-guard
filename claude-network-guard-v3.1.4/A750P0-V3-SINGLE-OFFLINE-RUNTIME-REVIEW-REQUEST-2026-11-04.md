@@ -19,6 +19,8 @@
 - [源码包工具](a750p0_v3_runtime_bundle.py)固定包含 21 个 payload 文件及 `package.json`：候选、16 个共享 C++ 输入、共享 manifest、运行提案 JSON、HOST/GUEST 两个入口。不包含 EXE、OBJ 或任何云端 Writer 制品。
 - [HOST 入口](wfp_lab/A750P0-V3-HOST-RUNTIME-REVIEW.ps1)与 [Guest 入口](wfp_lab/A750P0-V3-GUEST-RUNTIME-REVIEW.ps1)目前第一处实际动作均为 `NOT_GRANTED` 拒绝。HOST 的紧急关闭门禁及源码包启用工具门禁也为 `NOT_GRANTED`。
 
+本次已生成并验证的关闭门禁提案包索引 SHA-256 为 `7C1B2BA93B3B8A1F684782CD625986148947D28F16EFE48318F488E7ECD39456`。同一提交输入可确定性重建该值；后续任何输入修改都必须重新审核索引。
+
 源码包的 `package.json` 原始 SHA 绑定全部文件及两个入口自身。构建和验证命令只处理本地源码文件：
 
 ```powershell
@@ -118,6 +120,8 @@ O322 历史摘要只是六类策略对象与选项指纹，既不新鲜也不是
 
 [CI #90](https://github.com/KleeCat/claude-network-guard/actions/runs/41762803620) 已在 `29841c0` 五作业成功，覆盖当前候选新增的原始输出序列化及关闭状态：450 项 Python 检查、728 项 C++ 合成用例、13 项无 WFP 的 Windows 进程演练，以及完整 Writer 严格编译、链接、静态检查和临时产物清理。Writer 未执行。
 
-本次两个操作入口、最终 scope 绑定、包校验与三处启用转换新增检查正在独立复验；后续验证记录只更新本节，不改变拟执行范围。PowerShell 检查仅提取纯函数和 AST、执行关闭门禁，未调用 Hyper-V/Guest/runtime body。
+本次 [CI #91](https://github.com/KleeCat/claude-network-guard/actions/runs/41764806257) 在 `fa0b30d2f961d362f7cedd90074ba3d0655f26a6` **五作业全部通过**：474 项 Ubuntu Python 检查；Windows 既有 62 项及当前 86 项 Python 检查无跳过；728 项 C++ 合成用例、13 项无 WFP 真实 Windows 进程场景及完整 Writer 编译/链接/清理复验通过。Python 驱动与 C++ 用例不能合并计数。
+
+两个操作入口、最终 scope 绑定、包校验与三处启用转换均已验证。Windows PowerShell 5.1 和 PowerShell 7 各通过 HOST 纯检查、40 项 Guest 构造用例及 6 项源码包正反例；云端重建的源码包索引 SHA 与本地一致。PowerShell 检查仅提取纯函数和 AST、执行关闭门禁，未调用 Hyper-V/Guest/runtime body。完整结果与临时产物身份见[准备验证记录](A750P0-V3-RUNTIME-PREPARATION-RESULT-2026-11-04.md)。
 
 最终仍需明确用户批准上述**一次离线动态实验及指定 VM 失败紧急关闭**，随后才可生成启用副本、取得一次 Guest 管理员凭据并实际执行。静态通过、构建通过、旧授权或本提案自身均不代表这次运行已经批准。

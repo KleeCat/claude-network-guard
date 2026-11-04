@@ -1,4 +1,12 @@
-## 当前状态（2026-11-04 JST）：完整 V3 Writer 编译、链接及静态检查通过；CI #89 五作业成功
+## 当前状态（2026-11-04 JST）：真实 WFP 单次运行准备及审核材料已完成，尚未运行
+
+- 已补齐实际 Probe 原始输出序列化、严格运行提案、离线证据检查器、默认关闭的 HOST/Guest 入口及纯源码包。来源、范围、完整文件集合及两个入口自身均由哈希绑定；源码包不包含 Writer EXE。
+- [首次离线运行审核请求](A750P0-V3-SINGLE-OFFLINE-RUNTIME-REVIEW-REQUEST-2026-11-04.md)已明确一次 Guest 本地构建、固定 30 次回环调用、动态会话关闭、独立六键观察、失败救援及指定可丢弃 VM 应急关闭；没有自动重跑、重启或检查点恢复。
+- [准备验证记录](A750P0-V3-RUNTIME-PREPARATION-RESULT-2026-11-04.md)列出当前候选、manifest、scope 及 21 文件源码包索引的完整 SHA。[CI #91](https://github.com/KleeCat/claude-network-guard/actions/runs/41764806257) 五作业全部通过：474 项 Python 检查、728 项 C++ 合成用例、13 项无 WFP Windows 进程场景，以及两个 PowerShell 版本的入口/源码包纯检查；不同测试层有重叠。
+- 当前候选 SHA 为 `B9350FB93522C0506823E298FD384581BA5C2836B7AEFF71E0CD861AC8B1CFAA`；仓库 Writer 阻挡保持。云端对象编译与链接继续只做静态检查和清理，不执行 Writer。
+- 实际 WFP 矩阵仍 **0/30**。所有新运行/启用/应急关闭门禁及 A732 均为 `NOT_GRANTED`，生产 **NO_GO**。完整一致记录及退出码 3 也只能支持不可判定结果，PID 归因、地址不匹配分支、硬截止和生产防护仍未证明。
+
+## 历史验证（2026-11-04 JST）：完整 V3 Writer 编译、链接及静态检查通过；CI #89 五作业成功
 
 - 用户批准的云端链接审核已完成，详见[完整结果和产物哈希](A750P0-V3-AUTHORIZED-WRITER-LINK-RESULT-2026-11-04.md)。Writer EXE 未执行、上传或部署，临时源码、对象、EXE 与诊断文本均已删除。
 - [CI #89](https://github.com/KleeCat/claude-network-guard/actions/runs/41760046013) 在 `1c532f8` 上五个作业全部成功：416 项 Python 检查、Windows 28 项链接审核回归，以及既有 723 项 C++ 合成用例和 13 项无 WFP 进程演练通过。Python 驱动和 C++ 用例有重叠。
