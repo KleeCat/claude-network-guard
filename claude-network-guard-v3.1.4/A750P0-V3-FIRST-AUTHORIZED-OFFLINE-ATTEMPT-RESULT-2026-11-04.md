@@ -92,3 +92,17 @@ The read-only extraction observed the exact Off VM and exact AVHDX, required an 
 The missing remote-job detail is a confirmed diagnostic defect in the approved entry. The follow-up source change preserves bounded job state, reason and child-error text before Stop/Remove, with persistence failures separate from the first operation error. It leaves runtime/rescue gates and execution behavior unchanged and is validated using constructed jobs; it does not recover this attempt's lost error details.
 
 Any new proposal package after that script change has a new index identity. The approved package above is retained unchanged as the historical attempted input. A future Guest experiment requires a fresh explicit decision; this failed operation does not authorize a retry. No new Guest execution is performed for the diagnostic fix.
+
+## Diagnostic repair validation
+
+[CI #92](https://github.com/KleeCat/claude-network-guard/actions/runs/41767366578) passed **all five jobs** on `bf4c66982f0e083591e71647dca82b312618fad9`:
+
+- Ubuntu: 353 + 121 = **474 Python checks** and repository/source guards passed.
+- Windows PowerShell 5.1 and PowerShell 7: **13 new fabricated-job/AST diagnostic checks each**, existing HOST closed-gate checks, 40 Guest constructed cases and 6 filesystem package cases each passed. No runtime entry body or VM was accessed by those checks.
+- Existing Windows Python groups of 62 and 86 passed without skips; default-read-only compilation and observer import/manifest checks passed.
+- **728 fabricated C++ cases** and **13 separate WFP-free real Windows process scenarios** passed. These native process scenarios are distinct from the new 13 pure HOST diagnostic cases; Python drivers overlap C++ cases.
+- Previously approved complete Writer object compilation and separate link/PE/import inspection passed. Owned temporary copy/object/executable trees were deleted; CI did not execute a Writer.
+
+The new **blocked** proposal index SHA-256 is `2812E3ACD15842D750CF28CE5763FDA59ABED64265DCCA7061170B3EA1D10D06`, reproduced identically by Windows CI and local generation. It contains the diagnostic fix and is not the historical approved package. Its scope and 17 C++ inputs remain unchanged; all repository runtime/activation/emergency gates remain closed. A future operation using it is not authorized by this result.
+
+The final local read-only state check after code validation again confirmed the exact VM Off, zero adapters, original disk/checkpoint identities and original VM Off, with the VHD not attached. No new Guest session or execution was started for this confirmation.
