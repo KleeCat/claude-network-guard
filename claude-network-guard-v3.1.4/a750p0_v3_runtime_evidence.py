@@ -165,34 +165,48 @@ def review_transcript(content: bytes, exit_code: int) -> dict:
         if len(probes) != 30:
             findings.append("THIRTY_ORDERED_PROBE_ROWS_REQUIRED")
         identities = set()
-        for index, row in enumerate(probes):
-            data = numeric({key: value for key, value in row.items() if key != "output_hex"})
-            invocation = data["invocation"]
-            if invocation != index or invocation >= 30 or data["phase"] != index // 10:
-                raise ValueError("PROBE_ORDER_OR_SCOPE_CHANGED")
-            identity = (data["pid"], data["creation_filetime"])
-            if not 0 < data["pid"] <= 0xFFFFFFFF or not identity[1] or identity in identities or data["started_filetime"] < identity[1] or data["finished_filetime"] < data["started_filetime"]:
-                raise ValueError("PROBE_PROCESS_IDENTITY_OR_INTERVAL_INVALID")
-            identities.add(identity)
-            output = probe_bytes(row)
-            if re.search(rb"\r(?!\n)", output):
-                raise ValueError("PROBE_INVALID_CONTROL_DATA")
-            normalized = output.replace(b"\r\n", b"\n")
-            if normalized.endswith(b"\n"):
-                normalized = normalized[:-1]
-            expected, expected_exit = expected_probe(invocation)
-            if normalized != expected or data["exit"] != expected_exit:
-                raise ValueError("RAW_PROBE_BEHAVIOR_MISMATCH:" + str(invocation))
-            result["validated_probe_rows"] += 1
+        # At most the fixed 30 rows can independently validate. Extra rows
+        # already invalidate the transcript and must not amplify diagnostics.
+        if len(probes) > 30:
+            findings.append("PROBE_ORDER_OR_SCOPE_CHANGED")
+        for index, row in enumerate(probes[:30]):
+            try:
+                data = numeric({key: value for key, value in row.items() if key != "output_hex"})
+                invocation = data["invocation"]
+                if invocation != index or invocation >= 30 or data["phase"] != index // 10:
+                    raise ValueError("PROBE_ORDER_OR_SCOPE_CHANGED")
+                identity = (data["pid"], data["creation_filetime"])
+                if not 0 < data["pid"] <= 0xFFFFFFFF or not identity[1] or identity in identities or data["started_filetime"] < identity[1] or data["finished_filetime"] < data["started_filetime"]:
+                    raise ValueError("PROBE_PROCESS_IDENTITY_OR_INTERVAL_INVALID")
+                identities.add(identity)
+                output = probe_bytes(row)
+                if re.search(rb"\r(?!\n)", output):
+                    raise ValueError("PROBE_INVALID_CONTROL_DATA")
+                normalized = output.replace(b"\r\n", b"\n")
+                if normalized.endswith(b"\n"):
+                    normalized = normalized[:-1]
+                expected, expected_exit = expected_probe(invocation)
+                if normalized != expected or data["exit"] != expected_exit:
+                    raise ValueError("RAW_PROBE_BEHAVIOR_MISMATCH:" + str(invocation))
+                result["validated_probe_rows"] += 1
+            except (ValueError, KeyError) as error:
+                # A bad call cannot certify this row, but it must not hide
+                # independently returned process, recovery or listener errors.
+                findings.append(str(error))
         if set(phases) != {0, 1, 2}:
             findings.append("ALL_THREE_PHASES_REQUIRED")
         for phase, row in phases.items():
-            primary = row.pop("primary")
-            data = numeric(row)
-            if primary or data != {"count": 10, "worker_error": 0, "supervisor_error": 0,
-                                   "cleanup_error": 0, "close_attempted": int(phase == 1),
-                                   "close_completed": int(phase == 1), "close_error": 0, "transaction_abort_error": 0}:
-                findings.append("PHASE_FAILURE_OR_CLOSE_UNVERIFIED:" + str(phase))
+            if phase not in {0, 1, 2}:
+                continue  # The exact phase-set check already rejects this row.
+            try:
+                primary = row["primary"]
+                data = numeric({key: value for key, value in row.items() if key != "primary"})
+                if primary or data != {"count": 10, "worker_error": 0, "supervisor_error": 0,
+                                       "cleanup_error": 0, "close_attempted": int(phase == 1),
+                                       "close_completed": int(phase == 1), "close_error": 0, "transaction_abort_error": 0}:
+                    findings.append("PHASE_FAILURE_OR_CLOSE_UNVERIFIED:" + str(phase))
+            except (ValueError, KeyError) as error:
+                findings.append(str(error))
         required_processes = {"initial", "final", "baseline", "active", "recovered"}
         if not required_processes.issubset(processes) or set(processes) - required_processes - {"existing_events"}:
             findings.append("PROCESS_EVIDENCE_MISSING_OR_UNKNOWN")
@@ -218,13 +232,18 @@ def review_transcript(content: bytes, exit_code: int) -> dict:
         if set(recovery) != expected_recovery_keys or summaries != {"initial": {"engine_returned": 1}, "final": {"engine_returned": 1}}:
             findings.append("BOTH_FRESH_SIX_KEY_OBSERVATIONS_REQUIRED")
         for (name, key), row in recovery.items():
-            if "key" in row:
-                data = numeric(row)
-                index = data["key"]
-                if index >= 6 or data != {"key": index, "attempted": 1, "state": 2, "error": ABSENCE_ERRORS[index], "result_returned": 0}:
-                    findings.append("KEY_ABSENCE_UNVERIFIED:" + name + ":" + key)
-            elif row["attempted"] != "1" or row["error"] != "0":
-                findings.append("RECOVERY_API_FAILURE:" + name + ":" + key)
+            if (name, key) not in expected_recovery_keys:
+                continue  # Unknown rows cannot multiply per-key diagnostics.
+            try:
+                if "key" in row:
+                    data = numeric(row)
+                    index = data["key"]
+                    if index >= 6 or data != {"key": index, "attempted": 1, "state": 2, "error": ABSENCE_ERRORS[index], "result_returned": 0}:
+                        findings.append("KEY_ABSENCE_UNVERIFIED:" + name + ":" + key)
+                elif row["attempted"] != "1" or row["error"] != "0":
+                    findings.append("RECOVERY_API_FAILURE:" + name + ":" + key)
+            except (ValueError, KeyError) as error:
+                findings.append(str(error))
         if set(filters) != {(p, i) for p in range(3) for i in range(4)}:
             findings.append("FILTER_ID_ROWS_INCOMPLETE")
         else:

@@ -80,6 +80,44 @@ class RuntimeEvidenceTests(unittest.TestCase):
         self.assertNotEqual(content, fixture())
         self.assert_rejected(content)
 
+    def test_partial_udp_timeout_retains_independent_listener_failure(self):
+        lines = fixture().splitlines()
+        partial = []
+        for line in lines:
+            if line.startswith(b"A750P0_V3_PROBE "):
+                invocation = int(line.split(b"invocation=", 1)[1].split(b" ", 1)[0])
+                if invocation >= 15:
+                    continue
+                if invocation == 14:
+                    line = line.replace(b"10013".hex().upper().encode(), b"10060".hex().upper().encode())
+            partial.append(line)
+        content = b"\n".join(partial).replace(b"endpoints_released=1", b"endpoints_released=0")
+        result = self.assert_rejected(content, 2)
+        self.assertEqual(result["observed_probe_rows"], 15)
+        self.assertEqual(result["validated_probe_rows"], 14)
+        self.assertTrue({"EXPECTED_EXIT_3_INCONCLUSIVE", "THIRTY_ORDERED_PROBE_ROWS_REQUIRED",
+                         "RAW_PROBE_BEHAVIOR_MISMATCH:14", "LISTENER_CLEANUP_UNVERIFIED"}
+                        .issubset(result["findings"]))
+
+    def test_invalid_individual_values_do_not_hide_other_cleanup_checks(self):
+        content = fixture().replace(b"creation_filetime=10000", b"creation_filetime=invalid", 1)
+        content = content.replace(b"PHASE=0 count=10", b"PHASE=0 count=invalid", 1)
+        content = content.replace(b"key=0 attempted=1 state=2 error=", b"key=0 attempted=1 state=invalid error=", 1)
+        content = content.replace(b"endpoints_released=1", b"endpoints_released=0")
+        result = self.assert_rejected(content)
+        self.assertEqual(result["observed_probe_rows"], 30)
+        self.assertEqual(result["validated_probe_rows"], 29)
+        self.assertEqual(result["findings"].count("NON_CANONICAL_UNSIGNED_INTEGER"), 3)
+        self.assertIn("LISTENER_CLEANUP_UNVERIFIED", result["findings"])
+
+    def test_extra_rows_do_not_amplify_probe_diagnostics(self):
+        original = fixture()
+        row = next(line for line in original.splitlines() if line.startswith(b"A750P0_V3_PROBE "))
+        result = self.assert_rejected(original + (row + b"\n") * 100)
+        self.assertEqual(result["observed_probe_rows"], 130)
+        self.assertEqual(result["validated_probe_rows"], 30)
+        self.assertEqual(result["findings"].count("PROBE_ORDER_OR_SCOPE_CHANGED"), 1)
+
     def test_nontarget_block_or_endpoint_expansion_is_rejected(self):
         for old, new in ((b"CNG_NON_TARGET_RESULT=SUCCESS", b"CNG_NON_TARGET_RESULT=FAILED "),
                          (b"127.0.0.1:7898", b"127.0.0.2:7898")):

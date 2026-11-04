@@ -457,4 +457,215 @@ Write-Output ('A750P0_V3_HOST_POLICY_REAL_INERT_CASES=' + $realCases)
     if ([IO.Directory]::Exists($testDirectory)) { [IO.Directory]::Delete($testDirectory,$true) }
 }
 Write-Host ('A750P0_V3_HOST_POLICY_CONSTRUCTED_CASES=' + $policyCases)
+
+# Already-returned raw bytes must survive emergency containment without another
+# Guest command. These tests use only fresh local text files and fabricated data.
+foreach ($name in @('Get-A750P0V3Hash','Assert-A750P0V3NoReparse','Write-A750P0V3NewJson','Export-A750P0V3InlineTextEvidence')) {
+    $definitions=@($ast.FindAll({param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+    },$true))
+    if ($definitions.Count -ne 1) { throw 'HOST_INLINE_FUNCTION_MISSING' }
+    . ([scriptblock]::Create($definitions[0].Extent.Text))
+}
+$inlineRoot=Join-Path ([IO.Path]::GetTempPath()) ('cng-inline-inert-' + [guid]::NewGuid().ToString('N'))
+$inlineCases=0
+function Get-InertBytesHash {
+    param([byte[]]$Bytes)
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash($Bytes)).Replace('-','') }
+    finally { $sha.Dispose() }
+}
+function New-InertInlineRecord {
+    param([string]$Nonce,[string]$Digest)
+    $names=@('candidate.stdout.txt','candidate.stderr.txt','build.stdout.txt','build.stderr.txt')
+    $files=@(for ($i=0; $i -lt 4; ++$i) {
+        $bytes=[byte[]]@()
+        if ($i -eq 0) { $bytes=[byte[]]@(0,255,254,128,13,10,65,0) }
+        [pscustomobject]@{Name=$names[$i];State='Captured';ObservedBytes=[long]$bytes.Length;CapturedBytes=$bytes.Length
+            CapturedSha256=(Get-InertBytesHash $bytes);ContentBase64=[Convert]::ToBase64String($bytes);Truncated=$false;Error=$null}
+    })
+    [pscustomobject]@{Schema='CNG_A750P0_V3_INLINE_TEXT_EVIDENCE_V1';RunNonce=$Nonce;ScopeDigest=$Digest
+        PerFileLimitBytes=262144;TotalLimitBytes=1048576;TotalCapturedBytes=8;Complete=$true;Files=$files}
+}
+function Invoke-InertInlineCase {
+    param([string]$Case)
+    $caseNonce=[guid]::NewGuid().ToString('N'); $digest='D' * 64
+    $stage=Join-Path $inlineRoot ('CNG-A750P0-V3-Runtime-' + $caseNonce)
+    [IO.Directory]::CreateDirectory($stage) | Out-Null
+    Write-A750P0V3NewJson (Join-Path $stage 'approval-receipt.json') ([pscustomobject]@{RunNonce=$caseNonce;ScopeDigest=$digest})
+    $record=New-InertInlineRecord $caseNonce $digest
+    $expectedSuccess=$Case -cin @('round-trip','max-size','truncated','missing','error','not-observed')
+    switch ($Case) {
+        'max-size' {
+            foreach ($entry in $record.Files) {
+                $bytes=New-Object byte[] 262144; $bytes[0]=255; $bytes[262143]=128
+                $entry.ObservedBytes=[long]$bytes.Length; $entry.CapturedBytes=$bytes.Length
+                $entry.CapturedSha256=Get-InertBytesHash $bytes; $entry.ContentBase64=[Convert]::ToBase64String($bytes)
+            }
+            $record.TotalCapturedBytes=1048576
+        }
+        'truncated' {
+            $bytes=New-Object byte[] 262144; $bytes[0]=255; $bytes[262143]=128
+            $entry=$record.Files[0]; $entry.State='Truncated'; $entry.ObservedBytes=[long]262145
+            $entry.CapturedBytes=262144; $entry.CapturedSha256=Get-InertBytesHash $bytes
+            $entry.ContentBase64=[Convert]::ToBase64String($bytes); $entry.Truncated=$true
+            $record.TotalCapturedBytes=262144; $record.Complete=$false
+        }
+        {$_ -cin @('missing','error','not-observed')} {
+            $selected=@($record.Files[0])
+            if ($Case -ceq 'not-observed') { $selected=@($record.Files) }
+            foreach ($entry in $selected) {
+                $entry.State=switch ($Case) {'missing' {'Missing'} 'error' {'Error'} 'not-observed' {'NotObserved'}}
+                $entry.ObservedBytes=$null; $entry.CapturedBytes=0; $entry.CapturedSha256=$null
+                $entry.ContentBase64=$null; $entry.Truncated=$false
+                if ($Case -ceq 'error') { $entry.Error='INERT_CAPTURE_FAILURE'; $entry.ObservedBytes=[long]5 }
+            }
+            $record.TotalCapturedBytes=0; $record.Complete=$false
+        }
+        'wrong-schema' {$record.Schema='OTHER'}
+        'wrong-nonce' {$record.RunNonce='0' * 32}
+        'wrong-scope' {$record.ScopeDigest='0' * 64}
+        'unknown-envelope-field' {$record | Add-Member NoteProperty Injected 'x'}
+        'unknown-file-field' {$record.Files[0] | Add-Member NoteProperty Path 'C:\outside'}
+        'wrong-limit' {$record.PerFileLimitBytes=262145}
+        'wrong-total-limit' {$record.TotalLimitBytes=2097152}
+        'duplicate-name' {$record.Files[1].Name=$record.Files[0].Name}
+        'path-traversal' {$record.Files[0].Name='..\outside.txt'}
+        'extra-file' {$record.Files=@($record.Files) + $record.Files[0]}
+        'wrong-hash' {$record.Files[0].CapturedSha256='0' * 64}
+        'malformed-base64' {$record.Files[0].ContentBase64='!' * 12}
+        'whitespace-base64' {$record.Files[0].ContentBase64='AP/+gA0KQQA '}
+        'wrong-count' {$record.Files[0].CapturedBytes=7}
+        'oversize' {$record.Files[0].CapturedBytes=262145}
+        'oversize-observed-captured' {$record.Files[0].ObservedBytes=[long]262145}
+        'string-count' {$record.Files[0].CapturedBytes='8'}
+        'boolean-count' {$record.Files[0].CapturedBytes=$true}
+        'boolean-complete' {$record.Complete=1}
+        'boolean-truncated' {$record.Files[0].Truncated='false'}
+        'negative-observed' {$record.Files[0].ObservedBytes=[long]-1}
+        'forged-complete' {$record.Complete=$false}
+        'wrong-total' {$record.TotalCapturedBytes=9}
+        'missing-with-data' {$record.Files[0].State='Missing';$record.Complete=$false}
+        'error-without-message' {$record.Files[0].State='Error';$record.Complete=$false}
+        'mixed-not-observed' {
+            $entry=$record.Files[0];$entry.State='NotObserved';$entry.ObservedBytes=$null;$entry.CapturedBytes=0
+            $entry.CapturedSha256=$null;$entry.ContentBase64=$null;$record.TotalCapturedBytes=0;$record.Complete=$false
+        }
+        'owner-mismatch' {[IO.File]::WriteAllText((Join-Path $stage 'approval-receipt.json'),'{"RunNonce":"wrong","ScopeDigest":"wrong"}')}
+        'destination-exists' {[IO.Directory]::CreateDirectory((Join-Path $stage 'guest-inline-text')) | Out-Null}
+        'reparse-stage' {
+            $backing=$stage + '-backing'
+            [IO.Directory]::Move($stage,$backing)
+            New-Item -ItemType Junction -Path $stage -Target $backing -ErrorAction Stop | Out-Null
+        }
+    }
+    $failed=$false; $result=$null
+    try { $result=Export-A750P0V3InlineTextEvidence $record $stage $caseNonce $digest }
+    catch { $failed=$true }
+    if ($Case -ceq 'reparse-stage') { [IO.Directory]::Delete($stage) }
+    if ($expectedSuccess -eq $failed) { throw ('HOST_INLINE_CASE_UNEXPECTED: ' + $Case) }
+    if ($expectedSuccess) {
+        if (-not $result.Exported -or $result.Complete -ne $record.Complete) { throw 'HOST_INLINE_COMPLETENESS_LOST' }
+        $manifest=Get-Content -LiteralPath (Join-Path $result.Directory 'manifest.json') -Raw | ConvertFrom-Json
+        if ($manifest.TotalCapturedBytes -ne $record.TotalCapturedBytes -or $manifest.Complete -ne $record.Complete -or
+            $manifest.WriterBinariesExported -ne $false -or $manifest.GuestRecontacted -ne $false) {
+            throw 'HOST_INLINE_MANIFEST_FALSE_CLAIM'
+        }
+        foreach ($entry in $record.Files) {
+            $saved=Join-Path $result.Directory $entry.Name
+            if ($entry.State -cin @('Captured','Truncated')) {
+                $raw=[IO.File]::ReadAllBytes($saved)
+                if ([Convert]::ToBase64String($raw) -cne $entry.ContentBase64) { throw 'HOST_INLINE_RAW_BYTES_NOT_PRESERVED' }
+            } elseif (Test-Path -LiteralPath $saved) { throw 'HOST_INLINE_ABSENT_FILE_FABRICATED' }
+        }
+    } elseif ($Case -cne 'destination-exists' -and (Test-Path -LiteralPath (Join-Path $stage 'guest-inline-text'))) {
+        throw 'HOST_INLINE_INVALID_ENVELOPE_WROTE_FILES'
+    }
+}
+try {
+    [IO.Directory]::CreateDirectory($inlineRoot) | Out-Null
+    foreach ($case in @('round-trip','max-size','truncated','missing','error','not-observed',
+        'wrong-schema','wrong-nonce','wrong-scope','unknown-envelope-field','unknown-file-field',
+        'wrong-limit','wrong-total-limit','duplicate-name','path-traversal','extra-file','wrong-hash',
+        'malformed-base64','whitespace-base64','wrong-count','oversize','oversize-observed-captured',
+        'string-count','boolean-count','boolean-complete','boolean-truncated','negative-observed',
+        'forged-complete','wrong-total','missing-with-data','error-without-message','mixed-not-observed',
+        'owner-mismatch','destination-exists','reparse-stage')) {
+        Invoke-InertInlineCase $case; $inlineCases++
+    }
+    $inlineCalls=@($ast.FindAll({param($node)
+        $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Export-A750P0V3InlineTextEvidence'
+    },$true))
+    $guestResultWrites=@($ast.FindAll({param($node)
+        $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Write-A750P0V3NewJson' -and
+        $node.Extent.Text.Contains("'guest-result.json'")
+    },$true))
+    $containmentThrows=@($ast.FindAll({param($node)
+        $node -is [Management.Automation.Language.ThrowStatementAst] -and
+        $node.Extent.Text -ceq "throw 'A750P0_V3_GUEST_CONTAINMENT_UNVERIFIED'"
+    },$true))
+    if ($inlineCalls.Count -ne 1 -or $guestResultWrites.Count -ne 1 -or $containmentThrows.Count -ne 1 -or
+        $inlineCalls[0].Extent.StartOffset -le $guestResultWrites[0].Extent.StartOffset -or
+        $inlineCalls[0].Extent.StartOffset -ge $containmentThrows[0].Extent.StartOffset) {
+        throw 'HOST_INLINE_MUST_SAVE_RETURNED_BYTES_BEFORE_CONTAINMENT'
+    }
+    $inlineCases++
+    $inlineTry=$inlineCalls[0].Parent
+    while ($null -ne $inlineTry -and $inlineTry -isnot [Management.Automation.Language.TryStatementAst]) {$inlineTry=$inlineTry.Parent}
+    if ($null -eq $inlineTry) { throw 'HOST_INLINE_INDEPENDENT_FAILURE_CAPTURE_MISSING' }
+    function Test-InlinePersistenceFailureKeepsPrimary {
+        param([string]$Statement)
+        function Export-A750P0V3InlineTextEvidence { throw 'INERT_INLINE_WRITE_FAILURE' }
+        $result=[pscustomobject]@{RawTextEvidence=$null};$hostStage='C:\inert';$RunNonce='a' * 32;$ScopeDigest='A' * 64
+        $cleanupErrors=New-Object 'System.Collections.Generic.List[string]'
+        $primaryError='ORIGINAL_GUEST_FAILURE';$rescueRequired=$true
+        . ([scriptblock]::Create($Statement))
+        if ($primaryError -cne 'ORIGINAL_GUEST_FAILURE' -or $rescueRequired -ne $true -or $cleanupErrors.Count -ne 1 -or
+            $cleanupErrors[0] -cne 'INLINE_TEXT_EVIDENCE: INERT_INLINE_WRITE_FAILURE') {
+            throw 'HOST_INLINE_FAILURE_REPLACED_PRIMARY'
+        }
+    }
+    Test-InlinePersistenceFailureKeepsPrimary $inlineTry.Extent.Text
+    $inlineCases++
+    # Exercise the actual Guest capture helper and remoting serializer, not a
+    # hand-built lookalike. Only temporary local files and owner records exist.
+    $guestPath=Join-Path $PSScriptRoot 'wfp_lab\A750P0-V3-GUEST-RUNTIME-REVIEW.ps1'
+    $guestTokens=$null; $guestParseErrors=$null
+    $guestAst=[Management.Automation.Language.Parser]::ParseFile($guestPath,[ref]$guestTokens,[ref]$guestParseErrors)
+    if ($guestParseErrors.Count -ne 0) { throw 'HOST_INLINE_GUEST_HELPER_PARSE' }
+    foreach ($name in @('Assert-V3RuntimeLocalPath','Get-V3RuntimeSha256','Get-V3RuntimeRawTextEvidence')) {
+        $definitions=@($guestAst.FindAll({param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+        },$true))
+        if ($definitions.Count -ne 1) { throw 'HOST_INLINE_GUEST_CAPTURE_HELPER_MISSING' }
+        . ([scriptblock]::Create($definitions[0].Extent.Text))
+    }
+    $pairNonce=[guid]::NewGuid().ToString('N');$pairDigest='E' * 64;$pairReference='INERT_INTEROP_ONLY'
+    $guestDirectory=Join-Path $inlineRoot ('CNG-A750P0-V3-Run-' + $pairNonce)
+    $hostDirectory=Join-Path $inlineRoot ('CNG-A750P0-V3-Runtime-' + $pairNonce)
+    [IO.Directory]::CreateDirectory($guestDirectory) | Out-Null
+    [IO.Directory]::CreateDirectory($hostDirectory) | Out-Null
+    $owner=[pscustomobject]@{RunNonce=$pairNonce;ScopeDigest=$pairDigest;ApprovalReference=$pairReference}
+    Write-A750P0V3NewJson (Join-Path $guestDirectory 'owner.json') $owner
+    Write-A750P0V3NewJson (Join-Path $hostDirectory 'approval-receipt.json') $owner
+    $inertRecord=New-InertInlineRecord $pairNonce $pairDigest
+    foreach ($entry in $inertRecord.Files) {
+        [IO.File]::WriteAllBytes((Join-Path $guestDirectory $entry.Name),[Convert]::FromBase64String($entry.ContentBase64))
+    }
+    $captured=Get-V3RuntimeRawTextEvidence $guestDirectory $pairNonce $pairDigest $pairReference $true
+    if (-not $captured.Complete) { throw 'HOST_INLINE_ACTUAL_GUEST_CAPTURE_INCOMPLETE' }
+    $deserialized=[Management.Automation.PSSerializer]::Deserialize([Management.Automation.PSSerializer]::Serialize($captured,16))
+    $persisted=Export-A750P0V3InlineTextEvidence $deserialized $hostDirectory $pairNonce $pairDigest
+    if (-not $persisted.Exported -or -not $persisted.Complete) { throw 'HOST_INLINE_REMOTE_ROUNDTRIP_INCOMPLETE' }
+    foreach ($entry in $inertRecord.Files) {
+        $bytes=[IO.File]::ReadAllBytes((Join-Path $persisted.Directory $entry.Name))
+        if ([Convert]::ToBase64String($bytes) -cne $entry.ContentBase64) { throw 'HOST_INLINE_REMOTE_ROUNDTRIP_RAW_BYTES_CHANGED' }
+    }
+    $inlineCases++
+
+} finally {
+    if ([IO.Directory]::Exists($inlineRoot)) { [IO.Directory]::Delete($inlineRoot,$true) }
+}
+Write-Host ('A750P0_V3_HOST_INLINE_EVIDENCE_CASES=' + $inlineCases)
+
 Write-Host 'A750P0_V3_HOST_PURE_VALIDATORS_AND_PENDING_GATE_PASSED=True'

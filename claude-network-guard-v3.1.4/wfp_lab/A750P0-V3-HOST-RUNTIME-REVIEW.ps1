@@ -14,8 +14,8 @@ if ($RuntimeAuthorization -cne 'GRANTED') { throw 'A750P0_V3_RUNTIME_NOT_GRANTED
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $expectedSharedManifestSha256 = '8B009503F8346547BC8B563B5F8D7B1419FEA3A0925E7D4F783EA23363281F79'
-$expectedRuntimeReviewSha256 = '366F4BA993C52383F92E4160048540B9D3ADD05B2A7F5891419309A7B7EB03ED'
-$expectedScopeDigest = '4E69B30B597ACDFCFAE65D6911E640C9A3BBF69C0946C6E7F9DC7659ECC02ADD'
+$expectedRuntimeReviewSha256 = '01F51FC09F4818B687F2F0F85D7369F8D1AF8751D349DF687D567AD5F33C4F8D'
+$expectedScopeDigest = '7BD9EF3C949E1F3BA085B462AB7448B418B636AF6100F91B3D4D584C52FC28F4'
 # This is a separately reviewed rescue branch, never inferred from a timeout.
 $EmergencyPowerOffAuthorization = 'NOT_GRANTED'
 $vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
@@ -277,6 +277,132 @@ function Get-A750P0V3GuestInvocation {
     }
 }
 
+function Export-A750P0V3InlineTextEvidence {
+    param([object]$Evidence, [string]$Directory, [string]$Nonce, [string]$Digest)
+    Assert-A750P0V3Nonce $Nonce
+    if ($Digest -cnotmatch '^[A-F0-9]{64}$') { throw 'A750P0_V3_INLINE_SCOPE_INVALID' }
+    function Assert-InlineFields {
+        param([object]$Value,[string[]]$Expected)
+        if ($null -eq $Value -or $Value -is [string] -or $Value -is [array] -or
+            ((@($Value.PSObject.Properties.Name | Sort-Object) -join '|') -cne
+             (@($Expected | Sort-Object) -join '|'))) { throw 'A750P0_V3_INLINE_FIELDS' }
+    }
+    function Test-InlineInteger {
+        param([object]$Value)
+        return ($Value -is [int] -or $Value -is [long])
+    }
+    Assert-InlineFields $Evidence @('Schema','RunNonce','ScopeDigest','PerFileLimitBytes','TotalLimitBytes','TotalCapturedBytes','Complete','Files')
+    if ($Evidence.Schema -isnot [string] -or $Evidence.Schema -cne 'CNG_A750P0_V3_INLINE_TEXT_EVIDENCE_V1' -or
+        $Evidence.RunNonce -isnot [string] -or $Evidence.RunNonce -cne $Nonce -or
+        $Evidence.ScopeDigest -isnot [string] -or $Evidence.ScopeDigest -cne $Digest -or
+        -not (Test-InlineInteger $Evidence.PerFileLimitBytes) -or $Evidence.PerFileLimitBytes -ne 262144 -or
+        -not (Test-InlineInteger $Evidence.TotalLimitBytes) -or $Evidence.TotalLimitBytes -ne 1048576 -or
+        -not (Test-InlineInteger $Evidence.TotalCapturedBytes) -or $Evidence.TotalCapturedBytes -lt 0 -or
+        $Evidence.TotalCapturedBytes -gt 1048576 -or $Evidence.Complete -isnot [bool] -or
+        ($Evidence.Files -isnot [array] -and $Evidence.Files -isnot [Collections.IList])) {
+        throw 'A750P0_V3_INLINE_BINDING_OR_LIMITS'
+    }
+    $names=@('candidate.stdout.txt','candidate.stderr.txt','build.stdout.txt','build.stderr.txt')
+    $entries=@($Evidence.Files)
+    if ($entries.Count -ne $names.Count) { throw 'A750P0_V3_INLINE_FILE_SET' }
+    $decoded=New-Object 'System.Collections.Generic.List[object]'
+    $metadata=New-Object 'System.Collections.Generic.List[object]'
+    $incomplete=New-Object 'System.Collections.Generic.List[string]'
+    $total=0L; $allCaptured=$true; $notObserved=0
+    for ($i=0; $i -lt $names.Count; ++$i) {
+        $entry=$entries[$i]
+        Assert-InlineFields $entry @('Name','State','ObservedBytes','CapturedBytes','CapturedSha256','ContentBase64','Truncated','Error')
+        if ($entry.Name -isnot [string] -or $entry.Name -cne $names[$i] -or
+            $entry.State -isnot [string] -or $entry.State -cnotin @('Captured','Truncated','Missing','Error','NotObserved') -or
+            -not (Test-InlineInteger $entry.CapturedBytes) -or $entry.CapturedBytes -lt 0 -or
+            $entry.CapturedBytes -gt 262144 -or $entry.Truncated -isnot [bool]) {
+            throw 'A750P0_V3_INLINE_FILE_IDENTITY_OR_SIZE'
+        }
+        $hasObserved=$null -ne $entry.ObservedBytes
+        if ($hasObserved -and (-not (Test-InlineInteger $entry.ObservedBytes) -or $entry.ObservedBytes -lt 0)) {
+            throw 'A750P0_V3_INLINE_OBSERVED_SIZE'
+        }
+        $bytes=$null
+        if ($entry.State -cin @('Captured','Truncated')) {
+            if (-not $hasObserved -or $entry.CapturedSha256 -isnot [string] -or
+                $entry.CapturedSha256 -cnotmatch '^[A-F0-9]{64}$' -or $entry.ContentBase64 -isnot [string] -or
+                $null -ne $entry.Error -or
+                $entry.ContentBase64.Length -ne (4 * [Math]::Ceiling($entry.CapturedBytes / 3.0))) {
+                throw 'A750P0_V3_INLINE_CAPTURE_SHAPE'
+            }
+            if (($entry.State -ceq 'Captured' -and ($entry.Truncated -or $entry.ObservedBytes -ne $entry.CapturedBytes)) -or
+                ($entry.State -ceq 'Truncated' -and (-not $entry.Truncated -or $entry.ObservedBytes -le 262144 -or $entry.CapturedBytes -ne 262144))) {
+                throw 'A750P0_V3_INLINE_CAPTURE_STATE'
+            }
+            $bytes=[Convert]::FromBase64String($entry.ContentBase64)
+            if ($bytes.Length -ne $entry.CapturedBytes -or [Convert]::ToBase64String($bytes) -cne $entry.ContentBase64) {
+                throw 'A750P0_V3_INLINE_BASE64_LENGTH_OR_CANONICAL'
+            }
+            $sha=[Security.Cryptography.SHA256]::Create()
+            try { $hash=[BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','') }
+            finally { $sha.Dispose() }
+            if ($hash -cne $entry.CapturedSha256) { throw 'A750P0_V3_INLINE_CAPTURE_HASH' }
+            $decoded.Add([pscustomobject]@{Name=$entry.Name;Bytes=$bytes})
+        } else {
+            if ($entry.CapturedBytes -ne 0 -or $null -ne $entry.CapturedSha256 -or
+                $null -ne $entry.ContentBase64 -or $entry.Truncated) { throw 'A750P0_V3_INLINE_ABSENCE_DATA' }
+            if ($entry.State -ceq 'Error') {
+                if ($entry.Error -isnot [string] -or $entry.Error.Length -lt 1 -or $entry.Error.Length -gt 512) {
+                    throw 'A750P0_V3_INLINE_ERROR_SHAPE'
+                }
+            } elseif ($hasObserved -or $null -ne $entry.Error) { throw 'A750P0_V3_INLINE_ABSENCE_STATE' }
+            if ($entry.State -ceq 'NotObserved') { $notObserved++ }
+        }
+        if ($entry.State -cne 'Captured') {
+            $allCaptured=$false
+            $incomplete.Add($entry.Name + '=' + $entry.State)
+        }
+        $total += $entry.CapturedBytes
+        $metadata.Add([pscustomobject]@{Name=$entry.Name;State=$entry.State;ObservedBytes=$entry.ObservedBytes
+            CapturedBytes=$entry.CapturedBytes;CapturedSha256=$entry.CapturedSha256;Truncated=$entry.Truncated;Error=$entry.Error})
+    }
+    if ($total -gt 1048576 -or $total -ne $Evidence.TotalCapturedBytes -or
+        $Evidence.Complete -ne $allCaptured -or ($notObserved -ne 0 -and $notObserved -ne 4)) {
+        throw 'A750P0_V3_INLINE_TOTAL_OR_COMPLETENESS'
+    }
+    # Only this run's pre-existing HOST directory may receive a new fixed child.
+    # Validate the entire envelope before creating files; never contact Guest here.
+    if ($Directory -cnotmatch '^[A-Za-z]:\\' -or $Directory.Substring(2).Contains(':')) {
+        throw 'A750P0_V3_INLINE_HOST_DIRECTORY'
+    }
+    $full=[IO.Path]::GetFullPath($Directory).TrimEnd('\')
+    if (-not [string]::Equals($Directory.TrimEnd('\'),$full,[StringComparison]::OrdinalIgnoreCase) -or
+        [IO.Path]::GetFileName($full) -cne ('CNG-A750P0-V3-Runtime-' + $Nonce)) {
+        throw 'A750P0_V3_INLINE_HOST_DIRECTORY'
+    }
+    Assert-A750P0V3NoReparse $full
+    $receiptPath=Join-Path $full 'approval-receipt.json'
+    Assert-A750P0V3NoReparse $receiptPath
+    $owner=Get-Content -LiteralPath $receiptPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    if ($owner.RunNonce -cne $Nonce -or $owner.ScopeDigest -cne $Digest) { throw 'A750P0_V3_INLINE_HOST_OWNER' }
+    $destination=Join-Path $full 'guest-inline-text'
+    if (Test-Path -LiteralPath $destination) { throw 'A750P0_V3_INLINE_DESTINATION_ALREADY_EXISTS' }
+    New-Item -ItemType Directory -Path $destination -ErrorAction Stop | Out-Null
+    Assert-A750P0V3NoReparse $destination
+    foreach ($entry in $decoded) {
+        $outputPath=Join-Path $destination $entry.Name
+        $stream=[IO.File]::Open($outputPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try { $stream.Write($entry.Bytes,0,$entry.Bytes.Length); $stream.Flush($true) }
+        finally { $stream.Dispose() }
+        $written=Get-Item -LiteralPath $outputPath -ErrorAction Stop
+        $expected=$metadata | Where-Object { $_.Name -ceq $entry.Name }
+        if ($written.Length -ne $expected.CapturedBytes -or
+            (Get-A750P0V3Hash $outputPath) -cne $expected.CapturedSha256) { throw 'A750P0_V3_INLINE_PERSISTED_BYTES' }
+    }
+    Write-A750P0V3NewJson (Join-Path $destination 'manifest.json') ([pscustomobject]@{
+        Schema='CNG_A750P0_V3_HOST_INLINE_TEXT_MANIFEST_V1';RunNonce=$Nonce;ScopeDigest=$Digest
+        PerFileLimitBytes=262144;TotalLimitBytes=1048576;TotalCapturedBytes=$total
+        Complete=$allCaptured;Files=@($metadata.ToArray());ManualRedactionReviewRequired=$true
+        WriterBinariesExported=$false;GuestRecontacted=$false
+    })
+    [pscustomobject]@{Exported=$true;Complete=$allCaptured;Directory=$destination;Incomplete=@($incomplete.ToArray())}
+}
+
 function Get-A750P0V3JobDiagnostic {
     param([object]$Job, [string]$Nonce, [string]$Role)
     Assert-A750P0V3Nonce $Nonce
@@ -506,6 +632,8 @@ $job = $null
 $guestRoot = $null
 $guestEvidenceDirectory = $null
 $evidenceExported = $false
+$rawTextEvidenceExported = $false
+$rawTextEvidenceComplete = $false
 $guestBefore = $null
 $guestAfter = $null
 $hostAfter = $null
@@ -609,6 +737,16 @@ try {
         $result.BuildTimedOut -isnot [bool]) { throw 'A750P0_V3_GUEST_CONTAINMENT_STATUS_UNOBSERVED' }
     $rescueRequired = $result.RescueRequired -or $result.TimedOut -or $result.BuildTimedOut
     Write-A750P0V3NewJson (Join-Path $hostStage 'guest-result.json') $result
+    # These bounded bytes already arrived with the result. Persist them before
+    # containment without another Guest command or a dependency on Guest disks.
+    try {
+        $inline = Export-A750P0V3InlineTextEvidence $result.RawTextEvidence $hostStage $RunNonce $ScopeDigest
+        $rawTextEvidenceExported = $inline.Exported
+        $rawTextEvidenceComplete = $inline.Complete
+        if (-not $inline.Complete) {
+            $cleanupErrors.Add('INLINE_TEXT_EVIDENCE_INCOMPLETE: ' + ($inline.Incomplete -join ','))
+        }
+    } catch { $cleanupErrors.Add('INLINE_TEXT_EVIDENCE: ' + $_.Exception.Message) }
     if ($rescueRequired) { throw 'A750P0_V3_GUEST_CONTAINMENT_UNVERIFIED' }
     Export-A750P0V3TextEvidence $session ([string]$result.EvidenceDirectory) $guestEvidenceDirectory (Join-Path $hostStage 'guest-text-evidence')
     $evidenceExported = $true
@@ -688,6 +826,7 @@ finally {
         RescueRequired=$rescueRequired
         Rescue=$rescueResult; GuestBefore=$guestBefore; GuestAfter=$guestAfter; HostAfter=$hostAfter
         GuestResult=$result; GuestEvidenceDirectory=$guestEvidenceDirectory; TextEvidenceExported=$evidenceExported
+        RawTextEvidenceExported=$rawTextEvidenceExported; RawTextEvidenceComplete=$rawTextEvidenceComplete
         Utc=[DateTime]::UtcNow.ToString('o')
         RuntimeAttributionProved=$false; ProductionAuthorized=$false; AutomaticRetry=$false
     }

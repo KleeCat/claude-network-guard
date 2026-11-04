@@ -19,8 +19,8 @@ if ($RuntimeAuthorization -cne 'GRANTED') {
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ExpectedManifestSha256 = '8B009503F8346547BC8B563B5F8D7B1419FEA3A0925E7D4F783EA23363281F79'
-$ExpectedRuntimeReviewSha256 = '366F4BA993C52383F92E4160048540B9D3ADD05B2A7F5891419309A7B7EB03ED'
-$ExpectedScopeDigest = '4E69B30B597ACDFCFAE65D6911E640C9A3BBF69C0946C6E7F9DC7659ECC02ADD'
+$ExpectedRuntimeReviewSha256 = '01F51FC09F4818B687F2F0F85D7369F8D1AF8751D349DF687D567AD5F33C4F8D'
+$ExpectedScopeDigest = '7BD9EF3C949E1F3BA085B462AB7448B418B636AF6100F91B3D4D584C52FC28F4'
 
 function Get-V3RuntimeSha256 {
     param([byte[]]$Bytes)
@@ -129,6 +129,126 @@ function Write-V3RuntimeNewJson {
     $stream = New-Object IO.FileStream($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
     try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush() }
     finally { $stream.Dispose() }
+}
+
+function Close-V3RuntimeDisposable {
+    param([object]$Value, [string]$Label, [object]$CleanupErrors)
+    if ($null -eq $Value) { return }
+    try { $Value.Dispose() }
+    catch {
+        $message = [string]$_.Exception.Message
+        if ($message.Length -gt 512) { $message = $message.Substring(0,498) + '...[truncated]' }
+        $CleanupErrors.Add($Label + ':' + $message)
+    }
+}
+
+function Get-V3RuntimeRawTextEvidence {
+    param([string]$Directory, [string]$Nonce, [string]$Digest, [string]$Reference, [bool]$OwnedRunCreated)
+    # This small return-channel copy is independent of later full-text export.
+    # Fixed filenames only; never include a binary, arbitrary path or credential.
+    $names = @('candidate.stdout.txt','candidate.stderr.txt','build.stdout.txt','build.stderr.txt')
+    $perFileLimit = 262144
+    $totalLimit = 1048576
+    $files = New-Object 'Collections.Generic.List[object]'
+    foreach ($name in $names) {
+        $files.Add([pscustomobject]@{
+            Name=$name; State='NotObserved'; ObservedBytes=$null; CapturedBytes=0
+            CapturedSha256=$null; ContentBase64=$null; Truncated=$false; Error=$null
+        })
+    }
+    $rootFailure = $null
+    if ($OwnedRunCreated) {
+        try {
+            if ($Nonce -cnotmatch '^[a-f0-9]{32}$' -or $Digest -cnotmatch '^[A-F0-9]{64}$' -or
+                $Reference -cnotmatch '^[A-Za-z0-9][A-Za-z0-9 ._:/#-]{0,159}$') {
+                throw 'V3_RUNTIME_RAW_EVIDENCE_ARGUMENTS'
+            }
+            $full = Assert-V3RuntimeLocalPath $Directory
+            if ([IO.Path]::GetFileName($full) -cne ('CNG-A750P0-V3-Run-' + $Nonce) -or
+                -not (Test-Path -LiteralPath $full -PathType Container)) {
+                throw 'V3_RUNTIME_RAW_EVIDENCE_DIRECTORY'
+            }
+            $ownerPath = Join-Path $full 'owner.json'
+            $null = Assert-V3RuntimeLocalPath $ownerPath
+            $ownerPin = $null
+            $ownerFailure = $null
+            try {
+                $ownerPin = [IO.File]::Open($ownerPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                if ($ownerPin.Length -gt 4096) { throw 'V3_RUNTIME_RAW_EVIDENCE_OWNER_SIZE' }
+                $owner = [IO.File]::ReadAllText($ownerPath) | ConvertFrom-Json -ErrorAction Stop
+                if ($owner.RunNonce -cne $Nonce -or $owner.ScopeDigest -cne $Digest -or
+                    $owner.ApprovalReference -cne $Reference) { throw 'V3_RUNTIME_RAW_EVIDENCE_OWNER_BINDING' }
+            } catch { $ownerFailure = [string]$_.Exception.Message }
+            finally {
+                if ($null -ne $ownerPin) {
+                    try { $ownerPin.Dispose() }
+                    catch {
+                        $ownerFailure = [string]$ownerFailure + '; OWNER_PIN_CLEANUP: ' + [string]$_.Exception.Message
+                    }
+                }
+            }
+            if ($null -ne $ownerFailure) { throw $ownerFailure }
+        } catch { $rootFailure = [string]$_.Exception.Message }
+        if ($null -ne $rootFailure) {
+            if ($rootFailure.Length -gt 512) { $rootFailure = $rootFailure.Substring(0,498) + '...[truncated]' }
+            foreach ($record in $files) { $record.State='Error'; $record.Error=$rootFailure }
+        } else {
+            foreach ($record in $files) {
+                $stream = $null
+                $failure = $null
+                try {
+                    $path = Join-Path $full $record.Name
+                    # Validate local canonical paths and all visible reparse
+                    # ancestors before reading or reporting file absence.
+                    $null = Assert-V3RuntimeLocalPath $path
+                    if (-not (Test-Path -LiteralPath $path)) {
+                        $record.State = 'Missing'
+                    } else {
+                        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                            throw 'V3_RUNTIME_RAW_EVIDENCE_NOT_FILE'
+                        }
+                        $stream = [IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                        $record.ObservedBytes = [long]$stream.Length
+                        $count = [int][Math]::Min([long]$perFileLimit,[long]$stream.Length)
+                        $bytes = New-Object byte[] $count
+                        $offset = 0
+                        while ($offset -lt $count) {
+                            $read = $stream.Read($bytes,$offset,$count - $offset)
+                            if ($read -le 0) { throw 'V3_RUNTIME_RAW_EVIDENCE_SHORT_READ' }
+                            $offset += $read
+                        }
+                        if ($stream.Length -ne $record.ObservedBytes) { throw 'V3_RUNTIME_RAW_EVIDENCE_LENGTH_CHANGED' }
+                        $record.CapturedBytes = $count
+                        $record.CapturedSha256 = Get-V3RuntimeSha256 $bytes
+                        $record.ContentBase64 = [Convert]::ToBase64String($bytes)
+                        $record.Truncated = ($record.ObservedBytes -gt $perFileLimit)
+                        $record.State = $(if ($record.Truncated) { 'Truncated' } else { 'Captured' })
+                    }
+                } catch { $failure = [string]$_.Exception.Message }
+                finally {
+                    if ($null -ne $stream) {
+                        try { $stream.Dispose() }
+                        catch {
+                            $failure = [string]$failure + '; TEXT_PIN_CLEANUP: ' + [string]$_.Exception.Message
+                        }
+                    }
+                }
+                if ($null -ne $failure) {
+                    if ($failure.Length -gt 512) { $failure = $failure.Substring(0,498) + '...[truncated]' }
+                    $record.State='Error'; $record.CapturedBytes=0; $record.CapturedSha256=$null
+                    $record.ContentBase64=$null; $record.Truncated=$false; $record.Error=$failure
+                }
+            }
+        }
+    }
+    $total = 0
+    foreach ($record in $files) { $total += $record.CapturedBytes }
+    [pscustomobject]@{
+        Schema='CNG_A750P0_V3_INLINE_TEXT_EVIDENCE_V1'; RunNonce=$Nonce; ScopeDigest=$Digest
+        PerFileLimitBytes=$perFileLimit; TotalLimitBytes=$totalLimit; TotalCapturedBytes=$total
+        Complete=(@($files | Where-Object { $_.State -cne 'Captured' }).Count -eq 0)
+        Files=@($files.ToArray())
+    }
 }
 
 function Get-V3RuntimeSourceNames {
@@ -543,7 +663,7 @@ try {
             }
         } catch { $rescueRequired = $true; $cleanupErrors.Add('CANDIDATE_CLEANUP:' + [string]$_.Exception.Message) }
     }
-    if ($null -ne $candidatePin) { $candidatePin.Dispose() }
+    Close-V3RuntimeDisposable $candidatePin 'CANDIDATE_PIN_CLEANUP' $cleanupErrors
     if ($null -ne $buildProcess -and $buildStarted) {
         try {
             if (-not $buildProcess.HasExited) {
@@ -567,7 +687,7 @@ try {
                 }
                 $capture[1].Flush()
             } catch { $cleanupErrors.Add($capture[2] + '_PRESERVATION:' + [string]$_.Exception.Message) }
-            finally { $capture[1].Dispose() }
+            finally { Close-V3RuntimeDisposable $capture[1] ($capture[2] + '_STREAM_CLEANUP') $cleanupErrors }
         }
     }
     try { $after = Get-V3RuntimeGuestFacts; Assert-V3RuntimeGuestFacts $after; $postGuardPassed = $true }
@@ -594,8 +714,20 @@ try {
             if ($null -ne $after) { Write-V3RuntimeNewJson (Join-Path $evidenceDirectory 'guest-after.json') $after }
         } catch { $cleanupErrors.Add('OWNED_ARTIFACT_CLEANUP:' + [string]$_.Exception.Message) }
     }
-    if ($null -ne $candidate) { $candidate.Dispose() }
-    if ($null -ne $buildProcess) { $buildProcess.Dispose() }
+    Close-V3RuntimeDisposable $candidate 'CANDIDATE_PROCESS_HANDLE_CLEANUP' $cleanupErrors
+    Close-V3RuntimeDisposable $buildProcess 'BUILD_PROCESS_HANDLE_CLEANUP' $cleanupErrors
+}
+
+# Return bounded raw diagnostics while the Guest is still alive. A forced VM
+# stop can make later filesystem-only evidence unavailable; this copy travels
+# in the same result that HOST already saves before requesting containment.
+$rawTextEvidence = Get-V3RuntimeRawTextEvidence $evidenceDirectory $RunNonce $ScopeDigest $ApprovalReference $ownedRunCreated
+foreach ($record in $rawTextEvidence.Files) {
+    $expected = ($record.Name.StartsWith('candidate.') -and $candidateStarted) -or
+        ($record.Name.StartsWith('build.') -and $buildStarted)
+    if ($record.State -cin @('Error','Truncated') -or ($expected -and $record.State -ceq 'Missing')) {
+        $cleanupErrors.Add('RAW_TEXT_EVIDENCE:' + $record.Name + ':' + $record.State + ':' + [string]$record.Error)
+    }
 }
 
 # The operation driver cannot independently certify the candidate's failed
@@ -611,6 +743,7 @@ $result = [pscustomobject]@{
     RescueRequired = $rescueRequired; ContainmentUnverified = $rescueRequired
     CandidateStarted = $candidateStarted; BuildStarted = $buildStarted
     PrimaryError = $primaryError; CleanupErrors = @($cleanupErrors.ToArray())
+    RawTextEvidence = $rawTextEvidence
     EvidenceDirectory = $evidenceDirectory; ProcessId = $processId; CreationFileTime = $creationFileTime
     ExePath = $exePath; ExeSha256 = $exeHash; PostGuestGuardPassed = $postGuardPassed
     TemporaryExeAndObjectRemoved = $artifactsRemoved

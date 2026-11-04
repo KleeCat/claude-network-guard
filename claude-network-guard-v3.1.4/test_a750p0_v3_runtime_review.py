@@ -137,6 +137,15 @@ class RuntimeReviewTests(unittest.TestCase):
                     "guest_script_execution_policy"].__setitem__(field, value))
         self.assert_rejected(lambda doc: doc["operation_protocol"].pop("guest_script_execution_policy"))
 
+    def test_inline_raw_evidence_scope_cannot_expand_or_claim_missing_complete(self):
+        for field, value in (("files", ["arbitrary.txt"]),
+                             ("per_file_max_bytes", 2097152), ("total_max_bytes", 8388608),
+                             ("encoding", "REENCODED_STRING"), ("hash_scope", "UNCAPTURED_FULL_FILE"),
+                             ("oversize_capture", "SILENT_TRUNCATION"), ("missing_is_complete", True),
+                             ("persist_before_emergency_poweroff", False)):
+            with self.subTest(field=field):
+                self.assert_rejected(lambda doc: doc["operation_protocol"]["inline_text_evidence"].__setitem__(field, value))
+
     def test_vm_checkpoint_and_probe_pins_are_case_specific(self):
         self.assert_rejected(lambda doc: doc["environment"].__setitem__("vm_name", "CNG-WFP-Lab"))
         self.assert_rejected(lambda doc: doc["environment"].__setitem__("baseline_checkpoint_id", "00000000-0000-0000-0000-000000000000"))

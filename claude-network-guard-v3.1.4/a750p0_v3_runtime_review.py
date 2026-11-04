@@ -211,7 +211,14 @@ def validate_review(review: dict, root: Path = ROOT) -> dict:
                                    "restore_previous_process_policy": True,
                                    "verify_effective_policy_after_restore": True,
                                    "persistent_policy_changes_allowed": False,
-                                   "driver_invocation_limit": 1}},
+                                   "driver_invocation_limit": 1},
+                               "inline_text_evidence": {
+                                   "files": ["candidate.stdout.txt", "candidate.stderr.txt",
+                                             "build.stdout.txt", "build.stderr.txt"],
+                                   "per_file_max_bytes": 262144, "total_max_bytes": 1048576,
+                                   "encoding": "BASE64_RAW_BYTES", "hash_scope": "CAPTURED_BYTES_SHA256",
+                                   "oversize_capture": "EXPLICIT_TRUNCATED_PREFIX",
+                                   "missing_is_complete": False, "persist_before_emergency_poweroff": True}},
         "readiness": {"state": STATUS, "static_checks_are_runtime_permission": False,
                       "required_before_execution": REQUIRED_GATES, "operation_package_binding": None},
     }
