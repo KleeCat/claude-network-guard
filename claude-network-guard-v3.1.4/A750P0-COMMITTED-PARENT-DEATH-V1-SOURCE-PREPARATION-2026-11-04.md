@@ -42,3 +42,8 @@ Windows PowerShell 5.1 的 dormant Guest 驱动通过347项构造测试，没有
 首次 [CI #123](https://github.com/KleeCat/claude-network-guard/actions/runs/41865832240) 在 `6e08b5d` 上实际完成三个 MSVC 对象与 PE 的编译链接，WinPS5.1/PS7 驱动各347项通过；随后默认只读对象审查拒绝了 `??_C@_0HB@GPMNIEFP@CNG_COMMITTED_PARENT_DEATH_V1?5d@`。这是完整 dry-run 提示字符串的 MSVC 修饰符号，不能当作已经编译进来的 Writer 分支。该失败记录保留，纯 fixture 按门禁跳过，拥有制品正常删除；尚未据此宣布 Writer 导入或固定帧审核通过。
 
 修正仅为该准确符号加入数据形态验证：完整113字节含 NUL 的提示必须与源码逐字一致；符号必须在初始化、可读、不可写且不可执行的 `.rdata` 内定义，类型必须为数据，存储仅允许 external/static，整个所在节不得有任何重定位。未跳过其他字符串、近似名字、函数、未定义符号、API或分支检查。四项新回归先复现原拒绝，再验证精确接受及错误字节、形态、重定位与隐藏分支的拒绝，Parent 编译/制品两组共111项通过。原生源码、19文件闭包、18文件生产摘要及已准备015的全部绑定保持不变；下一次云端审核仍须独立通过原有导入与 `.pdata` 栈帧门禁。
+
+
+随后 [CI #124](https://github.com/KleeCat/claude-network-guard/actions/runs/41867219821) 在 `cab7697` 上通过准确只读字符串的数据验证，但在最终 PE 的活动 API 审核中拒绝 `_register_thread_local_exe_atexit_callback`。实际 dump 还包含同源的 `_register_onexit_function`；二者都来自 `api-ms-win-crt-runtime-l1-1-0.dll`。保守的 `Reg*` 名称规则在去除前导下划线后误匹配了这两个 CRT 注册函数。首次及第二次失败均保留，未执行 Writer、只读 image、纯 fixture 或 Guest。
+
+修正仅接受上述两个准确名字且来源集合必须恰为该 runtime DLL，分别用于 Writer 和纯 fixture/默认只读的最终链接审查。原四项 kernel CRT 例外保持独立、没有扩大，应用 COFF 中的这两个直接符号、已定义符号及导入 thunk 仍拒绝；错误 DLL、多个来源、近似名及其余 `Reg*` API 也不获例外。两个新回归补齐准入和拒绝，Parent 编译/制品测试共113项通过，并已对CI124实际 readonly导入文本重新执行活动API审查通过。独立171项边界验证中15项准确接受、156项拒绝均符合预期。生产及 `.pdata` 栈帧门禁保持不变，后续云端结果仍待确认。

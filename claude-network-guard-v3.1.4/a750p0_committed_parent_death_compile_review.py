@@ -82,6 +82,13 @@ PURE_FORBIDDEN = re.compile(
 # Actual hosted MSVC /MD CRT startup and failure support adds these imports.
 # They remain forbidden in every application COFF symbol and import thunk.
 PURE_CRT_LINK_IMPORTS = frozenset({"TerminateProcess", "ExitProcess", "GetCurrentProcess", "GetCurrentProcessId"})
+# These CRT lifecycle names also match the conservative normalized Reg* policy.
+# Their exact final-link origins are distinct from the four kernel exceptions;
+# they remain forbidden in application COFF, including definitions and thunks.
+CRT_REGISTRATION_LINK_IMPORTS = frozenset({
+    "_register_thread_local_exe_atexit_callback", "_register_onexit_function",
+})
+CRT_REGISTRATION_DLL = "api-ms-win-crt-runtime-l1-1-0.dll"
 # A default build must compile out the entire Parent/Outer/Sentinel experiment.
 # Imports alone cannot establish that a disconnected local writer branch is gone.
 READONLY_BRANCH_FORBIDDEN = re.compile(
@@ -587,13 +594,16 @@ def import_rows(text, target):
 def activity_imports(text, target, kind):
     """Screen activity in final PE imports after the exact app object passed.
 
-    The four exact imports may be introduced by the hosted CRT. None is allowed
-    in an application-object primary symbol, including local definitions and
-    decorated import thunks. A near name or another DLL never shares the grant.
+    Only the enumerated exact kernel/runtime imports may be introduced by the
+    hosted CRT. None is allowed in an application-object primary symbol,
+    including local definitions and decorated import thunks. A near name or
+    another DLL never shares the grant.
     """
     _, symbols, origins = import_rows(text, target)
     for name in symbols:
         if PURE_FORBIDDEN.match(coff._normalize(name)):
+            if name in CRT_REGISTRATION_LINK_IMPORTS and origins[name] == {CRT_REGISTRATION_DLL}:
+                continue
             if name in PURE_CRT_LINK_IMPORTS and origins[name] <= {"kernel32.dll", "kernelbase.dll"}:
                 continue
             fail(kind.upper() + "_REAL_API_IMPORT:" + name)
@@ -617,6 +627,8 @@ def verify_writer_imports(text, target):
     for name in symbols:
         if linked.FORBIDDEN_IMPORT.fullmatch(name) or WRITER_EXTRA_FORBIDDEN.match(name):
             fail("WRITER_FORBIDDEN_IMPORT:" + name)
+        if name in CRT_REGISTRATION_LINK_IMPORTS and origins[name] == {CRT_REGISTRATION_DLL}:
+            continue
         # Linked dependencies must satisfy the same API policy as application
         # symbols; an absent direct reference does not admit an extra PE import.
         _writer_check_name(name)

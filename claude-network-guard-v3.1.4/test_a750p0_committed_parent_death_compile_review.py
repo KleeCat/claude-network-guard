@@ -536,6 +536,50 @@ class CommittedParentDeathCompileReviewTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT|FIXTURE_REAL_API_IMPORT"):
                 review.verify_imports(pure_imports(target, (name,)), fabricated_exports(), target, "fixture", coff())
 
+    def test_crt_registration_link_imports_require_exact_names_and_runtime_dll(self):
+        self.assertEqual(review.CRT_REGISTRATION_LINK_IMPORTS,
+                         {"_register_thread_local_exe_atexit_callback", "_register_onexit_function"})
+        self.assertEqual(review.CRT_REGISTRATION_DLL, "api-ms-win-crt-runtime-l1-1-0.dll")
+        for name in sorted(review.CRT_REGISTRATION_LINK_IMPORTS):
+            for kind in ("fixture", "readonly"):
+                target = self.destination / ("committed-parent-death-" + kind + ".exe")
+                output = pure_imports(target) + "\n    " + review.CRT_REGISTRATION_DLL + "\n        3C " + name + "\n"
+                with patch.object(review, "CRT_REGISTRATION_LINK_IMPORTS", frozenset()), self.assertRaisesRegex(
+                        ValueError, "REAL_API_IMPORT"):
+                    review.verify_imports(output, fabricated_exports(), target, kind, coff())
+                review.verify_imports(output, fabricated_exports(), target, kind, coff())
+            writer_target = self.destination / (Path(review.CANDIDATE).stem + ".exe")
+            output = writer_imports(writer_target, extra=(name,), wrong_origin=(name, review.CRT_REGISTRATION_DLL))
+            review.verify_writer_imports(output, writer_target)
+            for dll in ("KERNEL32.dll", "KERNELBASE.dll", "ADVAPI32.dll", "MSVCP140.dll",
+                        "api-ms-win-crt-heap-l1-1-0.dll"):
+                with self.subTest(name=name, dll=dll), self.assertRaises(ValueError):
+                    review.verify_writer_imports(writer_imports(writer_target, extra=(name,), wrong_origin=(name, dll)), writer_target)
+                for kind in ("fixture", "readonly"):
+                    target = self.destination / ("committed-parent-death-" + kind + ".exe")
+                    bad = pure_imports(target) + "\n    " + dll + "\n        3C " + name + "\n"
+                    with self.subTest(name=name, dll=dll, kind=kind), self.assertRaises(ValueError):
+                        review.verify_imports(bad, fabricated_exports(), target, kind, coff())
+
+    def test_crt_registration_near_names_thunks_and_direct_object_calls_are_rejected(self):
+        for name in sorted(review.CRT_REGISTRATION_LINK_IMPORTS):
+            for variant in (name.upper(), name + "Ex", name[1:], "__imp_" + name):
+                target = self.destination / (Path(review.CANDIDATE).stem + ".exe")
+                with self.subTest(name=variant), self.assertRaises(ValueError):
+                    review.verify_writer_imports(writer_imports(target, extra=(variant,),
+                        wrong_origin=(variant, review.CRT_REGISTRATION_DLL)), target)
+                for kind in ("fixture", "readonly"):
+                    target = self.destination / ("committed-parent-death-" + kind + ".exe")
+                    output = pure_imports(target) + "\n    " + review.CRT_REGISTRATION_DLL + "\n        3C " + variant + "\n"
+                    with self.subTest(name=variant, kind=kind), self.assertRaises(ValueError):
+                        review.verify_imports(output, fabricated_exports(), target, kind, coff())
+            for symbol in (name, "__imp_" + name):
+                for section in (0, 1):
+                    raw = coff([{"name": symbol, "section": section}])
+                    for checker in (review.verify_writer_object, review.verify_fixture_object, review.verify_readonly_object):
+                        with self.subTest(symbol=symbol, section=section, checker=checker.__name__), self.assertRaises(ValueError):
+                            checker(raw)
+
     def test_fixture_imports_reject_activity_even_with_safe_application_object(self):
         target = self.destination / "committed-parent-death-fixture.exe"
         for name in ("WaitForSingleObject", "Sleep", "CreateFileMappingW", "CreateEventW", "SetEvent", "DuplicateHandle",
