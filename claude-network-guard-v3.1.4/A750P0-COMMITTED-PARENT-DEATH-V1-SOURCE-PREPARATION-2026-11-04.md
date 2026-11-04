@@ -29,7 +29,7 @@ Windows PowerShell 5.1 的 dormant Guest 驱动通过347项构造测试，没有
 
 编译审查保留严格的 `.pdata` 锚点要求。`noinline` 不保证MSVC一定为尾调用或叶函数发出unwind元数据；如果实际编译触发缺失帧拒绝，必须依据真实输出修正源码或补充可验证的分析，不能把未知帧当成零栈。Writer 最终导入同时应用应用对象中的严格禁止规则，仅对准确必需API例外；回归已拒绝 `FwpmCalloutAdd0`、`FwpmConnectionPolicyAdd0`、`CreateRemoteThread` 和 `OpenServiceW` 等额外导入。
 
-本次冻结的完整19文件构造闭包摘要为 `E1C4D85B4AD51C9172573E00D8E66AAE3FA7F8E19E0AB19EDDA918B5D627DD0F`，18文件生产摘要为 `1B78AACC468C0736E2D532216429CF526E7F32F9B21DFBDCC16BCBC6166C73D2`。新增原生文件身份如下：
+初次源码提交 `6e08b5d` 冻结的完整19文件构造闭包摘要为 `E1C4D85B4AD51C9172573E00D8E66AAE3FA7F8E19E0AB19EDDA918B5D627DD0F`，18文件生产摘要为 `1B78AACC468C0736E2D532216429CF526E7F32F9B21DFBDCC16BCBC6166C73D2`。新增原生文件身份如下：
 
 | 文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
@@ -47,3 +47,17 @@ Windows PowerShell 5.1 的 dormant Guest 驱动通过347项构造测试，没有
 随后 [CI #124](https://github.com/KleeCat/claude-network-guard/actions/runs/41867219821) 在 `cab7697` 上通过准确只读字符串的数据验证，但在最终 PE 的活动 API 审核中拒绝 `_register_thread_local_exe_atexit_callback`。实际 dump 还包含同源的 `_register_onexit_function`；二者都来自 `api-ms-win-crt-runtime-l1-1-0.dll`。保守的 `Reg*` 名称规则在去除前导下划线后误匹配了这两个 CRT 注册函数。首次及第二次失败均保留，未执行 Writer、只读 image、纯 fixture 或 Guest。
 
 修正仅接受上述两个准确名字且来源集合必须恰为该 runtime DLL，分别用于 Writer 和纯 fixture/默认只读的最终链接审查。原四项 kernel CRT 例外保持独立、没有扩大，应用 COFF 中的这两个直接符号、已定义符号及导入 thunk 仍拒绝；错误 DLL、多个来源、近似名及其余 `Reg*` API 也不获例外。两个新回归补齐准入和拒绝，Parent 编译/制品测试共113项通过，并已对CI124实际 readonly导入文本重新执行活动API审查通过。独立171项边界验证中15项准确接受、156项拒绝均符合预期。生产及 `.pdata` 栈帧门禁保持不变，后续云端结果仍待确认。
+
+
+第三次 [CI #125](https://github.com/KleeCat/claude-network-guard/actions/runs/41868400704) 在 `42a0afc` 上通过默认只读对象与导入审查，随后严格 Writer COFF 在主要符号记录拒绝 `__WSAFDIsSet`，尚未进行 Writer 固定帧审查。新入口只是通过宏重命名旧 `wmain` 后包含整个冻结 V4；旧入口仍具有外部链接，其旧监听分支使用 `FD_ISSET`。当前失败本身不能证明该符号是否有重定位、是否属于旧分支或是否从实际新 `wmain` 可达，不能据此添加 Winsock 例外。
+
+修正仅在新 Parent `.cpp` 的宏及 include 之前增加 `[[maybe_unused]] static int CngUnusedLegacyV4Entry(int,wchar_t**);`，让后续被重命名的旧定义继承内部链接。未修改任何网络API名称，也未修改冻结15文件、共享安装函数或编译标志。新入口为48427字节、SHA-256 `CE6F0EC0CB4BA9B4B9B34B44E054CF9535D012E465DB0D7FFFD2BB32D0E79245`；独立审查与015原包逐字比较，确认只加入两行说明和该前置声明。是否实际消除了无用旧分支必须由后续MSVC COFF原门禁确认。
+
+原015及其22文件包完整保留，并标为因新源码版本而失效，未执行。新的18生产文件摘要、19文件构造闭包和Guest驱动pin将重新冻结，另准备fresh构建动作；不会覆写或排队旧015。
+
+
+新版本的完整19文件构造闭包为 `99BF485DA340432445DF445DE9168B16DA238C361938823B61C7027D8ECBB030`，18文件生产摘要为 `B2EB69AEBEDFFBB9CD50A58E8817CF88C41C2007024C1E887876C903F4A2D813`。对应Guest驱动仍为33033字节，新SHA-256为 `6CFCC818A319A5E2EF95355C84A7F098AC9AD321743EB205BCAF2DAC2E69FAB9`。新的21文本文件纯测试stage通过WinPS5.1驱动347项；编译/制品Python测试69+51共120项通过。
+
+Writer对象若继续被拒绝，审查器将额外输出最多65536字节的静态诊断JSON：主要禁止符号的准确字段、节属性、全部入向重定位计数及有界来源样本、真实wmain本地代码图状态，另附有界`.drectve`与weak target/search元数据。记录明确不把本地图中的缺边解释成无引用，也不把诊断作为替代接受证据；解析、格式化或stdout失败均保留原拒绝异常。七项新增构造回归覆盖这些失败保持和输出上限。
+
+fresh BuildOnly动作016使用独立nonce `db1ff4790f2f468894e237519b8fc131`，22个文本文件及所有源码和驱动pin重新绑定；动作SHA-256为 `284A2112AB14844A58CC3376125FED66BF7BE7DFD4B3A01E22C32DDFE800EF2F`，operation摘要为 `5EE6E375900FFD645845ED080A061E7708E0CAB4B3B0DEE6879F60F43C8F153A`。动作仅已准备，准确Guest构建与运行仍未执行；旧015没有被覆盖。

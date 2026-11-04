@@ -8,6 +8,7 @@ Nothing here starts a process, invokes a compiler, accesses a Guest or loads PE.
 from __future__ import annotations
 
 import argparse
+import bisect
 import hashlib
 import json
 import os
@@ -39,7 +40,7 @@ SOURCE_MANIFEST = {
     'a750p0_committed_parent_death_v1.hpp': {"sha256": "44524F7C7AA81C3639F87A0748602D03A49DD8BCF5E9610B97F2B0F3FFE1AC48", "bytes": 25387},
     'a750p0_committed_parent_death_v1_test.cpp': {"sha256": "B509FDB8E89E774865EB88A14BFC4D250A87B92E83D46323F978DBE9DCA74291", "bytes": 44711},
     'a750p0_committed_parent_death_v1_windows.hpp': {"sha256": "B60D62CABB412572D86A66A45E2AA56FCADAC22A53809A0EC288390501BC79A5", "bytes": 44163},
-    CANDIDATE: {"sha256": "A6EEDFE7C2D6DD2BC3B3D47242E7AB2CF1A97521A1EDCA828EF25CEE65AD0C97", "bytes": 48201},
+    CANDIDATE: {"sha256": "CE6F0EC0CB4BA9B4B9B34B44E054CF9535D012E465DB0D7FFFD2BB32D0E79245", "bytes": 48427},
     "a750p0_committed_worker_exit_v1.hpp": {"sha256": "75A568504280E31D18172D6A8C5657C7A35F08A06C5FC8A5797BE11B410847AE", "bytes": 13115},
     "a750p0_committed_worker_exit_v1_windows.hpp": {"sha256": "BC12261CA764CFECAE46EE13FAD5FB147202908CC40CFB29F144555E8C88D27C", "bytes": 12039},
 }
@@ -89,6 +90,8 @@ CRT_REGISTRATION_LINK_IMPORTS = frozenset({
     "_register_thread_local_exe_atexit_callback", "_register_onexit_function",
 })
 CRT_REGISTRATION_DLL = "api-ms-win-crt-runtime-l1-1-0.dll"
+WRITER_REJECTION_PREFIX = "COMMITTED_PARENT_DEATH_REJECTED_WRITER_CONTEXT="
+WRITER_REJECTION_MAX_BYTES = 64 * 1024
 # A default build must compile out the entire Parent/Outer/Sentinel experiment.
 # Imports alone cannot establish that a disconnected local writer branch is gone.
 READONLY_BRANCH_FORBIDDEN = re.compile(
@@ -514,6 +517,136 @@ def verify_writer_object(raw: bytes) -> dict:
     }
 
 
+def writer_rejection_diagnostic(raw, error):
+    """Describe a rejected object; this parser supplies no acceptance evidence.
+
+    The local code-reference graph omits indirect calls, data tables, linker
+    directives, weak references and runtime dispatch.  In particular a missing
+    graph edge never establishes that an API or function is unused.
+    """
+    parsed = stack.CompiledFrames(raw)
+    clip = lambda text: text[:200]
+    root = parsed.functions.get("wmain")
+    reachable = reachable_functions(parsed, root) if root is not None else set()
+    forbidden = []
+    for index, symbol in parsed.symbols.items():
+        try:
+            _writer_check_name(symbol[0])
+        except ValueError:
+            forbidden.append((index, symbol))
+    indices = {index for index, _ in forbidden}
+    counts, samples = {}, {}
+    starts = {}
+    for section, value in parsed.aliases:
+        starts.setdefault(section, []).append(value)
+    for offsets in starts.values():
+        offsets.sort()
+    details_truncated = len(str(error)) > 512
+    for section_id, section in enumerate(parsed.sections, 1):
+        for address, (target, kind) in section["relocs"].items():
+            if target not in indices:
+                continue
+            counts[target] = counts.get(target, 0) + 1
+            rows = samples.setdefault(target, [])
+            if len(rows) == 8:
+                details_truncated = True
+                continue
+            details_truncated |= len(section["name"]) > 200
+            offsets = starts.get(section_id, [])
+            preceding = bisect.bisect_right(offsets, address) - 1
+            source = (section_id, offsets[preceding]) if preceding >= 0 else None
+            aliases = parsed.aliases.get(source, [])
+            if len(aliases) > 3 or any(len(name) > 200 for name in aliases):
+                details_truncated = True
+            rows.append({"source_section": section_id, "source_section_name": clip(section["name"]),
+                         "source_section_flags": section["flags"], "offset": address, "type": kind,
+                         "nearest_defined_function_aliases": [clip(name) for name in aliases[:3]],
+                         "nearest_defined_function_offset": None if source is None else source[1],
+                         "source_in_wmain_local_code_graph": source in reachable if root is not None and source is not None else None})
+    rows = []
+    for index, (name, value, section_id, kind, storage) in forbidden[:64]:
+        section = parsed.sections[section_id - 1] if section_id > 0 else None
+        details_truncated |= len(name) > 200 or (section is not None and len(section["name"]) > 200)
+        rows.append({"index": index, "name": clip(name), "value": value, "section": section_id,
+                     "type": kind, "storage": storage,
+                     "section_name": None if section is None else clip(section["name"]),
+                     "section_flags": None if section is None else section["flags"],
+                     "incoming_relocation_count": counts.get(index, 0),
+                     "incoming_relocation_samples": samples.get(index, [])})
+    symbol_pointer = coff._HEADER.unpack_from(raw)[3]
+    weak, weak_count = [], 0
+    for index, (name, _, _, _, storage) in parsed.symbols.items():
+        offset = symbol_pointer + index * 18
+        if storage != 105 or not raw[offset + 17]:
+            continue
+        target, search = struct.unpack_from("<II", raw, offset + 18)
+        weak_count += 1
+        if len(weak) == 32:
+            details_truncated = True
+            continue
+        target_name = parsed.symbols.get(target, ("UNKNOWN_OR_AUXILIARY",))[0]
+        details_truncated |= len(name) > 200 or len(target_name) > 200
+        weak.append({"index": index, "name": clip(name), "target_index": target,
+                     "target_name": clip(target_name), "search": search,
+                     "target_is_forbidden_primary": target in indices})
+    directives, directive_count = [], 0
+    for index, section in enumerate(parsed.sections, 1):
+        if section["name"] != ".drectve":
+            continue
+        directive_count += 1
+        if len(directives) == 4:
+            details_truncated = True
+            continue
+        text = section["data"][:2048].decode("ascii", "backslashreplace")
+        details_truncated |= len(section["data"]) > 2048
+        directives.append({"section": index, "bytes": len(section["data"]),
+                           "sha256": digest(section["data"]), "text": text,
+                           "text_truncated": len(section["data"]) > 2048})
+    return {"schema": "CNG_A750P0_COMMITTED_PARENT_DEATH_REJECTED_WRITER_DIAGNOSTIC_V1",
+            "diagnostic_only": True, "acceptance_policy_changed": False, "images_executed": False,
+            "general_reachability_proved": False,
+            "graph_scope": "LOCAL_CODE_REFERENCES_ONLY_EXCLUDES_INDIRECT_DATA_WEAK_DIRECTIVE_RUNTIME_DISPATCH",
+            "original_rejection": str(error)[:512], "object_sha256": digest(raw), "object_bytes": len(raw),
+            "wmain_local_graph_available": root is not None, "primary_symbol_count": len(parsed.symbols),
+            "forbidden_primary_count": len(forbidden), "forbidden_symbols": rows,
+            "relocation_scan_complete": True, "weak_reference_count": weak_count, "weak_references": weak,
+            "linker_directive_count": directive_count, "linker_directives": directives,
+            "details_truncated": bool(details_truncated or len(forbidden) > 64)}
+
+
+def verify_writer_object_with_diagnostics(raw):
+    """Keep the strict rejection and add at most 64 KiB of explanatory text."""
+    try:
+        return verify_writer_object(raw)
+    except ValueError as error:
+        # Even an unavailable diagnostic, broken stdout or formatting failure
+        # must preserve the original exception and must never continue review.
+        try:
+            try:
+                report = writer_rejection_diagnostic(raw, error)
+            except Exception as diagnostic_error:
+                report = {"schema": "CNG_A750P0_COMMITTED_PARENT_DEATH_REJECTED_WRITER_DIAGNOSTIC_V1",
+                          "diagnostic_only": True, "acceptance_policy_changed": False,
+                          "images_executed": False, "general_reachability_proved": False,
+                          "original_rejection": str(error)[:512],
+                          "diagnostic_error": str(diagnostic_error)[:512], "details_truncated": True}
+            budget = WRITER_REJECTION_MAX_BYTES - len(WRITER_REJECTION_PREFIX) - 1
+            encoded = canonical(report)
+            while len(encoded) > budget:
+                report["details_truncated"] = True
+                for key in ("forbidden_symbols", "weak_references", "linker_directives"):
+                    if report.get(key):
+                        report[key].pop()
+                        break
+                else:
+                    raise ValueError("DIAGNOSTIC_METADATA_BOUND")
+                encoded = canonical(report)
+            print(WRITER_REJECTION_PREFIX + encoded.decode("utf-8"))
+        except Exception:
+            pass
+        raise
+
+
 def verify_fixture_object(raw):
     report = coff.verify_payload_object(raw)
     # The strict ordinary-COFF parser above has validated every primary name.
@@ -777,7 +910,7 @@ def verify_copy(destination, inputs, owner, *, require_outputs):
             verify_fixture_object(object_raw)
             print("COMMITTED_PARENT_DEATH_FIXTURE_COMPILED_STACK_REVIEW=" + json.dumps({"name": executable, **audit_fixture_stack(object_raw, pe_raw)}, sort_keys=True))
         if kind == "writer":
-            verify_writer_object(object_raw)
+            verify_writer_object_with_diagnostics(object_raw)
             print("COMMITTED_PARENT_DEATH_COMPILED_STACK_REVIEW=" + json.dumps(audit_stack(object_raw, pe_raw), sort_keys=True))
         text = v4.bounded_read(destination / import_name, v4.MAX_DUMP_BYTES).decode("utf-8-sig")
         print("COMMITTED_PARENT_DEATH_COMPILED_IDENTITY=" + json.dumps({"name": executable, "kind": kind, "object_sha256": digest(object_raw),

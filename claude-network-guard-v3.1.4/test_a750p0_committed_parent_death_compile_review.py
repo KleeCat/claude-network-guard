@@ -104,6 +104,111 @@ class CommittedParentDeathCompileReviewTests(unittest.TestCase):
             review.verify_copy(self.destination, self.inputs, self.owner, require_outputs=True)
         return output.getvalue()
 
+    def rejected_writer_context(self, raw):
+        with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaises(ValueError) as rejected:
+            review.verify_writer_object_with_diagnostics(raw)
+        line = output.getvalue()
+        self.assertLessEqual(len(line.encode("utf-8")), review.WRITER_REJECTION_MAX_BYTES)
+        self.assertTrue(line.startswith(review.WRITER_REJECTION_PREFIX))
+        return rejected.exception, json.loads(line[len(review.WRITER_REJECTION_PREFIX):])
+
+    def test_rejected_writer_context_keeps_an_unreferenced_primary_forbidden(self):
+        raw = coff([{"name": "__WSAFDIsSet"}])
+        error, context = self.rejected_writer_context(raw)
+        self.assertIn("FORBIDDEN_SYMBOL:__WSAFDIsSet", str(error))
+        self.assertIs(context["diagnostic_only"], True)
+        self.assertIs(context["acceptance_policy_changed"], False)
+        self.assertIs(context["general_reachability_proved"], False)
+        self.assertIs(context["images_executed"], False)
+        self.assertIs(context["wmain_local_graph_available"], False)
+        self.assertEqual(context["forbidden_primary_count"], 1)
+        row = context["forbidden_symbols"][0]
+        self.assertEqual((row["index"], row["name"], row["value"], row["section"], row["type"], row["storage"]),
+                         (0, "__WSAFDIsSet", 0, 0, 0, 2))
+        self.assertEqual(row["incoming_relocation_count"], 0)
+        self.assertEqual(row["incoming_relocation_samples"], [])
+
+    def test_rejected_writer_context_reports_a_live_function_relocation(self):
+        raw = coff([{"name": "wmain", "section": 1, "type": 0x20}, {"name": "__WSAFDIsSet"}],
+                   data=b"\xe8\0\0\0\0\xc3", relocations=((1, 1, 4),))
+        _, context = self.rejected_writer_context(raw)
+        self.assertIs(context["wmain_local_graph_available"], True)
+        row = context["forbidden_symbols"][0]
+        self.assertEqual(row["incoming_relocation_count"], 1)
+        sample = row["incoming_relocation_samples"][0]
+        self.assertEqual((sample["source_section"], sample["source_section_name"], sample["offset"], sample["type"]),
+                         (1, ".text", 1, 4))
+        self.assertEqual(sample["source_section_flags"], 0x60500020)
+        self.assertEqual(sample["nearest_defined_function_aliases"], ["wmain"])
+        self.assertIs(sample["source_in_wmain_local_code_graph"], True)
+        self.assertIs(context["general_reachability_proved"], False)
+
+    def test_rejected_writer_context_keeps_directives_and_weak_references_visible(self):
+        directive = b" /include:__WSAFDIsSet /alternatename:safe=__WSAFDIsSet"
+        raw = coff([{"name": "__WSAFDIsSet"}, {"name": "safeweak", "storage": 105,
+                    "aux": [struct.pack("<II10s", 0, 3, b"\0" * 10)]}],
+                   section_name=".drectve", data=directive, section_flags=0x00100A00)
+        _, context = self.rejected_writer_context(raw)
+        self.assertEqual(context["linker_directive_count"], 1)
+        self.assertEqual(context["linker_directives"][0]["text"], directive.decode("ascii"))
+        self.assertEqual(context["linker_directives"][0]["sha256"], review.digest(directive))
+        self.assertEqual(context["weak_reference_count"], 1)
+        weak = context["weak_references"][0]
+        self.assertEqual((weak["index"], weak["target_index"], weak["search"]), (1, 0, 3))
+        self.assertIs(weak["target_is_forbidden_primary"], True)
+        self.assertEqual(context["forbidden_symbols"][0]["incoming_relocation_count"], 0)
+        self.assertIn("WEAK_DIRECTIVE", context["graph_scope"])
+        self.assertIs(context["general_reachability_proved"], False)
+
+    def test_rejected_writer_context_bounds_and_marks_detail_truncation(self):
+        symbols = [{"name": "wmain", "section": 1, "type": 0x20}] + [
+            {"name": "WSA" + str(index).zfill(3) + "X" * 250} for index in range(96)]
+        relocations = tuple((offset, offset // 8 + 1, 4) for offset in range(512))
+        _, context = self.rejected_writer_context(coff(symbols, data=b"\0" * 512, relocations=relocations))
+        self.assertEqual(context["forbidden_primary_count"], 96)
+        self.assertLess(len(context["forbidden_symbols"]), 64)
+        self.assertGreater(len(context["forbidden_symbols"]), 0)
+        self.assertIs(context["details_truncated"], True)
+        self.assertTrue(all(len(row["name"]) <= 200 for row in context["forbidden_symbols"]))
+
+    def test_rejected_writer_context_preserves_original_error_when_diagnostics_fail(self):
+        original = ValueError("ORIGINAL_REJECTION")
+        with patch.object(review, "verify_writer_object", side_effect=original), \
+                patch.object(review, "writer_rejection_diagnostic", side_effect=RuntimeError("DIAGNOSTIC_PARSE_FAILED")), \
+                contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaises(ValueError) as error:
+            review.verify_writer_object_with_diagnostics(b"fabricated")
+        self.assertIs(error.exception, original)
+        context = json.loads(output.getvalue()[len(review.WRITER_REJECTION_PREFIX):])
+        self.assertEqual(context["original_rejection"], "ORIGINAL_REJECTION")
+        self.assertEqual(context["diagnostic_error"], "DIAGNOSTIC_PARSE_FAILED")
+        self.assertIs(context["details_truncated"], True)
+        with patch.object(review, "verify_writer_object", side_effect=original), \
+                patch("builtins.print", side_effect=OSError("STDOUT_UNAVAILABLE")), self.assertRaises(ValueError) as error:
+            review.verify_writer_object_with_diagnostics(b"fabricated")
+        self.assertIs(error.exception, original)
+        error, context = self.rejected_writer_context(b"x")
+        self.assertIn("HEADER_TRUNCATED", str(error))
+        self.assertIn("OBJECT_BYTES", context["diagnostic_error"])
+
+    def test_rejected_writer_context_is_not_created_after_acceptance(self):
+        raw = coff()
+        with patch.object(review, "writer_rejection_diagnostic") as diagnostic, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(review.verify_writer_object_with_diagnostics(raw), review.verify_writer_object(raw))
+        diagnostic.assert_not_called()
+        self.assertEqual(output.getvalue(), "")
+
+    def test_staged_writer_rejection_emits_context_and_stops_review(self):
+        self.stage()
+        self.outputs()
+        (self.destination / "CNG-WfpLab-A750P0-Committed-Parent-Death-V1.obj").write_bytes(
+            coff([{"name": "__WSAFDIsSet"}]))
+        with contextlib.redirect_stdout(io.StringIO()) as output, self.assertRaisesRegex(
+                ValueError, "FORBIDDEN_SYMBOL:__WSAFDIsSet"):
+            review.verify_copy(self.destination, self.inputs, self.owner, require_outputs=True)
+        self.assertIn(review.WRITER_REJECTION_PREFIX, output.getvalue())
+        self.assertNotIn("COMMITTED_PARENT_DEATH_FIXTURE_COMPILED_STACK_REVIEW=", output.getvalue())
+
     def test_exact_nineteen_file_pins_include_unchanged_thirteen_file_legacy_closure(self):
         self.assertEqual(len(self.inputs), 19)
         self.assertEqual(len(review.v4.SOURCE_MANIFEST), 13)

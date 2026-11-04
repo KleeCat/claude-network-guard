@@ -1,4 +1,7 @@
 // One finite committed-WFP intentional held-Parent death cleanup sample. Frozen sources remain untouched.
+// Give only the unused renamed entry internal linkage, so its legacy listener
+// subtree can be discarded without changing the shared frozen install helpers.
+[[maybe_unused]] static int CngUnusedLegacyV4Entry(int,wchar_t**);
 #define wmain CngUnusedLegacyV4Entry
 #include "CNG-WfpLab-A750P0-Diagnostic-V4.cpp"
 #undef wmain
