@@ -1,5 +1,7 @@
 # 独立 IPv4 地址差异诊断 V1：源码准备
 
+本文件保留准备与构建各阶段的历史状态；后续已完成[首次准确 Guest 实际执行，12/12 行为匹配](A750P0-ADDRESS-DIAGNOSTIC-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)。下文“尚未执行”等表述对应各段当时状态，当前结论以实际结果文件为准。
+
 本实验用于补充旧 30 项矩阵没有实际覆盖的 IPv4 地址条件。第九次 V4 的实际结果仍为严格 28/30；本文件中的新源码和构造检查不能改写那次结果，也不表示新的 Guest 实验已经执行。
 
 ## 实验变量与正控
@@ -59,3 +61,11 @@ Probe 在 connect 前显式 bind `127.0.0.1:0`，立即取得实际源地址及�
 三阶段 fixture 含大量按值 Backend 和 Phase 构造对象。GCC 测得其 main 固定帧为 535296 字节；本次将这些构造对象和副本改为堆存储、三份 Phase 原地初始化后，main 为 6592 字节，1391 项原检查全部保留。Evidence main 原为 26912 字节，无需修改。两组严格 GCC、ASan/UBSan 和 Linux 1 MiB 栈限制均通过；旧 fixture 在 Linux 1 MiB 限制下也通过，因此 Windows 退出原因仍需通过准确 MSVC 后续结果判断，不能只凭 Linux 推断。
 
 现在五个纯 fixture 也必须在执行前检查准确 main 的编译固定帧引用链，并保留 128 KiB 预留、默认 1 MiB PE 栈；不允许提高 /STACK 绕过。执行时逐项保留实际退出码。新增构造检查拒绝无 main 帧和超预算 fixture，地址审核共 39 项。生产 21 源码和已准备工具包的身份均未因此改变。
+
+## 完整云端复验及准确 Guest 工具构建
+
+[CI #118](https://github.com/KleeCat/claude-network-guard/actions/runs/41843180857) 在 e2cf857 上八个作业全部成功。新增地址作业的九份输出通过严格 MSVC 编译、COFF、PE 及导入审核；WinPS5.1 和 PS7 各 327 项构造检查通过。五组原生纯 fixture 分别为 Probe 2068、listener 2530、三阶段 1391、事件关联 599、端点消退 861，实际退出码均为 0。逐项执行前的保守固定帧引用链分别为 44152、520672、163880、48968、27344 字节；准确 Writer 路径最大 800040 字节，均在默认 1 MiB reserve 内另留 128 KiB 余量。实际 Probe 和 Writer 未在云端执行，所有拥有的输出清理成功；栈审核仍不等于完整运行栈上界。
+
+随后在准确零网卡 Guest 完成独立 ToolsBuildOnly，nonce `5d2438628096440a8f0791eaa88ce0bb`。编译命令 exit0，原始捕获完整、Job 空、前后 Guest 守卫通过，两个 Probe 执行次数为 0。HOST 只读审核实际导出的两份对象、PE、导入、原始输出、实际 AppID 字节及生成绑定头，全部通过；没有在 HOST 执行制品。Target EXE SHA-256 为 `9BAF9AAE66479337E5B79ACA375CD089E8A08E48C2E14C6932037B7F483CA504`，NonTarget 为 `553C1ED1C4825D43487AA2A410C97531617C6F1EB0D0C1178B2F1DE66E6C48FD`；绑定头为 `A74F65F9537150AB97FD2B38D6E78C3CEB8C7A82C650ABA1DAE2E55587ECE68F`。Guest API 观察值没有被描述成 HOST 独立重查询，Guest 持久 result 身份与 HOST 返回 JSON 的哈希分别保留。
+
+工具构建正常收尾，准确 VM Off、0 NIC、磁盘及 checkpoint 不变，启动内存从临时 2 GiB 恢复为原 4 GiB，其余五项内存设置逐项相符；没有主错误、清理错误或应急断电。可选编译 helper 的只读锁已释放、二进制身份不变。后续 Writer 使用本次准确工具结果和生成头，在独立构建及静态审核完成后才允许执行。
