@@ -143,6 +143,16 @@ class DiagnosticCoffReviewTests(unittest.TestCase):
         result = review.verify_payload_object(coff(symbols, relocations=[(0, 0, 4)]))
         self.assertEqual(result["undefinedExternalSymbols"], ["fallback", "weak"])
 
+    def test_weak_external_function_type_is_preserved_and_other_types_rejected(self):
+        symbols = [{"name": "weak_function", "storage": 105, "type": 0x20,
+                    "aux": [struct.pack("<II10x", 2, 3)]}, {"name": "fallback"}]
+        result = review.verify_payload_object(coff(symbols, relocations=[(0, 0, 4)]))
+        self.assertEqual(result["undefinedExternalSymbols"], ["fallback", "weak_function"])
+        symbols[0]["type"] = 0x10
+        with self.assertRaisesRegex(ValueError,
+                "WEAK_AUXILIARY_SHAPE:weak_function:section=0:value=0:type=16:storage=105:aux=1:raw="):
+            review.verify_payload_object(coff(symbols))
+
     def test_function_marker_and_line_table_validate(self):
         symbols = [{"name": ".bf", "section": 1, "storage": 101,
                     "aux": [struct.pack("<IH6xIH", 0, 1, 0, 0)]}, {"name": "main", "section": 1}]

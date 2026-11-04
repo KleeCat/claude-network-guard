@@ -292,7 +292,10 @@ def hosted_verify(directory: Path, owner: dict) -> None:
         raise ValueError("DIAGNOSTIC_UNEXPECTED_OUTPUT_SET")
     exports = (directory / "winsock-exports.txt").read_text(encoding="utf-8-sig")
     for name in sorted(OBJECTS):
-        report = coff_review.verify_payload_object((directory / name).read_bytes())
+        try:
+            report = coff_review.verify_payload_object((directory / name).read_bytes())
+        except ValueError as error:
+            raise ValueError("DIAGNOSTIC_PAYLOAD_OBJECT:" + name + ":" + str(error)) from error
         summary = {key: value for key, value in report.items() if not isinstance(value, list)}
         print("DIAGNOSTIC_PAYLOAD_COFF_REVIEW=" + name + ":" + json.dumps(summary, sort_keys=True))
     print("DIAGNOSTIC_APPLICATION_OBJECTS_DENY_PROCESS_CONTROL=True")

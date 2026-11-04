@@ -41,14 +41,16 @@ python -B .\a750p0_diagnostic_source_review.py verify-bundle C:\CDKTemp\CNG-A750
 - 修正本地端口规则后，GCC C++17 严格警告编译通过，Probe 协议 **2839 项纯构造检查**通过。包括五端点成功、异步 TCP、本地关联后的 UDP send/recv 失败拒绝 port 0；早期未绑定失败仍可保留。没有调用 Windows 或网络 API。
 - 端点 portable core **154 项纯构造检查**通过，覆盖所有 TCP 状态、wildcard/PID/scope/非法结构、容量、计数、完整与释放判定。
 - Windows SDK 假查询夹具注入同一个 `ReadTable` 模板，覆盖四种 MIB 行、错误/重试/长度/容量和异常；真实 Windows 编译与计数待 CI。运行前必须通过 PE 导入审核，若 fixture 导入真实 IP Helper 或 Winsock，则拒绝执行，不放宽审核。
-- 新增 **61 项 Python**（28 项源码/导入/工作流，33 项应用 COFF） 源码、范围、文件、包、导入、所有权、reparse 和工作流边界检查通过。
+- 新增 **62 项 Python**（28 项源码/导入/工作流，34 项应用 COFF） 源码、范围、文件、包、导入、所有权、reparse 和工作流边界检查通过。
 - 新增人工触发的 `windows-diagnostic-tools-compile-only` 作业：MSVC `/W4 /WX` 构建三个实际工具，仅检查 PE/导入；先对全部导入审核，再只运行三个纯数据/假查询 fixture；最后删除自有临时目录，不发布工具二进制。实际工具不执行、不访问 Guest，也不修改 WFP 或审计。
 
 [CI #95](https://github.com/KleeCat/claude-network-guard/actions/runs/41793658839) 中两个诊断 Probe 的 MSVC 编译已通过，随后端点工具因缺失 IPv6 SDK 类型声明未通过；未运行实际工具，失败后的自有临时目录已删除。现已补上 `ws2tcpip.h`，重新绑定九源文件审核；没有放宽编译或导入条件。[CI #96](https://github.com/KleeCat/claude-network-guard/actions/runs/41794170108) 三个实际工具均已编译，但假查询 fixture 的重试期望值触发有符号／无符号比较警告，`/W4 /WX` 因此拒绝继续；PE/导入审核及三个 fixture 执行均未开始，自有目录清理成功。现将期望错误码明确为无符号类型，更新审核及 `-v4` 包；完整 Windows 复验与实际 fixture 计数待补齐。
 
 [CI #97](https://github.com/KleeCat/claude-network-guard/actions/runs/41794527783) 的全部诊断工具及夹具严格编译通过，随后静态导入审核以 `DIAGNOSTIC_FORBIDDEN_IMPORT` 拒绝；三个夹具均未执行，自有目录已删除。原错误未给出具体符号，现补充受界的 EXE 名及被拒绝符号诊断，并增加回归检查；拒绝规则仍保持生效。
 
-[CI #98](https://github.com/KleeCat/claude-network-guard/actions/runs/41794824592) 保留了准确的拒绝符号：`probe-target.exe:TerminateProcess`；全部构建通过，夹具未执行，清理通过。新增应用 COFF 符号审核，独立拒绝应用对象中的进程控制、WFP、审计、注册表及外网引用；只有对应应用对象通过后，最终 PE 才允许来自 Kernel32/KernelBase 的这一项链接依赖。其他被禁导入不例外，Winsock/IP Helper 必需项还必须属于准确 DLL。最终 PE 仍有这一项终止导入；应用对象无直接引用及受控链接只能支持“链接引入”，不能定位具体运行库函数或声称最终映像没有该能力。保留编译器默认 `/GS`、NX/ASLR 和严格警告设置，没有为避开依赖关闭保护。本机已通过 33 项 COFF 构造检查及真实 Clang AMD64 COFF 正反例：惰性应用对象通过，直接 `__imp_TerminateProcess` 对象拒绝。实际空节的合法非零原始指针兼容性已修正并回归；临时对象删除，未链接或执行 EXE。相关组合检查共 81 项通过。Windows 对象审核与链接依赖的实际复验结果待补齐。
+[CI #98](https://github.com/KleeCat/claude-network-guard/actions/runs/41794824592) 保留了准确的拒绝符号：`probe-target.exe:TerminateProcess`；全部构建通过，夹具未执行，清理通过。新增应用 COFF 符号审核，独立拒绝应用对象中的进程控制、WFP、审计、注册表及外网引用；只有对应应用对象通过后，最终 PE 才允许来自 Kernel32/KernelBase 的这一项链接依赖。其他被禁导入不例外，Winsock/IP Helper 必需项还必须属于准确 DLL。最终 PE 仍有这一项终止导入；应用对象无直接引用及受控链接只能支持“链接引入”，不能定位具体运行库函数或声称最终映像没有该能力。保留编译器默认 `/GS`、NX/ASLR 和严格警告设置，没有为避开依赖关闭保护。本机已通过 34 项 COFF 构造检查及真实 Clang AMD64 COFF 正反例：惰性应用对象通过，直接 `__imp_TerminateProcess` 对象拒绝。实际空节的合法非零原始指针兼容性已修正并回归；临时对象删除，未链接或执行 EXE。相关组合检查共 82 项通过。Windows 对象审核与链接依赖的实际复验结果待补齐。
+
+[CI #99](https://github.com/KleeCat/claude-network-guard/actions/runs/41796233172) 在应用对象的 weak auxiliary 结构审核处拒绝，未放行最终 PE 或执行夹具，自有目录删除。旧解析器只接受弱外部类型 0；现按 [Microsoft COFF 格式](https://learn.microsoft.com/windows/win32/debug/pe-format) 同时接受普通函数类型 `0x20`，保留未知类型、非法辅助记录及直接禁用引用的拒绝，并增加实际对象名和受界辅助字段诊断。新的 Windows 复验待完成。
 
 既有 [CI #94](https://github.com/KleeCat/claude-network-guard/actions/runs/41791056639) 只证明此前日志留存修复及旧有检查，不代表本页诊断源码已经通过 Windows 验证。
 

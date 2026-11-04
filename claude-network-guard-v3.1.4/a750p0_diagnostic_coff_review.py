@@ -3,6 +3,7 @@
 This checks application-object symbol references, not the provenance of imports
 subsequently added by a linker or its libraries. PE, bigobj and LTCG containers
 are outside this deliberately restricted ordinary-COFF contract.
+Format reference: https://learn.microsoft.com/windows/win32/debug/pe-format
 """
 from __future__ import annotations
 
@@ -172,6 +173,11 @@ def verify_payload_object(raw: bytes) -> dict:
         if storage in {2, 105} and section == 0:
             undefined.append(name)
         aux_bytes = raw[offset + 18:offset + (auxiliary + 1) * 18]
+        def auxiliary_failure(reason: str) -> None:
+            detail = (name[:160] + ":section=" + str(section) + ":value=" + str(value) +
+                      ":type=" + str(symbol_type) + ":storage=" + str(storage) +
+                      ":aux=" + str(auxiliary) + ":raw=" + aux_bytes[:36].hex())
+            _fail(reason + ":" + detail)
         # Reject a forbidden primary record hidden by a forged auxiliary count.
         for aux_offset in range(0, len(aux_bytes), 18):
             try:
@@ -188,11 +194,12 @@ def verify_payload_object(raw: bytes) -> dict:
             if not filename or (separator and padding.strip(b"\0")) or any(byte < 32 for byte in filename):
                 _fail("FILE_AUXILIARY_SHAPE")
         elif storage == 105:
-            if auxiliary != 1 or section or value or symbol_type:
-                _fail("WEAK_AUXILIARY_SHAPE")
+            # A weak external function retains the ordinary function type.
+            if auxiliary != 1 or section or value or symbol_type not in {0, 0x20}:
+                auxiliary_failure("WEAK_AUXILIARY_SHAPE")
             target, search = struct.unpack_from("<II", aux_bytes)
             if search not in {1, 2, 3, 4} or aux_bytes[8:] != b"\0" * 10:
-                _fail("WEAK_AUXILIARY_SHAPE")
+                auxiliary_failure("WEAK_AUXILIARY_SHAPE")
             references.append(target)
         elif auxiliary:
             if auxiliary != 1:
