@@ -1,6 +1,6 @@
 # 已提交过滤器后终止 Supervisor V1：源码准备
 
-此入口准备一个有限的 Supervisor 异常退出清理样本。当前只有源码、纯构造检查和静态外围准备，尚未取得本入口的真实 Guest 构建或运行结果。[Worker exit29 实际样本](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)与[Deadline V1 准备和内存预检记录](A750P0-COMMITTED-DEADLINE-V1-SOURCE-PREPARATION-2026-11-04.md)保留各自结论。
+此入口准备一个有限的 Supervisor 异常退出清理样本。后续已取得[首次准确Guest实际结果](A750P0-COMMITTED-SUPERVISOR-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)：held Supervisor97/Worker0、原始Pending0、正常Job0、新final六键缺席，mandatory独立哨兵存活并正常停止；以下准备和首次CI失败按实际时序保留。[Worker exit29 实际样本](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)与[Deadline V1 准备和内存预检记录](A750P0-COMMITTED-DEADLINE-V1-SOURCE-PREPARATION-2026-11-04.md)保留各自结论。
 
 初始独立 reader 必须确认准确六键缺席。Worker 复用原安装函数，在动态会话中提交并完整回读六键及四个实际 filter ID；新的独立 reader 必须观察对应六键全部 Present、四 ID 一致。父级从实际持有句柄核对身份、创建 FILETIME、镜像、Job 和存活信息，再以唯一 CAS 放行。Worker 发布 acknowledge 和唯一 park mark，保留实际 context 起点及预算，然后固定 Sleep45000，期间不合作检查父级或 Supervisor 存活；若睡眠返回则 ExitProcess28，不能成为接受样本。
 
@@ -25,3 +25,9 @@ fault 路径必须依次从 held handles 观察 Supervisor exit97、Worker 实�
 [CI #121](https://github.com/KleeCat/claude-network-guard/actions/runs/41858202596)的新作业 WinPS5.1及PS7各347项通过，三个实际image均编译/链接成功；Writer实际COFF/PE/import和固定帧审核通过，最大202328字节，Worker198680，独立sentinel dispatch66392，嵌套midpoint145152；纯fixture固定帧42848，均保持默认1048576 reserve和131072未建模余量。
 
 纯fixture尚未执行时，导入审核拦住实际MSVC CRT加入的GetCurrentProcessId（同一导入表还含GetCurrentProcess）。其application COFF真实API符号审核已通过；修正只允许这两项和既有ExitProcess/TerminateProcess四个准确名字从kernel32/kernelbase出现于链接后的PE，application COFF直接引用、import thunk、错误DLL及近似名字仍拒绝。新增回归后47项编译审核和48项制品审核共95项通过。此记录保留首次审核失败，不把它改写为完整CI通过；后续新提交仍须一次完整hosted验证。拥有产物正常删除。
+
+## 修正后的完整hosted验证
+
+[CI #122](https://github.com/KleeCat/claude-network-guard/actions/runs/41858945292)在ccc7350上十一个作业全部成功，首次失败仍保留在#121。Linux三组353/128/473项通过；Windows新增审核380项及另一组93项通过。新作业WinPS5.1和PS7各347项、实际三个MSVC输出的COFF/PE/import及固定帧审核通过，纯fixture2382项运行通过，Writer和默认只读image均未执行，拥有产物清理完成。Writer最大202328、Worker198680、sentinel dispatch66392、嵌套midpoint145152、initial/final140784、sentinel creation136016、纯fixture42848字节，各加131072余量低于默认1048576 reserve；完整运行栈仍未证明。准确Guest动作013在此之后单次排队，后续真实结果单独记录。
+
+准确Guest构建013与执行014随后各单次完成，无主错误、清理错误、应急关机或自动重试，最终Off/0NIC、原磁盘/checkpoint一致、六项内存恢复。全部538数值/布尔字段及384规范GUID字节经独立portable Evidence重建通过，九项突变拒绝；具体held身份、双时钟、kill区间、真实哨兵及原始哈希见首次实际结果。
