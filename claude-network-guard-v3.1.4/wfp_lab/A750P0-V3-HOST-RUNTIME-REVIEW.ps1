@@ -1,0 +1,498 @@
+# Source-only, single-run HOST operation proposal. It has never run a Writer.
+# The first executable guard must remain closed until the exact operation is approved.
+[CmdletBinding()]
+param(
+    [string]$PackageRoot = '',
+    [string]$ExpectedPackageManifestSha256 = '',
+    [string]$ScopeDigest = '',
+    [string]$RunNonce = '',
+    [string]$ApprovalReference = ''
+)
+$RuntimeAuthorization = 'NOT_GRANTED'
+if ($RuntimeAuthorization -cne 'GRANTED') { throw 'A750P0_V3_RUNTIME_NOT_GRANTED' }
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$expectedSharedManifestSha256 = '8B009503F8346547BC8B563B5F8D7B1419FEA3A0925E7D4F783EA23363281F79'
+$expectedRuntimeReviewSha256 = '82C24EB9E7B7F8B3FF8869ADA606851255F3BAA8B3EC484DCCDF676F389223D9'
+$expectedScopeDigest = '23DF74B9F8FE5C07975E1AD8776F407C880ECEB3C89CD93A148151420DD27E56'
+# This is a separately reviewed rescue branch, never inferred from a timeout.
+$EmergencyPowerOffAuthorization = 'NOT_GRANTED'
+$vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
+$expectedDisk = 'D:\Hyper-V\CNG-A7-Disposable-Offline-20261028\Disk\CNG-A7-Disposable-Offline-20261028_842B8615-6AFA-4820-B9CE-032C39EDB1D1.avhdx'
+$baselineCheckpointId = 'b74326b1-bf1c-4b37-9ecb-f1e7fae35b9f'
+$originalCheckpointId = 'ab477f2d-9128-49e1-925b-4986a78e5d5b'
+$hostBudgetSeconds = 420
+$rescueBudgetSeconds = 10
+
+function Assert-A750P0V3Nonce {
+    param([string]$Value)
+    if ($Value -cnotmatch '^[0-9a-f]{32}$') { throw 'A750P0_V3_INVALID_SINGLE_RUN_NONCE' }
+}
+
+function Assert-A750P0V3RelativePath {
+    param([string]$Value)
+    if ([string]::IsNullOrWhiteSpace($Value) -or $Value.Contains('\') -or
+        $Value -cmatch '(^/|//|(^|/)\.\.?(/|$)|[^A-Za-z0-9_./-])') {
+        throw 'A750P0_V3_UNSAFE_PACKAGE_PATH'
+    }
+}
+
+function Get-A750P0V3ExpectedFiles {
+    @(
+        'a750p0_matrix.hpp', 'a750p0_matrix_test.cpp',
+        'a750p0_sixkey_recovery.hpp', 'a750p0_sixkey_recovery_test.cpp',
+        'a750p0_sixkey_recovery_windows.hpp', 'a750p0_sixkey_recovery_windows_compile.cpp',
+        'a750p0_supervised_worker_windows.hpp', 'a750p0_supervised_worker_fixture.cpp',
+        'a750p0_experiment.hpp', 'a750p0_experiment_test.cpp',
+        'a750p0_owned_listener_windows.hpp', 'a750p0_owned_listener_windows_compile.cpp',
+        'a750p0_event_attribution.hpp', 'a750p0_event_attribution_test.cpp',
+        'a750p0_event_attribution_windows.hpp', 'a750p0_event_attribution_windows_compile.cpp',
+        'wfp_lab/CNG-WfpLab-A750P0-CorrectedCandidate-NotReady-V3.cpp',
+        'a750p0_shared_core_manifest.json', 'a750p0_v3_runtime_review.json',
+        'wfp_lab/A750P0-V3-HOST-RUNTIME-REVIEW.ps1',
+        'wfp_lab/A750P0-V3-GUEST-RUNTIME-REVIEW.ps1'
+    )
+}
+
+function Get-A750P0V3Hash {
+    param([string]$Path)
+    (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
+}
+
+function Assert-A750P0V3NoReparse {
+    param([string]$Path)
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    while ($null -ne $item) {
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'A750P0_V3_REPARSE_PATH_REJECTED'
+        }
+        if ($item -is [IO.DirectoryInfo]) { $item = $item.Parent } else { $item = $item.Directory }
+    }
+}
+
+function Assert-A750P0V3InputPackage {
+    param([string]$Root, [string]$IndexHash, [string]$Digest, [string]$DriverPath)
+    if ($IndexHash -cnotmatch '^[A-F0-9]{64}$' -or $Digest -cnotmatch '^[A-F0-9]{64}$') {
+        throw 'A750P0_V3_APPROVED_PACKAGE_IDENTITIES_REQUIRED'
+    }
+    $base = (Get-Item -LiteralPath $Root -Force -ErrorAction Stop).FullName.TrimEnd('\')
+    Assert-A750P0V3NoReparse $base
+    $indexPath = Join-Path $base 'package.json'
+    Assert-A750P0V3NoReparse $indexPath
+    if ((Get-A750P0V3Hash $indexPath) -cne $IndexHash) { throw 'A750P0_V3_PACKAGE_INDEX_HASH' }
+    $index = Get-Content -LiteralPath $indexPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    if ($index.schema -cne 'CNG_A750P0_V3_RUNTIME_SOURCE_BUNDLE_V1' -or
+        $index.scope_digest -cne $Digest) { throw 'A750P0_V3_PACKAGE_SCOPE_BINDING' }
+    $expected = @(Get-A750P0V3ExpectedFiles | Sort-Object)
+    $listed = @($index.files.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object)
+    if (($listed -join '|') -cne ($expected -join '|')) { throw 'A750P0_V3_PACKAGE_INDEX_FILE_SET' }
+    $actual = @(Get-ChildItem -LiteralPath $base -Recurse -File -Force -ErrorAction Stop |
+        ForEach-Object { $_.FullName.Substring($base.Length + 1).Replace('\', '/') } | Sort-Object)
+    $allExpected = @(@($expected) + 'package.json' | Sort-Object)
+    if (($actual -join '|') -cne ($allExpected -join '|')) { throw 'A750P0_V3_PACKAGE_ACTUAL_FILE_SET' }
+    foreach ($item in @(Get-ChildItem -LiteralPath $base -Recurse -Force -ErrorAction Stop)) {
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'A750P0_V3_PACKAGE_REPARSE_ENTRY'
+        }
+    }
+    foreach ($relative in $expected) {
+        Assert-A750P0V3RelativePath $relative
+        $entry = $index.files.PSObject.Properties[$relative].Value
+        if ($entry.sha256 -cnotmatch '^[A-F0-9]{64}$' -or
+            ($entry.bytes -isnot [int] -and $entry.bytes -isnot [long]) -or $entry.bytes -le 0) {
+            throw 'A750P0_V3_PACKAGE_INVALID_IDENTITY'
+        }
+        $path = Join-Path $base $relative.Replace('/', '\')
+        Assert-A750P0V3NoReparse $path
+        if ((Get-Item -LiteralPath $path -ErrorAction Stop).Length -ne $entry.bytes -or
+            (Get-A750P0V3Hash $path) -cne $entry.sha256) { throw 'A750P0_V3_PACKAGE_INPUT_HASH' }
+    }
+    if ((Get-A750P0V3Hash (Join-Path $base 'a750p0_shared_core_manifest.json')) -cne $expectedSharedManifestSha256 -or
+        (Get-A750P0V3Hash (Join-Path $base 'a750p0_v3_runtime_review.json')) -cne $expectedRuntimeReviewSha256) {
+        throw 'A750P0_V3_REVIEW_PIN_MISMATCH'
+    }
+    $selfPin = $index.files.PSObject.Properties['wfp_lab/A750P0-V3-HOST-RUNTIME-REVIEW.ps1'].Value.sha256
+    if ((Get-A750P0V3Hash $DriverPath) -cne $selfPin) { throw 'A750P0_V3_HOST_SCRIPT_NOT_IN_APPROVED_PACKAGE' }
+    [pscustomobject]@{ Root = $base; Index = $index; Files = @($expected) }
+}
+
+function Assert-A750P0V3HostGuard {
+    param([bool]$AllowEmergencyOff = $false)
+    $v = Get-VM -Id $vmId -ErrorAction Stop
+    $disks = @(Get-VMHardDiskDrive -VM $v -ErrorAction Stop)
+    $dvd = @(Get-VMDvdDrive -VM $v -ErrorAction Stop)
+    $snapshots = @(Get-VMSnapshot -VM $v -ErrorAction Stop)
+    $old = Get-VM -Name 'CNG-WFP-Lab' -ErrorAction Stop
+    $oldSnapshots = @(Get-VMSnapshot -VM $old -ErrorAction Stop)
+    $oldSwitches = @(Get-VMNetworkAdapter -VM $old -ErrorAction Stop |
+        Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.SwitchName) })
+    $adapters = @(Get-VMNetworkAdapter -VM $v -ErrorAction Stop)
+    $stateAllowed = [string]$v.State -ceq 'Running' -or
+        ($AllowEmergencyOff -and [string]$v.State -ceq 'Off')
+    if ([string]$v.Id -cne [string]$vmId -or $v.Name -cne 'CNG-A7-Disposable-Offline-20261028' -or
+        -not $stateAllowed -or $adapters.Count -ne 0 -or $disks.Count -ne 1 -or
+        -not [string]::Equals([string]$disks[0].Path, $expectedDisk, [StringComparison]::OrdinalIgnoreCase) -or
+        -not (Test-Path -LiteralPath $expectedDisk -PathType Leaf) -or
+        $dvd.Count -ne 1 -or -not [string]::IsNullOrWhiteSpace([string]$dvd[0].Path) -or
+        $snapshots.Count -ne 1 -or [string]$snapshots[0].Id -cne $baselineCheckpointId -or
+        $snapshots[0].Name -cne 'A7-Clean-Win11-Offline-Baseline' -or
+        [string]$old.State -cne 'Off' -or $oldSnapshots.Count -ne 1 -or
+        [string]$oldSnapshots[0].Id -cne $originalCheckpointId -or $oldSwitches.Count -ne 0) {
+        throw 'A750P0_V3_HOST_ISOLATION_UNVERIFIED'
+    }
+    [pscustomobject]@{
+        Utc = [DateTime]::UtcNow.ToString('o'); VmId = [string]$v.Id
+        State = [string]$v.State; VmAdapters = $adapters.Count
+        Disk = [string]$disks[0].Path; BaselineCheckpointId = [string]$snapshots[0].Id
+        OriginalVmState = [string]$old.State; OriginalCheckpointId = [string]$oldSnapshots[0].Id
+        EmergencyOffAccepted = $AllowEmergencyOff
+    }
+}
+
+function Write-A750P0V3NewJson {
+    param([string]$Path, [object]$Record)
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($Record | ConvertTo-Json -Depth 12) + [Environment]::NewLine)
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+}
+
+function Invoke-A750P0V3ExactParentRescue {
+    param([PSCredential]$Credential, [string]$GuestRoot, [string]$Nonce, [string]$Digest)
+    # An independent HOST process owns connection setup and the second Direct
+    # session, so a blocked Guest cannot block this HOST's ten-second wait.
+    $rescue = Start-Job -ArgumentList $vmId,$Credential,$GuestRoot,$Nonce,$Digest -ScriptBlock {
+        param([guid]$TargetVm, [PSCredential]$GuestCredential, [string]$Root, [string]$Run, [string]$Scope)
+        $ErrorActionPreference = 'Stop'
+        Invoke-Command -VMId $TargetVm -Credential $GuestCredential -ArgumentList $Root,$Run,$Scope -ScriptBlock {
+            param([string]$Root, [string]$Run, [string]$Scope)
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference = 'Stop'
+            $receiptPath = Join-Path $Root 'run-identity.json'
+            $receipt = Get-Content -LiteralPath $receiptPath -Raw -ErrorAction Stop | ConvertFrom-Json
+            $full = [IO.Path]::GetFullPath([string]$receipt.ExePath)
+            $expectedRun = Join-Path (Split-Path -Parent $Root) ('CNG-A750P0-V3-Run-' + $Run)
+            $expectedExe = Join-Path $expectedRun 'CNG-A750P0-Candidate-V3.exe'
+            if ($receipt.RunNonce -cne $Run -or $receipt.ScopeDigest -cne $Scope -or
+                -not [string]::Equals($full,$expectedExe,[StringComparison]::OrdinalIgnoreCase) -or
+                [string]$receipt.ExeSha256 -cnotmatch '^[A-F0-9]{64}$' -or
+                [long]$receipt.ProcessId -le 0 -or [long]$receipt.CreationFileTime -le 0) {
+                throw 'A750P0_V3_RESCUE_RECEIPT_IDENTITY'
+            }
+            $item = Get-Item -LiteralPath $full -Force -ErrorAction Stop
+            while ($null -ne $item) {
+                if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    throw 'A750P0_V3_RESCUE_REPARSE'
+                }
+                if ($item -is [IO.DirectoryInfo]) { $item = $item.Parent } else { $item = $item.Directory }
+            }
+            $process = [Diagnostics.Process]::GetProcessById([int]$receipt.ProcessId)
+            try {
+                # Acquire the process handle before checking creation identity.
+                $null = $process.Handle
+                if ($process.HasExited) { throw 'A750P0_V3_RESCUE_PARENT_ALREADY_EXITED' }
+                if ($process.StartTime.ToUniversalTime().ToFileTimeUtc() -ne [long]$receipt.CreationFileTime -or
+                    -not [string]::Equals([string]$process.MainModule.FileName,$full,[StringComparison]::OrdinalIgnoreCase) -or
+                    (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash -cne $receipt.ExeSha256) {
+                    throw 'A750P0_V3_RESCUE_EXACT_PROCESS_MISMATCH'
+                }
+                $process.Kill()
+                $exited = $process.WaitForExit(3000)
+                [pscustomobject]@{ Attempted = $true; ExactParentStopped = $exited; RunNonce = $Run }
+            } finally { $process.Dispose() }
+        }
+    }
+    try {
+        $done = Wait-Job -Job $rescue -Timeout $rescueBudgetSeconds
+        if ($null -eq $done -or $rescue.State -cne 'Completed') {
+            throw 'A750P0_V3_INDEPENDENT_RESCUE_UNVERIFIED'
+        }
+        $values = @(Receive-Job -Job $rescue -ErrorAction Stop)
+        if ($values.Count -ne 1 -or $values[0].RunNonce -cne $Nonce -or
+            $values[0].ExactParentStopped -ne $true) { throw 'A750P0_V3_EXACT_PARENT_STOP_UNVERIFIED' }
+        $values[0]
+    } finally {
+        # Stopping this HOST job never substitutes for stopping the Guest parent.
+        if ($rescue.State -in @('Running','NotStarted')) { Stop-Job -Job $rescue -ErrorAction SilentlyContinue }
+        Remove-Job -Job $rescue -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-A750P0V3EmergencyContainment {
+    if ($EmergencyPowerOffAuthorization -ceq 'GRANTED') {
+        $null = Assert-A750P0V3HostGuard
+        $target = Get-VM -Id $vmId -ErrorAction Stop
+        Stop-VM -VM $target -TurnOff -Force -Confirm:$false -ErrorAction Stop
+        if ([string](Get-VM -Id $vmId -ErrorAction Stop).State -cne 'Off') {
+            throw 'A750P0_V3_EMERGENCY_VM_OFF_UNVERIFIED'
+        }
+        return $true
+    }
+    throw 'A750P0_V3_EMERGENCY_POWER_OFF_NOT_GRANTED_OPERATOR_REQUIRED'
+}
+
+function Export-A750P0V3TextEvidence {
+    param([object]$Session, [string]$Directory, [string]$ExpectedDirectory, [string]$Destination)
+    if (-not [string]::Equals([IO.Path]::GetFullPath($Directory),$ExpectedDirectory,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'A750P0_V3_EVIDENCE_DIRECTORY_IDENTITY'
+    }
+    $listing = @(Invoke-Command -Session $Session -ArgumentList $ExpectedDirectory -ErrorAction Stop -ScriptBlock {
+        param([string]$Root)
+        $base = (Get-Item -LiteralPath $Root -Force -ErrorAction Stop).FullName.TrimEnd('\')
+        $rootItem = Get-Item -LiteralPath $base -Force -ErrorAction Stop
+        if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'A750P0_V3_EVIDENCE_ROOT_REPARSE'
+        }
+        $files = @(Get-ChildItem -LiteralPath $base -Recurse -File -Force -ErrorAction Stop |
+            Where-Object { $_.Extension -in @('.json','.txt','.log') })
+        if ($files.Count -gt 64) { throw 'A750P0_V3_EVIDENCE_FILE_COUNT' }
+        [long]$total = 0
+        foreach ($file in $files) {
+            $item = $file
+            while ($null -ne $item) {
+                if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    throw 'A750P0_V3_EVIDENCE_REPARSE'
+                }
+                if ($item -is [IO.DirectoryInfo]) { $item = $item.Parent } else { $item = $item.Directory }
+            }
+            $relative = $file.FullName.Substring($base.Length + 1)
+            if ($relative -cmatch '(^\\|(^|\\)\.\.?($|\\)|[^A-Za-z0-9_.\\-])' -or $file.Length -gt 2097152) {
+                throw 'A750P0_V3_EVIDENCE_PATH_OR_SIZE'
+            }
+            $total += $file.Length
+            if ($total -gt 16777216) { throw 'A750P0_V3_EVIDENCE_TOTAL_SIZE' }
+            [pscustomobject]@{ Relative=$relative; Bytes=[long]$file.Length
+                SHA256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToUpperInvariant() }
+        }
+    })
+    New-Item -ItemType Directory -Path $Destination -ErrorAction Stop | Out-Null
+    foreach ($file in $listing) {
+        $source = Join-Path $ExpectedDirectory ([string]$file.Relative)
+        $target = Join-Path $Destination ([string]$file.Relative)
+        $parent = Split-Path -Parent $target
+        if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -ErrorAction Stop | Out-Null }
+        Copy-Item -LiteralPath $source -Destination $target -FromSession $Session -ErrorAction Stop
+        if ((Get-Item -LiteralPath $target).Length -ne $file.Bytes -or (Get-A750P0V3Hash $target) -cne $file.SHA256) {
+            throw 'A750P0_V3_EXPORTED_EVIDENCE_HASH'
+        }
+    }
+    Write-A750P0V3NewJson (Join-Path $Destination 'export-manifest.json') ([ordered]@{
+        Files=@($listing); ManualRedactionReviewRequired=$true; WriterBinariesExported=$false
+    })
+}
+
+Assert-A750P0V3Nonce $RunNonce
+if ($ScopeDigest -cne $expectedScopeDigest -or $expectedScopeDigest -cnotmatch '^[A-F0-9]{64}$' -or
+    $expectedSharedManifestSha256 -cnotmatch '^[A-F0-9]{64}$' -or
+    $expectedRuntimeReviewSha256 -cnotmatch '^[A-F0-9]{64}$' -or
+    [string]::IsNullOrWhiteSpace($ApprovalReference)) { throw 'A750P0_V3_EXACT_REVIEW_AND_APPROVAL_REFERENCE_REQUIRED' }
+$package = Assert-A750P0V3InputPackage $PackageRoot $ExpectedPackageManifestSha256 $ScopeDigest $PSCommandPath
+Import-Module Hyper-V -ErrorAction Stop
+$hostBefore = Assert-A750P0V3HostGuard
+$hostStage = Join-Path 'D:\VSBT22' ('CNG-A750P0-V3-Runtime-' + $RunNonce)
+if (Test-Path -LiteralPath $hostStage) { throw 'A750P0_V3_RUN_NONCE_ALREADY_CONSUMED' }
+New-Item -ItemType Directory -Path $hostStage -ErrorAction Stop | Out-Null
+Write-A750P0V3NewJson (Join-Path $hostStage 'approval-receipt.json') ([ordered]@{
+    RunNonce = $RunNonce; ScopeDigest = $ScopeDigest; ApprovalReference = $ApprovalReference
+    PackageManifestSha256 = $ExpectedPackageManifestSha256; HostBefore = $hostBefore
+    Utc = [DateTime]::UtcNow.ToString('o'); ProductionAuthorized = $false
+})
+
+$credential = $null
+$session = $null
+$job = $null
+$guestRoot = $null
+$guestEvidenceDirectory = $null
+$evidenceExported = $false
+$guestBefore = $null
+$guestAfter = $null
+$hostAfter = $null
+$result = $null
+$primaryError = $null
+$cleanupErrors = New-Object 'System.Collections.Generic.List[string]'
+$timedOut = $false
+$emergencyOff = $false
+$rescueRequired = $false
+$rescueResult = $null
+$guestAccessed = $false
+try {
+    $credential = Get-Credential -Message 'Approved single-run offline disposable Guest administrator'
+    if ($null -eq $credential) { throw 'A750P0_V3_CREDENTIAL_CANCELLED' }
+    $session = New-PSSession -VMId $vmId -Credential $credential -ErrorAction Stop
+    $guestAccessed = $true
+    $guestBefore = Invoke-Command -Session $session -ErrorAction Stop -ScriptBlock {
+        Set-StrictMode -Version Latest
+        $ErrorActionPreference = 'Stop'
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+        $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
+        $physical = @(Get-NetAdapter -Physical -ErrorAction Stop)
+        $paths = @(
+            (Join-Path $env:LOCALAPPDATA 'CNG-A750-ReadOnlyBuild\CNG-LabProbe.exe'),
+            (Join-Path $env:LOCALAPPDATA 'CNG-A750L-NonTarget-L1\CNG-NonTargetProbe.exe')
+        )
+        $expected = @('9503769FCE1E431E0DBA804389A8A734C2FB8C4C259599BDDABD9EE1ED7FB2AF',
+            'E615B3AA76408AD615E067B7185A73AEE75269F51BA77E40F547FFAC1C4836AE')
+        if ($env:COMPUTERNAME -cne 'DESKTOP-PKUS0NG' -or [Environment]::OSVersion.Version.Build -ne 26300 -or
+            $cs.Manufacturer -cne 'Microsoft Corporation' -or $cs.Model -cne 'Virtual Machine' -or
+            $physical.Count -ne 0 -or [TimeZoneInfo]::Local.Id -cne 'China Standard Time' -or
+            -not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'A750P0_V3_GUEST_PREFLIGHT_IDENTITY'
+        }
+        for ($i = 0; $i -lt 2; ++$i) {
+            if ((Get-FileHash -LiteralPath $paths[$i] -Algorithm SHA256).Hash -cne $expected[$i]) {
+                throw 'A750P0_V3_GUEST_PROBE_HASH'
+            }
+        }
+        [pscustomobject]@{ ComputerName = $env:COMPUTERNAME; Build = [Environment]::OSVersion.Version.Build
+            PhysicalNICs = $physical.Count; LocalAppData = $env:LOCALAPPDATA; TimeZone = [TimeZoneInfo]::Local.Id
+            Utc = [DateTime]::UtcNow.ToString('o'); LocalTime = [DateTimeOffset]::Now.ToString('o')
+            TargetSha256 = $expected[0]; NonTargetSha256 = $expected[1] }
+    }
+    $guestRoot = Join-Path ([string]$guestBefore.LocalAppData) ('CNG-A750P0-V3-Package-' + $RunNonce)
+    $guestEvidenceDirectory = Join-Path ([string]$guestBefore.LocalAppData) ('CNG-A750P0-V3-Run-' + $RunNonce)
+    Invoke-Command -Session $session -ArgumentList $guestRoot,$RunNonce,$ScopeDigest -ErrorAction Stop -ScriptBlock {
+        param([string]$Root, [string]$Nonce, [string]$Digest)
+        if (Test-Path -LiteralPath $Root) { throw 'A750P0_V3_GUEST_NONCE_ALREADY_USED' }
+        New-Item -ItemType Directory -Path $Root -ErrorAction Stop | Out-Null
+        # Ownership is separate from the source bundle's exact indexed file set.
+        $marker = Join-Path (Split-Path -Parent $Root) ('CNG-A750P0-V3-Consumed-' + $Nonce + '.json')
+        $stream = [IO.File]::Open($marker,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try {
+            $bytes = [Text.Encoding]::UTF8.GetBytes((@{RunNonce=$Nonce;ScopeDigest=$Digest}|ConvertTo-Json))
+            $stream.Write($bytes,0,$bytes.Length)
+        } finally { $stream.Dispose() }
+    } | Out-Null
+    foreach ($relative in @($package.Files) + 'package.json') {
+        $source = Join-Path $package.Root $relative.Replace('/', '\')
+        $destination = Join-Path $guestRoot $relative.Replace('/', '\')
+        $parent = Split-Path -Parent $destination
+        Invoke-Command -Session $session -ArgumentList $parent -ErrorAction Stop -ScriptBlock {
+            param([string]$Path)
+            if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -ErrorAction Stop | Out-Null }
+        } | Out-Null
+        Copy-Item -LiteralPath $source -Destination $destination -ToSession $session -ErrorAction Stop
+        $copied = Invoke-Command -Session $session -ArgumentList $destination -ErrorAction Stop -ScriptBlock {
+            param([string]$Path)
+            (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToUpperInvariant()
+        }
+        if ($copied -cne (Get-A750P0V3Hash $source)) { throw 'A750P0_V3_GUEST_SOURCE_TRANSFER_HASH' }
+    }
+    # Check the local inputs again after transfer, before any Guest build can start.
+    $null = Assert-A750P0V3InputPackage $PackageRoot $ExpectedPackageManifestSha256 $ScopeDigest $PSCommandPath
+    $driver = Join-Path $guestRoot 'wfp_lab\A750P0-V3-GUEST-RUNTIME-REVIEW.ps1'
+    # The result must positively report containment; a broken remoting job or
+    # malformed result cannot silently clear this conservative initial state.
+    $rescueRequired = $true
+    $job = Invoke-Command -Session $session -AsJob -ArgumentList $driver,$guestRoot,$RunNonce,$ScopeDigest,$ApprovalReference,$ExpectedPackageManifestSha256 -ScriptBlock {
+        param([string]$Driver, [string]$Root, [string]$Nonce, [string]$Digest, [string]$Reference, [string]$IndexHash)
+        & $Driver -PackageRoot $Root -RunNonce $Nonce -ScopeDigest $Digest -ApprovalReference $Reference -ExpectedPackageManifestSha256 $IndexHash
+    }
+    $done = Wait-Job -Job $job -Timeout $hostBudgetSeconds
+    if ($null -eq $done) {
+        $timedOut = $true
+        $primaryError = 'A750P0_V3_HOST_OPERATION_TIMEOUT_NO_RETRY'
+        try { $rescueResult = Invoke-A750P0V3ExactParentRescue $credential $guestRoot $RunNonce $ScopeDigest }
+        catch { $cleanupErrors.Add('EXACT_PARENT_RESCUE: ' + $_.Exception.Message) }
+        # Parent exit alone is not an independently observed empty Job or fresh
+        # six-key recovery. A timeout never turns into a successful experiment.
+        $cleanupErrors.Add('TIMEOUT_RECOVERY_UNVERIFIED')
+        throw 'A750P0_V3_HOST_OPERATION_TIMEOUT_NO_RETRY'
+    }
+    if ($job.State -cne 'Completed') { throw 'A750P0_V3_GUEST_OPERATION_JOB_FAILED' }
+    $returned = @(Receive-Job -Job $job -ErrorAction Stop)
+    if ($returned.Count -ne 1 -or $returned[0].RunNonce -cne $RunNonce -or
+        $returned[0].ScopeDigest -cne $ScopeDigest) { throw 'A750P0_V3_GUEST_RESULT_BINDING' }
+    $result = $returned[0]
+    if ($result.Schema -cne 'CNG_A750P0_V3_GUEST_OPERATION_RESULT_V1' -or
+        $result.RescueRequired -isnot [bool] -or $result.TimedOut -isnot [bool] -or
+        $result.BuildTimedOut -isnot [bool]) { throw 'A750P0_V3_GUEST_CONTAINMENT_STATUS_UNOBSERVED' }
+    $rescueRequired = $result.RescueRequired -or $result.TimedOut -or $result.BuildTimedOut
+    Write-A750P0V3NewJson (Join-Path $hostStage 'guest-result.json') $result
+    if ($rescueRequired) { throw 'A750P0_V3_GUEST_CONTAINMENT_UNVERIFIED' }
+    Export-A750P0V3TextEvidence $session ([string]$result.EvidenceDirectory) $guestEvidenceDirectory (Join-Path $hostStage 'guest-text-evidence')
+    $evidenceExported = $true
+    if ($result.Schema -cne 'CNG_A750P0_V3_GUEST_OPERATION_RESULT_V1' -or
+        $result.TimedOut -ne $false -or $result.BuildTimedOut -ne $false -or
+        $null -ne $result.PrimaryError -or @($result.CleanupErrors).Count -ne 0 -or
+        $result.ExitCode -ne 3 -or $result.PostGuestGuardPassed -ne $true -or
+        $result.ProductionAuthorized -ne $false) { throw 'A750P0_V3_GUEST_REPORTED_FAILURE_OR_INCOMPLETE_OPERATION' }
+    # Exit 3 is only the candidate's INCONCLUSIVE outcome. An offline evidence
+    # verifier must review its raw records; this launcher never reports approval.
+} catch { if ($null -eq $primaryError) { $primaryError = $_.Exception.Message } }
+finally {
+    if ($rescueRequired) {
+        $cleanupErrors.Add('GUEST_PROCESS_OR_BUILD_SUBTREE_CONTAINMENT_UNVERIFIED')
+        if ($null -eq $rescueResult -and -not $timedOut) {
+            try { $rescueResult = Invoke-A750P0V3ExactParentRescue $credential $guestRoot $RunNonce $ScopeDigest }
+            catch { $cleanupErrors.Add('EXACT_PARENT_RESCUE: ' + $_.Exception.Message) }
+        }
+        try { $emergencyOff = Invoke-A750P0V3EmergencyContainment }
+        catch { $cleanupErrors.Add('EMERGENCY_CONTAINMENT: ' + $_.Exception.Message) }
+    }
+    # Preserve bounded text evidence on failure too. There is no broad directory
+    # copy, executable export, destructive rollback or automatic retry.
+    if (-not $evidenceExported -and $null -ne $session -and -not $emergencyOff -and
+        -not [string]::IsNullOrWhiteSpace($guestEvidenceDirectory) -and -not $rescueRequired) {
+        try {
+            Export-A750P0V3TextEvidence $session $guestEvidenceDirectory $guestEvidenceDirectory (Join-Path $hostStage 'guest-text-evidence')
+            $evidenceExported = $true
+        } catch { $cleanupErrors.Add('TEXT_EVIDENCE_EXPORT: ' + $_.Exception.Message) }
+    }
+    if ($guestAccessed -and -not $emergencyOff) {
+        try {
+            $guestAfterJob = Invoke-Command -VMId $vmId -Credential $credential -AsJob -ScriptBlock {
+                $physical = @(Get-NetAdapter -Physical -ErrorAction Stop)
+                if ($env:COMPUTERNAME -cne 'DESKTOP-PKUS0NG' -or $physical.Count -ne 0 -or
+                    [Environment]::OSVersion.Version.Build -ne 26300 -or
+                    [TimeZoneInfo]::Local.Id -cne 'China Standard Time') { throw 'A750P0_V3_FINAL_GUEST_GUARD' }
+                [pscustomobject]@{ ComputerName=$env:COMPUTERNAME; PhysicalNICs=$physical.Count
+                    Utc=[DateTime]::UtcNow.ToString('o'); TimeZone=[TimeZoneInfo]::Local.Id }
+            }
+            if ($null -eq (Wait-Job -Job $guestAfterJob -Timeout 10) -or $guestAfterJob.State -cne 'Completed') {
+                throw 'A750P0_V3_FINAL_GUEST_GUARD_TIMEOUT'
+            }
+            $observations = @(Receive-Job -Job $guestAfterJob -ErrorAction Stop)
+            if ($observations.Count -ne 1) { throw 'A750P0_V3_FINAL_GUEST_GUARD_SHAPE' }
+            $guestAfter = $observations[0]
+        } catch { $cleanupErrors.Add('FINAL_GUEST_GUARD: ' + $_.Exception.Message) }
+        finally {
+            if ($null -ne (Get-Variable guestAfterJob -ErrorAction SilentlyContinue)) {
+                if ($guestAfterJob.State -in @('Running','NotStarted')) { Stop-Job $guestAfterJob -ErrorAction SilentlyContinue }
+                Remove-Job $guestAfterJob -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    if ($null -ne $job) {
+        try {
+            if ($job.State -in @('Running','NotStarted')) { Stop-Job -Job $job -ErrorAction Stop }
+            Remove-Job -Job $job -Force -ErrorAction Stop
+        } catch { $cleanupErrors.Add('HOST_JOB_CLEANUP: ' + $_.Exception.Message) }
+    }
+    if ($null -ne $session) {
+        try { Remove-PSSession -Session $session -ErrorAction Stop }
+        catch { $cleanupErrors.Add('SESSION_CLEANUP: ' + $_.Exception.Message) }
+    }
+    $credential = $null
+    try { $hostAfter = Assert-A750P0V3HostGuard -AllowEmergencyOff $emergencyOff }
+    catch { $cleanupErrors.Add('FINAL_HOST_GUARD: ' + $_.Exception.Message) }
+    $record = [ordered]@{
+        RunNonce=$RunNonce; ScopeDigest=$ScopeDigest; PrimaryError=$primaryError
+        CleanupErrors=@($cleanupErrors.ToArray()); TimedOut=$timedOut; EmergencyVmOff=$emergencyOff
+        RescueRequired=$rescueRequired
+        Rescue=$rescueResult; GuestBefore=$guestBefore; GuestAfter=$guestAfter; HostAfter=$hostAfter
+        GuestResult=$result; GuestEvidenceDirectory=$guestEvidenceDirectory; TextEvidenceExported=$evidenceExported
+        Utc=[DateTime]::UtcNow.ToString('o')
+        RuntimeAttributionProved=$false; ProductionAuthorized=$false; AutomaticRetry=$false
+    }
+    try { Write-A750P0V3NewJson (Join-Path $hostStage 'host-result.json') $record }
+    catch { $cleanupErrors.Add('HOST_RESULT_PERSISTENCE: ' + $_.Exception.Message) }
+}
+Write-Output ([pscustomobject]@{
+    RunNonce=$RunNonce; EvidenceDirectory=$hostStage; GuestEvidenceDirectory=$guestEvidenceDirectory
+    CandidateExitCode=$(if ($null -eq $result) { $null } else { $result.ExitCode })
+    PrimaryError=$primaryError; CleanupErrors=@($cleanupErrors.ToArray())
+    OperationCompleted=($null -eq $primaryError -and $cleanupErrors.Count -eq 0)
+    Classification='REQUIRES_OFFLINE_EVIDENCE_REVIEW'; ProductionAuthorized=$false
+})
+if ($null -ne $primaryError -or $cleanupErrors.Count -ne 0) { throw 'A750P0_V3_OPERATION_REQUIRES_REVIEW_NO_RETRY' }

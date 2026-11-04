@@ -21,7 +21,7 @@ jobs:
           set -eu
           cd claude-network-guard-v3.1.4
           python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750p0_source_only_supervisor_model test_a750p0_supervisor_windows_source_audit test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
-          python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract test_a750p0_v3_compile_review test_a750p0_v3_link_review test_a750p0_v3_link_workflow test_a750p0_v3_runtime_review test_a750p0_v3_runtime_evidence
+          python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract test_a750p0_v3_compile_review test_a750p0_v3_link_review test_a750p0_v3_link_workflow test_a750p0_v3_runtime_review test_a750p0_v3_runtime_evidence test_a750p0_v3_runtime_bundle test_a750p0_v3_host_runtime_contract
           python3 -B a732_wfp_guest_approval_gate.py
           python3 -B a750p0_v3_runtime_review.py
           cd ..
@@ -83,10 +83,31 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Push-Location 'claude-network-guard-v3.1.4'
-          try { & python -B -m unittest -v test_a750p0_v3_link_review test_a750p0_v3_link_workflow test_a750p0_v3_runtime_review test_a750p0_v3_runtime_evidence }
+          try { & python -B -m unittest -v test_a750p0_v3_link_review test_a750p0_v3_link_workflow test_a750p0_v3_runtime_review test_a750p0_v3_runtime_evidence test_a750p0_v3_runtime_bundle test_a750p0_v3_host_runtime_contract }
           finally { Pop-Location }
           if ($LASTEXITCODE -ne 0) { throw 'APPROVED_LINK_REVIEW_SCOPE_TEST_FAILED' }
           Write-Host 'V3_LINK_REVIEW_PREPARATION_TESTED_NOT_LINKED=True'
+      - name: Parse and test dormant runtime drivers without VM access
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'claude-network-guard-v3.1.4'
+          foreach ($test in @('test_a750p0_v3_host_runtime_behavior.ps1', 'test_a750p0_v3_guest_runtime_driver.ps1')) {
+            $path = Join-Path $base $test
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $path
+            if ($LASTEXITCODE -ne 0) { throw ('RUNTIME_WINPS51_PURE_FAILED: ' + $test) }
+            & pwsh -NoProfile -NonInteractive -File $path
+            if ($LASTEXITCODE -ne 0) { throw ('RUNTIME_PS7_PURE_FAILED: ' + $test) }
+          }
+          $bundle = Join-Path $env:RUNNER_TEMP 'cng-v3-runtime-source-proposal'
+          & python -B (Join-Path $base 'a750p0_v3_runtime_bundle.py') build $bundle
+          if ($LASTEXITCODE -ne 0) { throw 'RUNTIME_SOURCE_PACKAGE_BUILD_FAILED' }
+          $test = Join-Path $base 'test_a750p0_v3_runtime_package_behavior.ps1'
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $test -PackageRoot $bundle
+          if ($LASTEXITCODE -ne 0) { throw 'RUNTIME_WINPS51_PACKAGE_VALIDATORS_FAILED' }
+          & pwsh -NoProfile -NonInteractive -File $test -PackageRoot $bundle
+          if ($LASTEXITCODE -ne 0) { throw 'RUNTIME_PS7_PACKAGE_VALIDATORS_FAILED' }
+          Write-Host 'V3_RUNTIME_DRIVERS_TESTED_WITH_ALL_RUNTIME_GATES_CLOSED=True'
       - name: Locate MSVC
         shell: pwsh
         run: |

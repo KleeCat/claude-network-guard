@@ -171,7 +171,7 @@ def review_transcript(content: bytes, exit_code: int) -> dict:
             if invocation != index or invocation >= 30 or data["phase"] != index // 10:
                 raise ValueError("PROBE_ORDER_OR_SCOPE_CHANGED")
             identity = (data["pid"], data["creation_filetime"])
-            if not all(identity) or identity in identities or data["started_filetime"] < identity[1] or data["finished_filetime"] < data["started_filetime"]:
+            if not 0 < data["pid"] <= 0xFFFFFFFF or not identity[1] or identity in identities or data["started_filetime"] < identity[1] or data["finished_filetime"] < data["started_filetime"]:
                 raise ValueError("PROBE_PROCESS_IDENTITY_OR_INTERVAL_INVALID")
             identities.add(identity)
             output = probe_bytes(row)
@@ -200,6 +200,19 @@ def review_transcript(content: bytes, exit_code: int) -> dict:
             expected = {key: int(key in {"attempted", "payload_stable", "completed", "stopped", "job_empty", "expected_exit", "outcome"}) for key in PROCESS_FIELDS}
             if processes[name] != expected:
                 findings.append("PROCESS_DELIVERY_UNVERIFIED:" + name)
+        event_process = processes.get("existing_events")
+        if event_process is None:
+            findings.append("EVENT_OBSERVER_PROCESS_EVIDENCE_MISSING")
+        else:
+            # Event availability may fail without invalidating the behavioral
+            # calls. An observer that started must still have stopped cleanly.
+            control = (event_process["outcome"], event_process["worker_exit"], event_process["supervisor_exit"])
+            safe = (event_process["attempted"] == 1 and event_process["stopped"] == 1
+                    and event_process["job_empty"] == 1 and event_process["expected_exit"] == 1
+                    and not any(event_process[key] for key in ("error", "worker_error", "supervisor_error", "cleanup_error"))
+                    and control in {(1, 0, 0), (2, 43, 33)})
+            if not safe:
+                findings.append("EVENT_OBSERVER_CLEANUP_UNVERIFIED")
         expected_recovery_keys = {(name, str(i)) for name in ("initial", "final") for i in range(6)} | {
             (name, api) for name in ("initial", "final") for api in ("engine_open", "snapshot_begin", "snapshot_end", "engine_close")}
         if set(recovery) != expected_recovery_keys or summaries != {"initial": {"engine_returned": 1}, "final": {"engine_returned": 1}}:
@@ -246,6 +259,10 @@ def main() -> int:
     with args.transcript.open("rb") as stream:
         content = stream.read(MAX_TRANSCRIPT_BYTES + 1)
     result = review_transcript(content, args.exit_code)
+    if len(content) > MAX_TRANSCRIPT_BYTES:
+        # The bounded prefix is not the identity of the complete input file.
+        result["transcript_sha256"] = None
+        result["input_truncated_for_review"] = True
     print(json.dumps(result, indent=2))
     return int(bool(result["findings"]))
 

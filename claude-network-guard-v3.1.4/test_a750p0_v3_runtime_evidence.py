@@ -1,5 +1,11 @@
 """Fabricated transcripts: no Windows, WFP, sockets, or process invocation."""
 import unittest
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
 
 import a750p0_v3_runtime_evidence as review
 
@@ -133,6 +139,28 @@ class RuntimeEvidenceTests(unittest.TestCase):
     def test_process_identity_and_time_interval_are_checked(self):
         self.assert_rejected(fixture().replace(b"pid=2001 creation_filetime=10010", b"pid=2000 creation_filetime=10000"))
         self.assert_rejected(fixture().replace(b"finished_filetime=10002", b"finished_filetime=9999"))
+        self.assert_rejected(fixture().replace(b"pid=2000 ", b"pid=4294967296 "))
+
+    def test_event_unavailability_does_not_hide_observer_cleanup_failure(self):
+        content = fixture()
+        original = next(line for line in content.splitlines() if line.startswith(b"A750P0_V3_PROCESS=existing_events "))
+        unavailable = original.replace(b"outcome=1 worker_exit=0 supervisor_exit=0", b"outcome=2 worker_exit=43 supervisor_exit=33")
+        unavailable = unavailable.replace(b"completed=1", b"completed=0")
+        self.assertEqual(review.review_transcript(content.replace(original, unavailable), 3)["findings"], [])
+        for before, after in ((b"stopped=1", b"stopped=0"), (b"job_empty=1", b"job_empty=0"),
+                              (b"cleanup_error=0", b"cleanup_error=5")):
+            self.assert_rejected(content.replace(original, unavailable.replace(before, after)))
+
+    def test_oversized_file_prefix_is_not_labeled_as_whole_file_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oversized.stdout.txt"
+            path.write_bytes(b"x" * (review.MAX_TRANSCRIPT_BYTES + 100))
+            out = io.StringIO()
+            with patch("sys.argv", ["review", str(path), "--exit-code", "3"]), redirect_stdout(out):
+                self.assertEqual(review.main(), 1)
+            result = json.loads(out.getvalue())
+            self.assertIsNone(result["transcript_sha256"])
+            self.assertIs(result["input_truncated_for_review"], True)
 
     def test_transcript_bounds_and_duplicate_fields_are_rejected(self):
         self.assert_rejected(b"x" * (review.MAX_TRANSCRIPT_BYTES + 1))
