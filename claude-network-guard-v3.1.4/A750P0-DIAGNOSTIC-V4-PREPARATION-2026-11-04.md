@@ -23,3 +23,5 @@ V4 是独立诊断入口，使用 Probe V2 的分阶段错误、原始记录、�
 ## CI #103 的首个结果
 
 [CI #103](https://github.com/KleeCat/claude-network-guard/actions/runs/41805473250) 其余六作业通过，第七 V4 作业在 Windows 纯 fixture 中失败：测试按 LF 字符串比较实际 CRLF 输出，尚未调用 MSVC。仅对该测试的比较统一换行，不改原始制品或导入审核内容；等待后续 CI 的实际编译结果。该 run 的 owned cleanup 成功。
+
+[CI #104](https://github.com/KleeCat/claude-network-guard/actions/runs/41806314358) 的其余六作业通过，V4 两模式均通过严格对象编译；Writer 链接以六个 SDK GUID 的 LNK2019 失败，尚未执行 PE/import 后检。新 V4 链接命令显式加入 `Uuid.lib`，不修改候选源码或 GUID 值，等待后续结果。该 run owned cleanup 成功；未执行两个 V4 输出。

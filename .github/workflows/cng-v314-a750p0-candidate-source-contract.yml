@@ -731,13 +731,13 @@ jobs:
           set "CNG_V4_REVIEW_STAGE=%RUNNER_TEMP%\cng-a750p0-diagnostic-v4-compile-review"
           cl /nologo /W4 /WX /O2 /MD /EHsc /std:c++17 /c /Fo:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.obj" "%CNG_V4_REVIEW_STAGE%\readonly\wfp_lab\CNG-WfpLab-A750P0-Diagnostic-V4.cpp"
           if errorlevel 1 exit /b 1
-          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.exe" "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.exe" "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib Uuid.lib
           if errorlevel 1 exit /b 1
           dumpbin /imports "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly.exe" > "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-readonly-imports.txt"
           if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /O2 /MD /EHsc /std:c++17 /c /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /DCNG_ACK_DIAGNOSTIC_V4_BINDINGS /Fo:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.obj" "%CNG_V4_REVIEW_STAGE%\writer\wfp_lab\CNG-WfpLab-A750P0-Diagnostic-V4.cpp"
           if errorlevel 1 exit /b 1
-          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.exe" "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.exe" "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib Uuid.lib
           if errorlevel 1 exit /b 1
           dumpbin /imports "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer.exe" > "%CNG_V4_REVIEW_STAGE%\diagnostic-v4-writer-imports.txt"
           if errorlevel 1 exit /b 1
