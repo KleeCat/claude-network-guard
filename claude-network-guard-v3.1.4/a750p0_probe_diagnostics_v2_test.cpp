@@ -104,6 +104,66 @@ void Run() {
         Set(p,Stage::SocketError,-1,error);p.socket_error=0;Time(p);
         Check(Assess(p).valid && !Assess(p).ConsistentWithExpectedBlock(),"getsockopt failure is not connect denial");RoundTrip(p);
     }
+    {
+        // Actual rejected-packet shape from the separately identified Guest
+        // invocation: no packet delivery or WFP attribution is inferred here.
+        Packet observed=Good(Endpoint::Tcp4Other);
+        Set(observed,Stage::Connect,-1,10035);Set(observed,Stage::WaitWritable,1);
+        Set(observed,Stage::SocketError);observed.socket_error=10013;
+        observed.local_address="0.0.0.0";observed.local_port=49679;Time(observed);
+        const auto a=Assess(observed);
+        Check(a.valid && a.diagnostics_complete && a.kind==ResultKind::ApiError &&
+              a.failure_stage==Stage::SocketError && a.error_source==ErrorSource::SocketOption &&
+              a.wsa_error==10013 && a.ExitCode()==1 && !a.TransportSucceeded() &&
+              a.ConsistentWithExpectedBlock(),"observed pending TCP4 denial retains assigned wildcard tuple");
+        RoundTrip(observed);
+        std::string text;Check(Format(observed,text),"observed pending denial formatted");
+        Check(text.find("local_address=0.0.0.0 local_port=49679")!=std::string::npos,
+              "observed local tuple emitted without rewriting address or port");
+        Packet parsed;
+        Check(!Parse(Replace(text,"error_source=SO_ERROR_VALUE","error_source=WSA_LAST_ERROR"),parsed),
+              "observed denial cannot forge a different error source");
+        Check(!Parse(Replace(text,"exit_code=1","exit_code=0"),parsed),
+              "observed denial cannot claim success");
+        for(const auto error:{0u,10060u,10061u}) {
+            Packet p=observed;p.socket_error=error;Rejected(p);
+            Check(!Assess(p).ConsistentWithExpectedBlock(),"assigned wildcard exception is only SO_ERROR 10013");
+        }
+        for(const auto stage:{Stage::Connect,Stage::WaitWritable,Stage::SocketError,
+                              Stage::LocalName,Stage::SocketClose,Stage::WinsockCleanup}) {
+            Packet p=observed;Remove(p,stage);Rejected(p);
+        }
+        Packet p=observed;Set(p,Stage::SocketError,-1,10013);p.socket_error=0;Time(p);Rejected(p);
+        p=Failure(Endpoint::Tcp4Other,Stage::Connect,10013);
+        p.local_address="0.0.0.0";p.local_port=49679;Rejected(p);
+        p=observed;Set(p,Stage::WaitWritable,0);Remove(p,Stage::SocketError);
+        p.socket_error=0;Time(p);Rejected(p);
+        p=observed;p.local_port=65536;Rejected(p);
+        p=observed;p.elapsed_ms=0;Rejected(p);
+        p=observed;p.local_family=6;Rejected(p);
+        p=observed;p.local_scope=1;Rejected(p);
+        p=observed;p.local_address="192.0.2.1";Rejected(p);
+        p=Failure(Endpoint::Tcp4Other,Stage::Socket);
+        p.local_address="0.0.0.0";p.local_port=49679;p.local_family=4;Rejected(p);
+        for(const auto endpoint:{Endpoint::Tcp4Proxy,Endpoint::Tcp4Other,Endpoint::Tcp6}) {
+            p=Good(endpoint);p.local_address=endpoint==Endpoint::Tcp6?"::":"0.0.0.0";Rejected(p);
+            Set(p,Stage::Connect,-1,10035);Set(p,Stage::WaitWritable,1);
+            Set(p,Stage::SocketError);Time(p);Rejected(p);
+        }
+        p=observed;p.endpoint=Endpoint::Tcp6;p.local_family=6;p.local_address="::";
+        Set(p,Stage::Ipv6Only);Time(p);Rejected(p);
+        for(const auto endpoint:{Endpoint::Udp4,Endpoint::Udp6}) {
+            p=Good(endpoint);p.local_address=endpoint==Endpoint::Udp4?"0.0.0.0":"::";Rejected(p);
+            p=Failure(endpoint,Stage::Send,10013);
+            p.local_address=endpoint==Endpoint::Udp4?"0.0.0.0":"::";Rejected(p);
+        }
+        for(const auto stage:{Stage::SocketClose,Stage::WinsockCleanup}) {
+            p=observed;Set(p,stage,-1,10060);Time(p);const auto incomplete=Assess(p);
+            Check(incomplete.valid && !incomplete.diagnostics_complete && incomplete.ExitCode()==3 &&
+                  !incomplete.ConsistentWithExpectedBlock(),"observed denial does not excuse cleanup failure");
+            RoundTrip(p);
+        }
+    }
     for(const auto stage:{Stage::LocalName,Stage::SocketClose,Stage::WinsockCleanup}) {
         Packet p=Good();Set(p,stage,-1,10060);
         if(stage==Stage::LocalName){p.local_address="NONE";p.local_family=0;p.local_port=0;}

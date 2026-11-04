@@ -45,3 +45,9 @@ listener_ready 四表完整，五个固定端点准确由 listener PID 3356 持�
 动态会话关闭完成且 close_error=0；初始和最终独立观察均完成，六个准确键均 Absent，engine/snapshot/close API 错误为 0。active_to_absence_ms=234 只是本次观察样本。recovered 和 existing-event 观察未运行，没有新的恢复通信或归因证明。
 
 Guest 命令 exit 2，Classification=DIAGNOSTIC_FAILED_CONTAINED、ContainmentVerified=true、TimedOut=false，Guest 前后守卫通过，主错误及清理错误均为空。外层完成证据收集后正常关闭准确 VM，未应急断电；最终 Off、零 NIC，磁盘和检查点身份与前置记录相同，原 VM 仍 Off。action016 的 Succeeded=true 表示受控操作完整返回，不能表示矩阵通过。生产继续 NO_GO。
+
+## 针对实测形状的协议修正
+
+后续修正仅允许完整 pending TCP4、wait-ready、SO_ERROR API 成功且值为 10013 的 wildcard 加已分配端口形状，并交叉要求推导结果为 ApiError / SocketError / SocketOption / 10013。正常成功、UDP、其他 SO_ERROR、直接 CONNECT 拒绝和未观察的 IPv6 变体保持原拒绝规则，fallback 继续可用。缺少阶段、错误源伪造、越界端口、未知地址、scope、时序及清理不完整仍不能作为预期阻断。
+
+严格 GCC 与独立 ASan/UBSan 各通过 2941 项合成检查，包含实测形状往返和上述反例，没有执行网络。此处不把该合成通过写成新一轮真实矩阵通过；还须使用新工具身份、AppID、V4 构建和独立执行进行复验。

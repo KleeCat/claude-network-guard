@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [string]$PackageRoot = '',
-    [string]$ExpectedPackageSha256 = '62C86EFC94B54626532EE773B09DC20E7CC0888B49C6DF9CF12D55F1DA921FB1',
+    [string]$ExpectedPackageSha256 = '483412BBEA8FBE2D93D5F77377E89359488C77F5786B2D0C2AB4B57BD057A4DD',
     [string]$GuestDriverPath = '',
     [string]$ExpectedGuestDriverSha256 = '',
     [string]$RunNonce = '',
@@ -61,7 +61,7 @@ function Get-A750DiagnosticArtifactNames {
 
 function Assert-A750DiagnosticInputPackage {
     param([string]$Root,[string]$IndexHash)
-    if ($IndexHash -cne '62C86EFC94B54626532EE773B09DC20E7CC0888B49C6DF9CF12D55F1DA921FB1') {
+    if ($IndexHash -cne '483412BBEA8FBE2D93D5F77377E89359488C77F5786B2D0C2AB4B57BD057A4DD') {
         throw 'A750P0_DIAGNOSTIC_EXACT_V4_PACKAGE_PIN_REQUIRED'
     }
     Assert-A750DiagnosticLocalPath $Root
@@ -102,7 +102,7 @@ function Assert-A750DiagnosticInputPackage {
             (Get-A750DiagnosticHash $file) -cne $identity.sha256) { throw 'A750P0_DIAGNOSTIC_INPUT_HASH' }
     }
     if ((Get-A750DiagnosticHash (Join-Path $base 'a750p0_diagnostic_source_review.json')) -cne
-        '102C6CBF79279EA44F1E2152E6E166F8DB934FA8145FDE5ED28BEC90404FEFAB') {
+        'E633AAC6F462FA2F9C1094317DCC5296E3253351996587C3F24BA7E676FB1921') {
         throw 'A750P0_DIAGNOSTIC_SOURCE_REVIEW_PIN'
     }
     [pscustomobject]@{Root=$base;Files=$names;Index=$index}
@@ -729,7 +729,7 @@ function Assert-A750DiagnosticGuestResultBinding {
     if ($null -eq $Result -or $Result.Schema -cne 'CNG_A750P0_DIAGNOSTIC_GUEST_BUILD_RESULT_V1' -or
         $Result.RunNonce -cne $Nonce -or $Result.ApprovalReference -cne $Reference -or
         $Result.PackageSha256 -cne $PackageHash -or
-        $Result.SourceReviewSha256 -cne '102C6CBF79279EA44F1E2152E6E166F8DB934FA8145FDE5ED28BEC90404FEFAB' -or
+        $Result.SourceReviewSha256 -cne 'E633AAC6F462FA2F9C1094317DCC5296E3253351996587C3F24BA7E676FB1921' -or
         -not [string]::Equals([string]$Result.PackageRoot,$Paths.Package,[StringComparison]::OrdinalIgnoreCase) -or
         -not [string]::Equals([string]$Result.EvidenceDirectory,$Paths.Evidence,[StringComparison]::OrdinalIgnoreCase)) {
         throw 'A750P0_DIAGNOSTIC_GUEST_RESULT_BINDING'

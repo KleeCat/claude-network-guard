@@ -1,11 +1,12 @@
-## 当前状态（2026-11-04，UTC+08）：V4 已运行到 13 次，协议拒绝与 TIME_WAIT 已记录
+## 当前状态（2026-11-04，UTC+08）：V4 原始拒绝证据已定位 pending TCP tuple 校验问题
 
-- 持续授权下完成三诊断工具的准确 Guest 构建、应用 COFF/PE/import 审核和只读 AppID 绑定；随后独立 V4 BuildOnly 成功。相关失败及修正保留在[三工具构建记录](A750P0-DIAGNOSTIC-GUEST-BUILD-RESULT-2026-11-04.md)与[V4 准备记录](A750P0-DIAGNOSTIC-V4-PREPARATION-2026-11-04.md)。
-- [CI #108](https://github.com/KleeCat/claude-network-guard/actions/runs/41811852391) 七作业全通过，630 项 Ubuntu Python 检查；WinPS 5.1/PS7 各 191 项 V4 入口纯检查，两种模式编译、链接、导入及实际固定栈帧审核通过。云端没有执行诊断输出。
-- V4 首次真实 Execute 以 **0xC00000FD 栈溢出**结束，526 字节 stdout 与空 stderr 完整回传，没有新的矩阵、端点或恢复行。进程树 containment 通过，准确 VM 正常关闭、Off/0 NIC、磁盘与检查点不变。详见[首次结果及准确产物根因](A750P0-DIAGNOSTIC-V4-FIRST-EXECUTION-RESULT-2026-11-04.md)。
-- 实际 COFF 固定栈帧的首次嵌套超过 PE 的 1 MiB；独立 V4 已把大证据对象移到堆，准确 Guest 重编译和 COFF/PE/import 审核通过；编译固定帧最大保守路径降到 794400 字节，额外留 128 KiB 余量，尚待新的实际执行。旧 V3、两个旧 Probe、10013 严格判据及所有 TCP 状态的端点检查均不放宽。V3 第三次的 15 次/14 行一致仍是历史结果，不能拼接成完整 30 次。
-- 修复版第二次实际运行 **baseline 10 / active 3 / recovered 0**，目标 TCP7899 的 producer Format 拒绝导致 exit 3，原字段未输出，尚未运行 active UDP。四表完整记录 listener 退出后的 **8 条 TCP TIME_WAIT**、无 LISTEN/UDP 残留，严格 release 仍为 0；动态会话关闭及六键缺席观察通过、准确 VM 正常 Off。详见[第二次结果](A750P0-DIAGNOSTIC-V4-SECOND-EXECUTION-RESULT-2026-11-04.md)。正在补充拒绝 packet 的受界原始字段，现阶段不修改严格判据。
-- 用户已持续授权必要构建、诊断、实跑与修复；旧固定提案中的 NOT_GRANTED 保留历史原貌。生产继续 **NO_GO**，PR 保持 Draft；下方旧阶段的“尚未运行”等说法仅描述对应历史时点。
+- 独立 V4 已完成准确零网卡 Guest 的三工具构建、应用 COFF/PE/import 审核、只读 AppID 和真实 bindings；每次改动均使用新包、新构建与执行 nonce，历史输入和原始失败结果保留。
+- [CI #109](https://github.com/KleeCat/claude-network-guard/actions/runs/41813371048) 七作业全通过，Ubuntu Python 为 353 + 128 + 149；新 Probe 2882 项合成检查、两模式 V4 编译/链接/导入及固定栈帧审核通过。不同测试层有重叠；云端没有执行实际诊断镜像。
+- V4 首次真实执行发生 0xC00000FD 栈溢出。已从准确 COFF 定位大局部对象嵌套超出 1 MiB，将独立 V4 的证据对象移到堆；保守固定帧路径降到 794400 字节，另留 128 KiB 余量，后续实际执行已正常推进。该审核不证明完整运行栈上界。详见[首次结果](A750P0-DIAGNOSTIC-V4-FIRST-EXECUTION-RESULT-2026-11-04.md)。
+- 第二次实际运行有 13 次调用，baseline 10 / active 3 / recovered 0；Target TCP7899 的 producer 拒绝并丢弃原 packet。新版本补充有界 raw fallback，继续 exit 3 和严格拒绝。[第三次实际结果](A750P0-DIAGNOSTIC-V4-REJECTED-EVIDENCE-RESULT-2026-11-04.md)再次得到 13 次，并准确保留 pending connect 10035、SO_ERROR 10013、getsockname 成功返回 0.0.0.0:49679，定位到 wildcard 加已分配端口的校验问题。该次证据不能补写上次丢失的 packet。
+- 第三次动态会话关闭及独立六键缺席观察完成，VM 正常 Off、零 NIC、磁盘和检查点身份不变。完整四表仍记录八条 TCP TIME_WAIT、无 LISTEN/UDP 残留，ALL-state endpoints_released=0 保持准确。active UDP、recovered 和事件观察仍未运行；10060 不计阻断成功，旧 V3 的 15 次/14 行一致不能拼接成完整 30 次。
+- 仅修复已观察的 IPv4 pending TCP SO_ERROR 10013 tuple 表达，其余错误、成功 wildcard、UDP 和未观察 IPv6 形状仍保留原边界；正常协议、cleanup 完整性、旧 V3/旧 Probe 和严格预期阻断规则保持。新版本的实际结果以后续准确记录为准。
+- 用户已持续授权必要构建、诊断、实跑与修复；旧固定提案中的 NOT_GRANTED 保留历史原貌。生产继续 **NO_GO**，PR 保持 Draft；下方“尚未运行”等描述仅代表对应历史时点。
 
 ## 历史实际结果（2026-11-04）：V3 第三次执行 15 次，UDP 超时触发失败停止
 

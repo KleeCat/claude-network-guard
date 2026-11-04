@@ -188,11 +188,24 @@ inline Assessment Assess(const Packet& p) noexcept {
         if(endpoint.family==4) {
             if(p.local_address!="127.0.0.1" && p.local_address!="0.0.0.0")return Assessment{};
         } else if(p.local_address!="::1" && p.local_address!="::")return Assessment{};
-        if((p.local_address=="0.0.0.0" || p.local_address=="::") && p.local_port!=0)return Assessment{};
+        const auto& connect=At(p,Stage::Connect);
+        const auto& wait=At(p,Stage::WaitWritable);
+        const auto& so=At(p,Stage::SocketError);
+        // The observed IPv4 pending TCP denial retained an assigned local port
+        // while getsockname still returned the wildcard address. Admit only
+        // that complete SO_ERROR=10013 path; a connected socket, UDP, another
+        // failure or an unobserved address family retains the original rule.
+        const bool deniedPendingTcp4=endpoint.family==4 && !endpoint.udp &&
+            connect.attempted && connect.returned==-1 && PendingConnect(connect.wsa_error) &&
+            wait.attempted && wait.returned>0 && so.attempted && so.returned==0 &&
+            p.socket_error==10013 && a.kind==ResultKind::ApiError &&
+            a.failure_stage==Stage::SocketError && a.error_source==ErrorSource::SocketOption &&
+            a.wsa_error==10013;
+        if((p.local_address=="0.0.0.0" || p.local_address=="::") &&
+           p.local_port!=0 && !deniedPendingTcp4)return Assessment{};
         // A completed connect has a local association. A zero port can still
         // describe an earlier unbound failure, but cannot complete diagnostics
         // for direct success or a successful pending TCP connection.
-        const auto& connect=At(p,Stage::Connect);
         const bool connected=connect.attempted && (connect.returned==0 ||
             (!endpoint.udp && PendingConnect(connect.wsa_error) &&
              At(p,Stage::WaitWritable).attempted && At(p,Stage::WaitWritable).returned>0 &&
