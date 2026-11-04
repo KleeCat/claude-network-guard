@@ -221,8 +221,10 @@ def verify_imports(output: str, executable: str, kind: str, exports_output: str 
             symbols.add(named.group(1))
     if not dlls:
         raise ValueError("DIAGNOSTIC_IMPORT_DLLS_MISSING")
-    if any(FORBIDDEN.match(symbol) for symbol in symbols):
-        raise ValueError("DIAGNOSTIC_FORBIDDEN_IMPORT")
+    forbidden = sorted(symbol for symbol in symbols if FORBIDDEN.match(symbol))
+    if forbidden:
+        detail = ",".join(forbidden)[:512]
+        raise ValueError("DIAGNOSTIC_FORBIDDEN_IMPORT:" + executable + ":" + detail)
     required = ({"WSAStartup", "connect", "send", "recv", "getsockname"} if kind == "probe" else
                 {"GetExtendedTcpTable", "GetExtendedUdpTable"} if kind == "endpoint" else set())
     if not required.issubset(symbols):

@@ -41,10 +41,12 @@ python -B .\a750p0_diagnostic_source_review.py verify-bundle C:\CDKTemp\CNG-A750
 - 修正本地端口规则后，GCC C++17 严格警告编译通过，Probe 协议 **2839 项纯构造检查**通过。包括五端点成功、异步 TCP、本地关联后的 UDP send/recv 失败拒绝 port 0；早期未绑定失败仍可保留。没有调用 Windows 或网络 API。
 - 端点 portable core **154 项纯构造检查**通过，覆盖所有 TCP 状态、wildcard/PID/scope/非法结构、容量、计数、完整与释放判定。
 - Windows SDK 假查询夹具注入同一个 `ReadTable` 模板，覆盖四种 MIB 行、错误/重试/长度/容量和异常；真实 Windows 编译与计数待 CI。运行前必须通过 PE 导入审核，若 fixture 导入真实 IP Helper 或 Winsock，则拒绝执行，不放宽审核。
-- 新增 **23 项 Python** 源码、范围、文件、包、导入、所有权、reparse 和工作流边界检查通过。
+- 新增 **24 项 Python** 源码、范围、文件、包、导入、所有权、reparse 和工作流边界检查通过。
 - 新增人工触发的 `windows-diagnostic-tools-compile-only` 作业：MSVC `/W4 /WX` 构建三个实际工具，仅检查 PE/导入；先对全部导入审核，再只运行三个纯数据/假查询 fixture；最后删除自有临时目录，不发布工具二进制。实际工具不执行、不访问 Guest，也不修改 WFP 或审计。
 
 [CI #95](https://github.com/KleeCat/claude-network-guard/actions/runs/41793658839) 中两个诊断 Probe 的 MSVC 编译已通过，随后端点工具因缺失 IPv6 SDK 类型声明未通过；未运行实际工具，失败后的自有临时目录已删除。现已补上 `ws2tcpip.h`，重新绑定九源文件审核；没有放宽编译或导入条件。[CI #96](https://github.com/KleeCat/claude-network-guard/actions/runs/41794170108) 三个实际工具均已编译，但假查询 fixture 的重试期望值触发有符号／无符号比较警告，`/W4 /WX` 因此拒绝继续；PE/导入审核及三个 fixture 执行均未开始，自有目录清理成功。现将期望错误码明确为无符号类型，更新审核及 `-v4` 包；完整 Windows 复验与实际 fixture 计数待补齐。
+
+[CI #97](https://github.com/KleeCat/claude-network-guard/actions/runs/41794527783) 的全部诊断工具及夹具严格编译通过，随后静态导入审核以 `DIAGNOSTIC_FORBIDDEN_IMPORT` 拒绝；三个夹具均未执行，自有目录已删除。原错误未给出具体符号，现补充受界的 EXE 名及被拒绝符号诊断，并增加回归检查；拒绝规则仍保持生效。
 
 既有 [CI #94](https://github.com/KleeCat/claude-network-guard/actions/runs/41791056639) 只证明此前日志留存修复及旧有检查，不代表本页诊断源码已经通过 Windows 验证。
 

@@ -176,6 +176,12 @@ class DiagnosticSourceReviewTests(unittest.TestCase):
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "UNEXPECTED_DLL"):
                 review.verify_imports(self.imports(executable), executable, kind)
 
+    def test_forbidden_import_diagnostic_retains_exact_image_and_symbols(self):
+        with self.assertRaisesRegex(ValueError,
+                r"^DIAGNOSTIC_FORBIDDEN_IMPORT:probe-target\.exe:OpenProcess,RegSetValueExW$"):
+            review.verify_imports(self.imports(names=["WSAStartup", "connect", "send", "recv",
+                "getsockname", "RegSetValueExW", "OpenProcess"]), "probe-target.exe", "probe")
+
     def test_unresolved_ordinal_and_wrong_kind_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "UNRESOLVED_ORDINAL"):
             review.verify_imports(self.imports() + "        Ordinal 16\n", "probe-target.exe", "probe")
