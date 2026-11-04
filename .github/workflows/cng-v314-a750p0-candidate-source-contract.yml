@@ -22,7 +22,7 @@ jobs:
           cd claude-network-guard-v3.1.4
           python3 -B -m unittest -v test_a750p0_candidate_source_contract test_a750p0_candidate_v2_handle_allowlist_contract test_a750p0_source_only_30_case_plan test_a750p0_source_only_deadline_budget test_a750p0_source_only_failure_injection_contract test_a750p0_source_only_fail_closed_model test_a750p0_source_only_supervisor_model test_a750p0_supervisor_windows_source_audit test_a750o322_reported_aggregate_contract test_a750p0_source_only_probe_output_oracle test_a750p0_source_only_listener_health_oracle test_a750p0g4_proposed_audit_change_scope test_a750p0g4_synthetic_watchdog_rehearsal test_a750p0g4_synthetic_audit_restoration_model test_a750p0g2_readonly_observer_contract test_a750p0g2_host_launcher_contract test_a750p0g3_readonly_security_audit_contract test_a750p0g3_host_launcher_contract test_a750p0g3_pure_parser_contract test_a732_wfp_guest_approval_gate test_a73_repository_guardrails
           python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract test_a750p0_v3_compile_review test_a750p0_v3_link_review test_a750p0_v3_link_workflow test_a750p0_v3_runtime_review test_a750p0_v3_runtime_evidence test_a750p0_v3_runtime_bundle test_a750p0_v3_host_runtime_contract
-          python3 -B -m unittest -v test_a750p0_diagnostic_source_review test_a750p0_diagnostic_coff_review
+          python3 -B -m unittest -v test_a750p0_diagnostic_source_review test_a750p0_diagnostic_coff_review test_a750p0_diagnostic_guest_artifact_review
           python3 -B a732_wfp_guest_approval_gate.py
           python3 -B a750p0_v3_runtime_review.py
           cd ..
@@ -109,6 +109,20 @@ jobs:
           & pwsh -NoProfile -NonInteractive -File $test -PackageRoot $bundle
           if ($LASTEXITCODE -ne 0) { throw 'RUNTIME_PS7_PACKAGE_VALIDATORS_FAILED' }
           Write-Host 'V3_RUNTIME_DRIVERS_TESTED_WITH_ALL_RUNTIME_GATES_CLOSED=True'
+      - name: Test diagnostic build drivers with fabricated state and no VM access
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'claude-network-guard-v3.1.4'
+          foreach ($test in @('test_a750p0_diagnostic_guest_build.ps1', 'test_a750p0_diagnostic_host_build.ps1')) {
+            $path = Join-Path $base $test
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $path
+            if ($LASTEXITCODE -ne 0) { throw ('DIAGNOSTIC_BUILD_WINPS51_PURE_FAILED: ' + $test) }
+            & pwsh -NoProfile -NonInteractive -File $path
+            if ($LASTEXITCODE -ne 0) { throw ('DIAGNOSTIC_BUILD_PS7_PURE_FAILED: ' + $test) }
+          }
+          Write-Host 'DIAGNOSTIC_BUILD_DRIVERS_FABRICATED_STATE_ONLY=True'
+          Write-Host 'DIAGNOSTIC_BUILD_DRIVER_TESTS_ACCESSED_VM=False'
       - name: Locate MSVC
         shell: pwsh
         run: |
@@ -385,6 +399,10 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\experiment-core.obj" /Fe:"%RUNNER_TEMP%\experiment-core.exe" "claude-network-guard-v3.1.4\a750p0_experiment_test.cpp"
           if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\diagnostic-experiment-core.obj" /Fe:"%RUNNER_TEMP%\diagnostic-experiment-core.exe" "claude-network-guard-v3.1.4\a750p0_diagnostic_experiment_test.cpp"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%RUNNER_TEMP%\diagnostic-experiment-core.exe" > "%RUNNER_TEMP%\diagnostic-experiment-core-imports.txt"
+          if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /c /Fo:"%RUNNER_TEMP%\sixkey-readonly-compile-only.obj" "claude-network-guard-v3.1.4\a750p0_sixkey_recovery_windows_compile.cpp"
           if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /EHsc /std:c++17 /O2 /Fo:"%RUNNER_TEMP%\event-core.obj" /Fe:"%RUNNER_TEMP%\event-core.exe" "claude-network-guard-v3.1.4\a750p0_event_attribution_test.cpp"
@@ -439,6 +457,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'SIXKEY_SHARED_CORE_FAILED' }
           & (Join-Path $env:RUNNER_TEMP 'experiment-core.exe')
           if ($LASTEXITCODE -ne 0) { throw 'EXPERIMENT_SHARED_CORE_FAILED' }
+          $diagnosticImports = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'diagnostic-experiment-core-imports.txt') -Raw
+          if ($diagnosticImports -match 'Fwpm|Fwps|Fwpuclnt|WSAStartup|WSASocket|GetExtendedTcpTable|GetExtendedUdpTable|WinHttp|WinInet|InternetOpen|RegOpen|RegCreate|RegSet|CreateProcess|ShellExecute') { throw 'DIAGNOSTIC_EXPERIMENT_CONSTRUCTED_FIXTURE_FORBIDDEN_IMPORT' }
+          & (Join-Path $env:RUNNER_TEMP 'diagnostic-experiment-core.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'DIAGNOSTIC_EXPERIMENT_CONSTRUCTED_CORE_FAILED' }
           & (Join-Path $env:RUNNER_TEMP 'event-core.exe')
           if ($LASTEXITCODE -ne 0) { throw 'EVENT_SHARED_CORE_FAILED' }
           Write-Host 'SHARED_CORE_WINDOWS_VALIDATED=True'

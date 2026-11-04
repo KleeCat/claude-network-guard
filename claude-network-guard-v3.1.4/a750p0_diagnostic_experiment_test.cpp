@@ -1,0 +1,439 @@
+// Constructed data only. No Windows, network, endpoint, WFP or process APIs.
+#include "a750p0_diagnostic_experiment.hpp"
+#include <algorithm>
+#include <iostream>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+namespace p0=cng::p0;
+namespace diag=cng::p0::diagnostic;
+namespace probe=cng::p0::probe_v2;
+std::size_t checks=0;
+void Check(bool ok,const char* label) {
+    ++checks;
+    if(!ok)throw std::runtime_error(label);
+}
+void Set(probe::Packet& packet,probe::Stage stage,std::int32_t result=0,
+         std::uint32_t error=0) {
+    probe::At(packet,stage)={true,result,error,1};
+}
+void Time(probe::Packet& packet) {
+    packet.elapsed_ms=3;
+    for(const auto& stage:packet.stages)packet.elapsed_ms+=stage.elapsed_ms;
+}
+probe::Packet Packet(std::size_t endpoint,p0::Identity identity) {
+    probe::Packet packet;
+    packet.endpoint=static_cast<probe::Endpoint>(endpoint);
+    packet.identity=identity==p0::Identity::Target?probe::Identity::Target:probe::Identity::NonTarget;
+    packet.socket_raw=0xF123;
+    const auto& spec=probe::kEndpoints[endpoint];
+    Set(packet,probe::Stage::Startup);Set(packet,probe::Stage::Socket);
+    if(spec.family==6)Set(packet,probe::Stage::Ipv6Only);
+    Set(packet,spec.udp?probe::Stage::ReceiveTimeout:probe::Stage::Nonblocking);
+    Set(packet,probe::Stage::Connect);Set(packet,probe::Stage::LocalName);
+    Set(packet,probe::Stage::SocketClose);Set(packet,probe::Stage::WinsockCleanup);
+    if(spec.udp) {
+        Set(packet,probe::Stage::Send,probe::kPingBytes);
+        Set(packet,probe::Stage::Receive,probe::kAckBytes);packet.ack_matches=true;
+    }
+    packet.local_family=spec.family;packet.local_address=spec.address;packet.local_port=52000;
+    Time(packet);return packet;
+}
+probe::Packet Fail(probe::Packet packet,probe::Stage failed,std::uint32_t error) {
+    const auto& spec=probe::kEndpoints[static_cast<std::size_t>(packet.endpoint)];
+    const std::array<probe::Stage,7> path{{probe::Stage::Startup,probe::Stage::Socket,
+        spec.family==6?probe::Stage::Ipv6Only:probe::Stage::None,
+        spec.udp?probe::Stage::ReceiveTimeout:probe::Stage::Nonblocking,
+        probe::Stage::Connect,spec.udp?probe::Stage::Send:probe::Stage::None,
+        spec.udp?probe::Stage::Receive:probe::Stage::None}};
+    bool after=false;
+    for(const auto stage:path) {
+        if(stage==probe::Stage::None)continue;
+        if(after)probe::At(packet,stage)={};
+        if(stage==failed) {
+            Set(packet,stage,stage==probe::Stage::Startup?static_cast<std::int32_t>(error):-1,error);
+            after=true;
+        }
+    }
+    packet.ack_matches=false;
+    if(failed==probe::Stage::Startup || failed==probe::Stage::Socket) {
+        probe::At(packet,probe::Stage::LocalName)={};
+        probe::At(packet,probe::Stage::SocketClose)={};
+        packet.local_family=packet.local_port=0;packet.local_address="NONE";
+        if(failed==probe::Stage::Startup) {
+            probe::At(packet,probe::Stage::WinsockCleanup)={};packet.socket_raw=0;
+        } else packet.socket_raw=probe::kInvalidSocketBits;
+    }
+    Time(packet);return packet;
+}
+void Store(diag::ProbeRecord& record,const probe::Packet& packet) {
+    std::string text;
+    Check(probe::Format(packet,text),"constructed packet must format");
+    Check(text.size()<=record.output.size(),"fixture output capacity");
+    record.output.fill(0);std::copy(text.begin(),text.end(),record.output.begin());
+    record.output_size=static_cast<std::uint32_t>(text.size());
+    record.exit_code=static_cast<std::uint32_t>(probe::Assess(packet).ExitCode());
+}
+diag::ProbeRecord Record(const p0::PlannedCase& planned) {
+    const auto index=static_cast<std::uint32_t>(planned.phase)*10+
+        static_cast<std::uint32_t>(planned.endpoint)*2+static_cast<std::uint32_t>(planned.identity);
+    auto packet=Packet(planned.endpoint,planned.identity);
+    if(!planned.expect_success)packet=Fail(packet,probe::Stage::Connect,10013);
+    diag::ProbeRecord record;record.invocation=index;record.process_id=2000+index;
+    record.process_created=10000+static_cast<std::uint64_t>(index)*10;
+    record.started_utc=record.process_created+1;record.finished_utc=record.started_utc+1;
+    Store(record,packet);return record;
+}
+diag::PhaseExecution Trace(p0::Phase phase) {
+    diag::PhaseExecution trace;trace.phase=phase;trace.completed=trace.process_stopped=trace.job_empty=true;
+    trace.close_attempted=trace.close_completed=phase==p0::Phase::Active;trace.count=10;
+    if(phase==p0::Phase::Active)trace.filter_ids={101,102,103,104};
+    const auto offset=static_cast<std::size_t>(phase)*10;
+    for(std::size_t i=0;i<trace.records.size();++i)trace.records[i]=Record(p0::kPlan[offset+i]);
+    return trace;
+}
+p0::RecoveryReport Absent() {
+    p0::RecoveryReport report;
+    report.engine_open=report.snapshot_begin=report.snapshot_end=report.engine_close={true,0};
+    report.engine_returned=true;
+    for(std::size_t i=0;i<p0::kSixKeys.size();++i)
+        report.keys[i]={p0::kSixKeys[i].kind,p0::kSixKeys[i].suffix,p0::ObjectState::Absent,
+            {true,p0::kSixKeys[i].not_found},false};
+    return report;
+}
+struct Fake {
+    std::vector<int> calls;
+    bool throw_preflight=false,throw_initial=false,throw_baseline=false;
+    bool throw_active=false,throw_recovery=false,throw_recovered=false,throw_clock=false;
+    bool fail_initial=false;
+    int listener_checks=0,fail_listener_check=0,reads=0;
+    std::array<diag::PhaseExecution,3> phases{{Trace(p0::Phase::Baseline),Trace(p0::Phase::Active),
+        Trace(p0::Phase::Recovered)}};
+    p0::RecoveryReport recovery=Absent();
+    std::uint64_t elapsed=100;
+    void Preflight(){calls.push_back(0);if(throw_preflight)throw 1;}
+    void VerifyListeners(){calls.push_back(6);++listener_checks;
+        if(listener_checks==fail_listener_check)throw 2;}
+    p0::RecoveryReport ObserveRecovery(){calls.push_back(1);++reads;
+        if((reads==1 && throw_initial) || (reads==2 && throw_recovery))throw 3;
+        return reads==1?(fail_initial?p0::RecoveryReport{}:Absent()):recovery;}
+    diag::PhaseExecution RunPhase(p0::Phase phase){calls.push_back(2+static_cast<int>(phase));
+        if((phase==p0::Phase::Baseline && throw_baseline) ||
+           (phase==p0::Phase::Active && throw_active) ||
+           (phase==p0::Phase::Recovered && throw_recovered))throw 4;
+        return phases[static_cast<std::size_t>(phase)];}
+    std::uint64_t ActiveElapsedMs(){calls.push_back(5);if(throw_clock)throw 5;return elapsed;}
+};
+struct ConstructedPayload {
+    diag::PhaseExecution phase{};p0::RecoveryReport recovery{};int completed=1;
+};
+struct ConstructedRun {
+    ConstructedPayload payload{};
+    bool payload_stable=true,worker_exit_observed=true,job_empty=true;
+    std::uint32_t outcome=1,worker_exit=0,supervisor_exit=0;
+    std::uint32_t error=0,worker_error=0,supervisor_error=0,cleanup_error=0;
+};
+bool Called(const Fake& fake,int call) {
+    return std::find(fake.calls.begin(),fake.calls.end(),call)!=fake.calls.end();
+}
+void CheckFalseClaims(const diag::ExperimentReport& report) {
+    Check(!report.attribution_proved && !report.listener_identity_proved &&
+          !report.hard_deadline_proved && !report.production_authorized,"diagnostic claim boundary");
+}
+void Run() {
+    for(const auto& planned:p0::kPlan) {
+        const auto record=Record(planned);
+        const auto verdict=diag::EvaluateProbeRecord(planned,record);
+        Check(verdict.matched && verdict.schema_valid && verdict.diagnostics_complete &&
+              !verdict.attribution_proved,"all fixed planned diagnostic rows");
+        Check(!p0::EvaluateProbe(planned,record.exit_code,
+            std::string(record.output.data(),record.output_size)).matched,
+            "independent protocol never enters legacy oracle");
+    }
+    for(const auto endpoint:{std::size_t{1},std::size_t{2},std::size_t{3},std::size_t{4}}) {
+        const auto& planned=p0::kPlan[10+endpoint*2];
+        for(const auto error:{10013u,10060u}) {
+            auto record=Record(planned);
+            Store(record,Fail(Packet(endpoint,p0::Identity::Target),probe::Stage::Connect,error));
+            const auto verdict=diag::EvaluateProbeRecord(planned,record);
+            Check(verdict.schema_valid && verdict.diagnostics_complete && verdict.wsa_error==error &&
+                  verdict.matched==(error==10013),"only access denied matches expected block");
+        }
+    }
+    const auto& udp_block=p0::kPlan[14];
+    for(const auto stage:{probe::Stage::Startup,probe::Stage::Socket,probe::Stage::ReceiveTimeout,
+                          probe::Stage::Connect,probe::Stage::Send,probe::Stage::Receive}) {
+        auto record=Record(udp_block);Store(record,Fail(Packet(2,p0::Identity::Target),stage,10013));
+        const auto verdict=diag::EvaluateProbeRecord(udp_block,record);
+        const bool transport_stage=stage==probe::Stage::Connect || stage==probe::Stage::Send ||
+            stage==probe::Stage::Receive;
+        Check(verdict.schema_valid && verdict.matched==transport_stage,
+            "startup/socket/option denial is not transport block evidence");
+    }
+    for(int failure=0;failure<17;++failure) {
+        auto record=Record(udp_block);
+        switch(failure) {
+            case 0:record.output_size=0;break;
+            case 1:record.output_size=4097;break;
+            case 2:record.output_truncated=true;break;
+            case 3:record.output_partial=true;break;
+            case 4:record.process_timed_out=true;break;
+            case 5:record.primary_error=5;break;
+            case 6:record.cleanup_error=6;break;
+            case 7:record.primary_label[0]='P';break;
+            case 8:record.exit_code=0;break;
+            case 9:record.process_id=0;break;
+            case 10:record.process_created=0;break;
+            case 11:record.started_utc=record.process_created-1;break;
+            case 12:record.finished_utc=record.started_utc-1;break;
+            case 13:record.invocation=15;break;
+            case 14:Store(record,Fail(Packet(2,p0::Identity::NonTarget),probe::Stage::Connect,10013));break;
+            case 15:Store(record,Fail(Packet(4,p0::Identity::Target),probe::Stage::Connect,10013));break;
+            case 16:record.output[0]='X';break;
+        }
+        Check(!diag::EvaluateProbeRecord(udp_block,record).matched,"invalid diagnostic row rejected");
+    }
+    for(const auto stage:{probe::Stage::LocalName,probe::Stage::SocketClose,probe::Stage::WinsockCleanup}) {
+        const auto& planned=p0::kPlan[4];auto record=Record(planned);
+        auto packet=Packet(2,p0::Identity::Target);Set(packet,stage,-1,10060);
+        if(stage==probe::Stage::LocalName) {
+            packet.local_family=packet.local_port=0;packet.local_address="NONE";
+        }
+        Time(packet);Store(record,packet);
+        const auto verdict=diag::EvaluateProbeRecord(planned,record);
+        Check(record.exit_code==3 && verdict.schema_valid && !verdict.diagnostics_complete && !verdict.matched,
+            "successful transport cannot hide failed diagnostic cleanup");
+    }
+    {
+        auto record=Record(udp_block);auto packet=Packet(2,p0::Identity::Target);
+        Set(packet,probe::Stage::Send,0);probe::At(packet,probe::Stage::Receive)={};
+        packet.ack_matches=false;Time(packet);Store(record,packet);
+        Check(!diag::EvaluateProbeRecord(udp_block,record).matched,"short write is never access denial");
+        packet=Packet(2,p0::Identity::Target);packet.ack_matches=false;Time(packet);Store(record,packet);
+        Check(!diag::EvaluateProbeRecord(udp_block,record).matched,"bad ACK is never access denial");
+    }
+    for(int example=0;example<7;++example) {
+        diag::ProbeRecord record;record.invocation=14;record.process_id=99;
+        record.primary_error=1;record.cleanup_error=2;record.primary_label={'P','\r','\n'};
+        record.output.fill(static_cast<char>(0xFF));
+        const char raw[]={'A','\r','\n','\0',static_cast<char>(0x80)};
+        if(example==0){std::copy(std::begin(raw),std::end(raw),record.output.begin());record.output_size=5;}
+        if(example==1)record.output_size=4096;
+        if(example==2)record.output_size=4097;
+        if(example==3)record.output_size=0;
+        if(example==4){record.output_size=5;record.output_partial=true;}
+        if(example==5){record.output_size=5;record.output_truncated=true;}
+        if(example==6)record.output_size=std::numeric_limits<std::uint32_t>::max();
+        std::ostringstream out;const bool complete=diag::WriteProbeRecord(out,1,record);
+        const auto text=out.str();
+        Check(complete==(example==0 || example==1),"capture completeness separate from process outcome");
+        Check(text.size()<=diag::kMaximumRecordTextBytes && text.back()=='\n' &&
+              std::count(text.begin(),text.end(),'\n')==1,"record text bounded without raw control injection");
+        Check(text.find(" primary_label_hex=500D0A ")!=std::string::npos,"primary label raw bytes retained");
+        const auto marker=text.find(" output_hex=");Check(marker!=std::string::npos,"hex record marker");
+        const auto hex=text.substr(marker+12,text.size()-marker-13);
+        const auto stored=std::min<std::size_t>(record.output_size,record.output.size());
+        Check(hex.size()==stored*2,"invalid length clamps serialized bytes");
+        for(std::size_t i=0;i<stored;++i)
+            Check(std::stoul(hex.substr(i*2,2),nullptr,16)==static_cast<unsigned char>(record.output[i]),
+                  "hex bytes round trip");
+        if(example==0)Check(hex=="410D0A0080","embedded raw bytes retained");
+        if(example==4 || example==5)
+            Check(text.find(" output_length_valid=1 output_complete=0")!=std::string::npos,
+                "partial/truncated capture retains independent length validity");
+    }
+    {
+        auto record=Record(udp_block);std::ostringstream bad;bad.setstate(std::ios::badbit);
+        Check(!diag::WriteProbeRecord(bad,1,record),"failed transcript stream cannot report success");
+        std::ostringstream invalid_phase;
+        Check(!diag::WriteProbeRecord(invalid_phase,3,record),"invalid phase cannot report complete record");
+        std::ostringstream boolalpha;boolalpha << std::boolalpha;
+        Check(diag::WriteProbeRecord(boolalpha,1,record) &&
+              boolalpha.str().find(" output_length_valid=1 output_complete=1")!=std::string::npos,
+              "record flags remain canonical despite caller boolalpha");
+    }
+    {
+        diag::ProbeRecord record;
+        record.invocation=record.exit_code=record.output_size=record.process_id=
+            record.primary_error=record.cleanup_error=std::numeric_limits<std::uint32_t>::max();
+        record.process_created=record.started_utc=record.finished_utc=
+            std::numeric_limits<std::uint64_t>::max();
+        record.output_truncated=record.output_partial=record.process_timed_out=true;
+        record.primary_label.fill(static_cast<char>(0xFF));record.output.fill(static_cast<char>(0xFF));
+        std::ostringstream out;
+        Check(!diag::WriteProbeRecord(out,std::numeric_limits<std::uint32_t>::max(),record) &&
+              out.str().size()<=diag::kMaximumRecordTextBytes,"maximum metadata and payload respect text bound");
+    }
+    for(int failure=0;failure<10;++failure) {
+        ConstructedRun observed;observed.payload.phase=Trace(p0::Phase::Active);
+        observed.payload.recovery=Absent();bool expected_exit=true;
+        switch(failure) {
+            case 0:observed.payload.completed=0;break;
+            case 1:observed.worker_exit=29;expected_exit=false;break;
+            case 2:observed.supervisor_exit=97;expected_exit=false;break;
+            case 3:observed.worker_error=123;break;
+            case 4:observed.supervisor_error=456;break;
+            case 5:observed.cleanup_error=789;break;
+            case 6:observed.error=13;break;
+            case 7:observed.payload_stable=false;break;
+            case 8:observed.worker_exit_observed=false;break;
+            case 9:observed.job_empty=false;break;
+        }
+        const auto phase=diag::BindPhaseEvidence(p0::Phase::Active,observed,expected_exit);
+        const auto recovery=diag::BindRecoveryEvidence(observed,expected_exit);
+        Check(!diag::PhaseTraceMatches(phase,p0::Phase::Active) && !recovery.AllAbsent(),
+            "invalid process delivery cannot pass phase/recovery");
+        Check(phase.count==(observed.payload_stable?10u:0u) &&
+              recovery.keys[3].query.attempted==observed.payload_stable,"only stable partial payload retained");
+        Check(phase.process.worker_exit==observed.worker_exit &&
+              phase.process.supervisor_exit==observed.supervisor_exit &&
+              phase.process.error==observed.error && phase.process.cleanup_error==observed.cleanup_error,
+              "raw delivery errors and exits retained");
+    }
+    {
+        ConstructedRun observed;observed.payload.phase=Trace(p0::Phase::Active);
+        observed.payload.phase.count=5;observed.payload.phase.completed=false;
+        observed.payload.phase.close_error=5;observed.payload.phase.transaction_abort={true,6};
+        observed.payload.phase.primary_label[0]='P';observed.payload.phase.cleanup_error=7;
+        observed.payload.phase.worker_error=8;observed.payload.phase.supervisor_error=9;
+        observed.cleanup_error=70;observed.worker_error=80;observed.supervisor_error=90;
+        auto& row=observed.payload.phase.records[4];
+        Store(row,Fail(Packet(2,p0::Identity::Target),probe::Stage::Receive,10060));
+        row.primary_error=11;row.cleanup_error=12;
+        observed.payload.completed=0;
+        const auto phase=diag::BindPhaseEvidence(p0::Phase::Active,observed,false);
+        Check(phase.count==5 && phase.close_error==5 && phase.transaction_abort.error==6 &&
+              phase.filter_ids[2]==103 && phase.primary_label[0]=='P' && !phase.completed,
+              "stable failed phase keeps every observed row and independent close evidence");
+        Check(phase.records[4].output==row.output && phase.records[4].primary_error==11 &&
+              phase.records[4].cleanup_error==12,"failed probe raw/primary/cleanup preserved");
+        Check(phase.cleanup_error==7 && phase.worker_error==8 && phase.supervisor_error==9 &&
+              phase.process.cleanup_error==70 && phase.process.worker_error==80 &&
+              phase.process.supervisor_error==90,"payload first errors not overwritten by delivery errors");
+    }
+    {
+        ConstructedRun observed;observed.payload.phase=Trace(p0::Phase::Active);observed.payload.recovery=Absent();
+        Check(diag::PhaseTraceMatches(diag::BindPhaseEvidence(p0::Phase::Active,observed,true),p0::Phase::Active) &&
+              diag::BindRecoveryEvidence(observed,true).AllAbsent(),"valid constructed process delivery");
+    }
+    {
+        Fake fake;const auto report=diag::RunThreePhases(fake);
+        Check(report.behavior_matrix_matched && report.primary==diag::PipelineError::None &&
+              !report.cleanup_failures && report.listener_checks_passed==3 &&
+              fake.calls==std::vector<int>({0,1,6,2,6,3,1,5,6,4}),"complete diagnostic phase sequence");
+        CheckFalseClaims(report);
+    }
+    {
+        Fake fake;auto& phase=fake.phases[1];phase.count=5;phase.completed=false;phase.primary_label[0]='U';
+        Store(phase.records[4],Fail(Packet(2,p0::Identity::Target),probe::Stage::Receive,10060));
+        for(std::size_t i=5;i<phase.records.size();++i)phase.records[i]={};
+        const auto report=diag::RunThreePhases(fake);
+        Check(report.primary==diag::PipelineError::Active && report.phases[1].count==5 &&
+              report.final_observer_attempted && fake.reads==2 && !Called(fake,4) &&
+              !report.behavior_matrix_matched,"UDP timeout stops behavior but not independent recovery");
+        Check(diag::EvaluateProbeRecord(udp_block,report.phases[1].records[4]).wsa_error==10060 &&
+              report.phases[1].records[4].output==phase.records[4].output,"first failed diagnostic row survives");
+        CheckFalseClaims(report);
+    }
+    for(int failure=0;failure<15;++failure) {
+        Fake fake;
+        switch(failure) {
+            case 0:fake.throw_active=true;break;
+            case 1:fake.phases[1].close_error=5;break;
+            case 2:fake.phases[1].close_attempted=false;break;
+            case 3:fake.phases[1].process_stopped=false;break;
+            case 4:fake.phases[1].job_empty=false;break;
+            case 5:fake.phases[1].worker_error=5;break;
+            case 6:fake.phases[1].cleanup_error=6;break;
+            case 7:fake.throw_recovery=true;break;
+            case 8:fake.recovery.keys[3].state=p0::ObjectState::Present;break;
+            case 9:fake.recovery.engine_close.error=7;break;
+            case 10:fake.elapsed=60000;break;
+            case 11:fake.throw_clock=true;break;
+            case 12:fake.phases[1].transaction_abort={true,8};break;
+            case 13:fake.phases[1].close_completed=false;break;
+            case 14:fake.phases[1].supervisor_error=9;break;
+        }
+        const auto report=diag::RunThreePhases(fake);
+        Check(report.active_attempted && report.final_observer_attempted && fake.reads==2 &&
+              !report.behavior_matrix_matched && report.primary!=diag::PipelineError::None && !Called(fake,4),
+              "every active failure observes six keys and skips recovered probes");
+        CheckFalseClaims(report);
+    }
+    {
+        Fake fake;fake.throw_active=true;fake.recovery.engine_close.error=8;fake.elapsed=60000;
+        const auto report=diag::RunThreePhases(fake);
+        Check(report.primary==diag::PipelineError::Active &&
+              (report.cleanup_failures&diag::WorkerStopUnverified) &&
+              (report.cleanup_failures&diag::WriterCloseFailed) &&
+              (report.cleanup_failures&diag::RecoveryObservationFailed),
+              "first active failure and independent cleanup failures all retained");
+    }
+    for(int point=1;point<=3;++point) {
+        Fake fake;fake.fail_listener_check=point;const auto report=diag::RunThreePhases(fake);
+        Check(report.primary==diag::PipelineError::Listener && !report.behavior_matrix_matched &&
+              report.listener_checks_passed==static_cast<std::uint32_t>(point-1) &&
+              report.active_attempted==(point==3) && report.final_observer_attempted==(point==3) &&
+              !Called(fake,4),"listener checks remain independent phase admission gates");
+    }
+    for(int failure=0;failure<7;++failure) {
+        Fake fake;auto& phase=fake.phases[1];
+        if(failure==0)phase.filter_ids[0]=0;
+        if(failure==1)phase.filter_ids[0]=phase.filter_ids[1];
+        if(failure==2)phase.count=9;
+        if(failure==3)phase.count=11;
+        if(failure==4)phase.phase=p0::Phase::Baseline;
+        if(failure==5)phase.records[0].finished_utc=phase.records[0].started_utc-1;
+        if(failure==6) {
+            phase.records[1].process_id=phase.records[0].process_id;
+            phase.records[1].process_created=phase.records[0].process_created;
+        }
+        const auto report=diag::RunThreePhases(fake);
+        Check(report.primary==diag::PipelineError::Active && report.final_observer_attempted &&
+              !report.behavior_matrix_matched && !Called(fake,4),"invalid phase trace cannot pass admission");
+    }
+    for(std::size_t phase=0;phase<3;++phase)for(std::size_t cell=0;cell<10;++cell) {
+        Fake fake;fake.phases[phase].records[cell].exit_code=29;
+        const auto report=diag::RunThreePhases(fake);
+        Check(!report.behavior_matrix_matched && report.primary!=diag::PipelineError::None &&
+              fake.reads==(phase==0?1:2),"each actual process exit must match its diagnostic assessment");
+    }
+    for(int failure=0;failure<6;++failure) {
+        Fake fake;
+        if(failure==0)fake.throw_preflight=true;
+        if(failure==1)fake.throw_initial=true;
+        if(failure==2)fake.fail_initial=true;
+        if(failure==3)fake.throw_baseline=true;
+        if(failure==4)fake.phases[0].records[0].output_partial=true;
+        if(failure==5)fake.phases[0].count=0;
+        const auto report=diag::RunThreePhases(fake);
+        Check(!report.active_attempted && !report.final_observer_attempted &&
+              !report.behavior_matrix_matched && !Called(fake,3),"failed prerequisites cannot start active writer");
+    }
+    {
+        Fake fake;fake.throw_recovered=true;const auto report=diag::RunThreePhases(fake);
+        Check(report.primary==diag::PipelineError::Recovered && report.final_observer_attempted &&
+              !report.behavior_matrix_matched,"recovered exception remains a failed experiment");
+        diag::PhaseExecution phase;
+        Check(!diag::PhaseTraceMatches(phase,static_cast<p0::Phase>(3)),"invalid phase index rejected");
+        auto planned=p0::kPlan[0];planned.endpoint=5;
+        Check(!diag::EvaluateProbeRecord(planned,Record(p0::kPlan[0])).matched,"invalid planned endpoint rejected");
+        phase=Trace(p0::Phase::Baseline);phase.transaction_abort={false,5};
+        Check(!diag::PhaseTraceMatches(phase,p0::Phase::Baseline),"unattempted API status cannot hide an error");
+    }
+}
+} // namespace
+
+int main() {
+    try {
+        Run();std::cout << "A750P0_DIAGNOSTIC_EXPERIMENT_CONSTRUCTED_CHECKS=" << checks << '\n';
+        std::cout << "A750P0_DIAGNOSTIC_EXPERIMENT_REAL_NETWORK_EXECUTED=False\n"
+                     "A750P0_DIAGNOSTIC_EXPERIMENT_REAL_WFP_EXECUTED=False\n";
+        return 0;
+    } catch(const std::exception& error) {
+        std::cerr << "DIAGNOSTIC_EXPERIMENT_FAILURE: " << error.what() << '\n';return 1;
+    }
+}
