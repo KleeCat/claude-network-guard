@@ -556,6 +556,61 @@ class CommittedParentDeathCompileReviewTests(unittest.TestCase):
                     review.verify_imports(pure_imports(target), fabricated_exports(), target, "readonly",
                                           coff([{"name": "wmain", "section": 1}, {"name": name, "section": section}]))
 
+    def test_default_readonly_exact_msvc_status_symbol_requires_literal_bytes(self):
+        self.assertEqual(len(review.READONLY_STATUS_LITERALS), 1)
+        name, literal = next(iter(review.READONLY_STATUS_LITERALS.items()))
+        self.assertEqual(name, "??_C@_0HB@GPMNIEFP@CNG_COMMITTED_PARENT_DEATH_V1?5d@")
+        source = self.inputs[review.CANDIDATE]
+        self.assertIn(literal[:-2] + b"\\n", source)
+        raw = coff([{"name": name, "section": 1}], section_name=".rdata", data=literal,
+                   section_flags=0x40401040)
+        with patch.object(review, "READONLY_STATUS_LITERALS", {}), self.assertRaisesRegex(
+                ValueError, "READONLY_WRITER_BRANCH_SYMBOL"):
+            review.verify_readonly_object(raw)
+        review.verify_readonly_object(raw)
+        for data in (literal[:-1], literal.replace(b"dry_run=1", b"dry_run=0"), b"\0" * len(literal)):
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, "READONLY_WRITER_BRANCH_SYMBOL"):
+                review.verify_readonly_object(coff([{"name": name, "section": 1}],
+                    section_name=".rdata", data=data, section_flags=0x40401040))
+
+    def test_readonly_status_exception_rejects_undefined_function_and_writable_shapes(self):
+        name, literal = next(iter(review.READONLY_STATUS_LITERALS.items()))
+        for symbol in ({"name": name}, {"name": name, "section": 1, "type": 0x20},
+                       {"name": name, "section": 1, "storage": 105},
+                       {"name": name, "section": 1, "value": len(literal)}):
+            with self.subTest(symbol=symbol), self.assertRaises(ValueError):
+                review.verify_readonly_object(coff([symbol], section_name=".rdata", data=literal,
+                                                  section_flags=0x40401040))
+        for flags in (0xC0401040, 0x60401040, 0x40401060, 0x404010C0, 0x00401040):
+            with self.subTest(flags=flags), self.assertRaises(ValueError):
+                review.verify_readonly_object(coff([{"name": name, "section": 1}],
+                    section_name=".rdata", data=literal, section_flags=flags))
+        with self.assertRaisesRegex(ValueError, "READONLY_WRITER_BRANCH_SYMBOL"):
+            review.verify_readonly_object(coff([{"name": name, "section": 1}],
+                section_name=".text", data=literal, section_flags=0x40401040))
+
+    def test_readonly_status_exception_rejects_near_names_and_every_section_relocation(self):
+        name, literal = next(iter(review.READONLY_STATUS_LITERALS.items()))
+        for variant in (name + "extra", name.lower(), name.replace("GPMNIEFP", "AAAAAAAA"),
+                        "??_C@_0HB@GPMNIEFP@OtherParentDeathMessage@"):
+            with self.subTest(name=variant), self.assertRaisesRegex(ValueError, "READONLY_WRITER_BRANCH_SYMBOL"):
+                review.verify_readonly_object(coff([{"name": variant, "section": 1}],
+                    section_name=".rdata", data=literal, section_flags=0x40401040))
+        # An ADDR64 beginning before the literal would overlap it.  Reject all
+        # relocations in its section, including writes before/after its range.
+        for offset in (0, 3, 4, len(literal) + 4):
+            with self.subTest(offset=offset), self.assertRaisesRegex(ValueError, "READONLY_WRITER_BRANCH_SYMBOL"):
+                review.verify_readonly_object(coff([{"name": name, "section": 1, "value": 4},
+                    {"name": "safe_target"}], section_name=".rdata", data=b"\0" * 4 + literal + b"\0" * 8,
+                    section_flags=0x40401040, relocations=((offset, 1, 1),)))
+
+    def test_readonly_literal_does_not_exempt_other_branch_or_api_symbols(self):
+        name, literal = next(iter(review.READONLY_STATUS_LITERALS.items()))
+        for hidden in ("?ParentDeathWorker@Fake@@", "?DispatchSentinel@Fake@@", "__imp_DuplicateHandle"):
+            with self.subTest(hidden=hidden), self.assertRaises(ValueError):
+                review.verify_readonly_object(coff([{"name": name, "section": 1}, {"name": hidden}],
+                    section_name=".rdata", data=literal, section_flags=0x40401040))
+
     def test_default_readonly_symbols_and_imports_have_same_activity_boundary_as_pure_fixture(self):
         target = self.destination / "committed-parent-death-readonly.exe"
         for name in ("DuplicateHandle", "CreateProcessW", "TerminateProcess", "WaitForMultipleObjects", "SetEvent",

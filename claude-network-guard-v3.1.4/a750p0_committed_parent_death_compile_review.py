@@ -86,6 +86,13 @@ PURE_CRT_LINK_IMPORTS = frozenset({"TerminateProcess", "ExitProcess", "GetCurren
 # Imports alone cannot establish that a disconnected local writer branch is gone.
 READONLY_BRANCH_FORBIDDEN = re.compile(
     r"(?:ParentDeath|committed_parent_death_v1|Sentinel)", re.IGNORECASE)
+# MSVC exposes the default dry-run message as a decorated string symbol.  Its
+# namespace text is data, not a compiled experiment branch.  Admit only the
+# observed exact name backed by these complete immutable bytes below.
+READONLY_STATUS_LITERALS = {
+    "??_C@_0HB@GPMNIEFP@CNG_COMMITTED_PARENT_DEATH_V1?5d@":
+        b"CNG_COMMITTED_PARENT_DEATH_V1 dry_run=1 scenario=ParentDeathAfterReadback probe_invocations=0 listener_starts=0\n\0",
+}
 REQUIRED_FUNCTIONS = {
     "main": r"^wmain$",
     "worker": r"^\?ParentDeathWorker@",
@@ -513,8 +520,18 @@ def verify_fixture_object(raw):
 def verify_readonly_object(raw):
     report = verify_fixture_object(raw)
     parsed = stack.CompiledFrames(raw)
-    for name, _, _, _, _ in parsed.symbols.values():
+    for name, value, section, kind, storage in parsed.symbols.values():
         if READONLY_BRANCH_FORBIDDEN.search(name):
+            literal = READONLY_STATUS_LITERALS.get(name)
+            if literal is not None and section > 0 and kind == 0 and storage in {2, 3}:
+                data = parsed.sections[section - 1]
+                end = value + len(literal)
+                if (data["name"] == ".rdata"
+                        and data["flags"] & 0xE00000E0 == 0x40000040
+                        and end <= len(data["data"])
+                        and data["data"][value:end] == literal
+                        and not data["relocs"]):
+                    continue
             fail("READONLY_WRITER_BRANCH_SYMBOL:" + name)
     return report
 

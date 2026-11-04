@@ -25,7 +25,7 @@ mandatory Sentinel 由 Outer 创建于独立 private Job，其只读 wait-parent
 
 本地准备验证已完成：Linux 三组 Python 检查分别通过353、128、580项；其中 ParentDeath 编译审查56项、Guest 制品审查51项，共107项。严格 GCC、ASAN/UBSAN 和1MiB栈下的 portable fixture 通过2387项断言，覆盖1158个拒绝变体和30个构造接受样本；这些数字均不代表真实 WFP 执行次数。独立 native 审查复核了263个直接字段及实际 GUID 序列化。
 
-Windows PowerShell 5.1 的 dormant Guest 驱动通过347项构造测试，没有访问虚拟机或执行 native 制品。实际015构建包装器另通过语法分析、6项内存/启动恢复检查和4项畸形返回清理检查；22个打包文件及18个生产输入均已独立核对，015仍未排队。云端12项作业将于本次源码提交后手动运行，MSVC及PowerShell7结果目前待验证。
+Windows PowerShell 5.1 的 dormant Guest 驱动通过347项构造测试，没有访问虚拟机或执行 native 制品。实际015构建包装器另通过语法分析、6项内存/启动恢复检查和4项畸形返回清理检查；22个打包文件及18个生产输入均已独立核对，015仍未排队。首次12项云端作业随后手动启动，具体结果及修正见下文。
 
 编译审查保留严格的 `.pdata` 锚点要求。`noinline` 不保证MSVC一定为尾调用或叶函数发出unwind元数据；如果实际编译触发缺失帧拒绝，必须依据真实输出修正源码或补充可验证的分析，不能把未知帧当成零栈。Writer 最终导入同时应用应用对象中的严格禁止规则，仅对准确必需API例外；回归已拒绝 `FwpmCalloutAdd0`、`FwpmConnectionPolicyAdd0`、`CreateRemoteThread` 和 `OpenServiceW` 等额外导入。
 
@@ -37,3 +37,8 @@ Windows PowerShell 5.1 的 dormant Guest 驱动通过347项构造测试，没有
 | `a750p0_committed_parent_death_v1_test.cpp` | 44711 | `B509FDB8E89E774865EB88A14BFC4D250A87B92E83D46323F978DBE9DCA74291` |
 | `a750p0_committed_parent_death_v1_windows.hpp` | 44163 | `B60D62CABB412572D86A66A45E2AA56FCADAC22A53809A0EC288390501BC79A5` |
 | `wfp_lab/CNG-WfpLab-A750P0-Committed-Parent-Death-V1.cpp` | 48201 | `A6EEDFE7C2D6DD2BC3B3D47242E7AB2CF1A97521A1EDCA828EF25CEE65AD0C97` |
+
+
+首次 [CI #123](https://github.com/KleeCat/claude-network-guard/actions/runs/41865832240) 在 `6e08b5d` 上实际完成三个 MSVC 对象与 PE 的编译链接，WinPS5.1/PS7 驱动各347项通过；随后默认只读对象审查拒绝了 `??_C@_0HB@GPMNIEFP@CNG_COMMITTED_PARENT_DEATH_V1?5d@`。这是完整 dry-run 提示字符串的 MSVC 修饰符号，不能当作已经编译进来的 Writer 分支。该失败记录保留，纯 fixture 按门禁跳过，拥有制品正常删除；尚未据此宣布 Writer 导入或固定帧审核通过。
+
+修正仅为该准确符号加入数据形态验证：完整113字节含 NUL 的提示必须与源码逐字一致；符号必须在初始化、可读、不可写且不可执行的 `.rdata` 内定义，类型必须为数据，存储仅允许 external/static，整个所在节不得有任何重定位。未跳过其他字符串、近似名字、函数、未定义符号、API或分支检查。四项新回归先复现原拒绝，再验证精确接受及错误字节、形态、重定位与隐藏分支的拒绝，Parent 编译/制品两组共111项通过。原生源码、19文件闭包、18文件生产摘要及已准备015的全部绑定保持不变；下一次云端审核仍须独立通过原有导入与 `.pdata` 栈帧门禁。
