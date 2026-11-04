@@ -22,18 +22,18 @@
 
 [诊断源码审核 JSON](a750p0_diagnostic_source_review.json)逐一绑定九份 C++ 源码/头文件，保留 Guest 构建、VM 启动、工具执行和 WFP 运行的 `NOT_GRANTED` 状态，未来二进制身份为空，没有虚构已观察数据。
 
-- 审核 JSON 原始 SHA-256：`556AA1DDEB05744DD3851DB3076B2B0ABC03656ACE74766F64AEC8D3B5E89439`。
-- 关闭源码包索引 SHA-256：`4A6920DDAEFE3F9816EED24F99FF3B779AAA83D05DB7860FECD22C8C9C40AA10`。
+- 审核 JSON 原始 SHA-256：`94DA71597ADF42756965D600EE9CDB6CF092C3E92395FDF85037EA1E43C8423A`。
+- 关闭源码包索引 SHA-256：`013414C693C6ED4996842503E75A8236E2F95AB706E0C4C09417C50001B60B17`。
 - 包含九份 C++ 文件、审核 JSON 和索引，共 11 个文本文件，无 EXE、OBJ、DLL 或 Writer 源码。
-- 本机目录：`C:\CDKTemp\CNG-A750P0-Diagnostic-Source-Proposal-20261104-v3`。
+- 本机目录：`C:\CDKTemp\CNG-A750P0-Diagnostic-Source-Proposal-20261104-v4`。
 
-较早 `…20261104` 和 `…20261104-v2` 包是中间草稿，保留原样但已被此 `-v3` 包替代，不能用于后续操作。任何 MSVC 修正都会产生新的源码身份和新的包索引；本页在最后验证后记录最终值。
+较早 `…20261104`、`…20261104-v2` 和 `…20261104-v3` 包是中间草稿，保留原样但已被此 `-v4` 包替代，不能用于后续操作。任何 MSVC 修正都会产生新的源码身份和新的包索引；本页在最后验证后记录最终值。
 
 [源码审核工具](a750p0_diagnostic_source_review.py)只校验和复制本机文本。它拒绝未绑定的 include、文件增删/篡改、symlink/reparse/junction、授权字段改变、额外二进制和覆盖既有目录，没有启用 Guest 或运行工具的命令。
 
 ```powershell
 python -B .\a750p0_diagnostic_source_review.py check
-python -B .\a750p0_diagnostic_source_review.py verify-bundle C:\CDKTemp\CNG-A750P0-Diagnostic-Source-Proposal-20261104-v3 --expected-sha256 4A6920DDAEFE3F9816EED24F99FF3B779AAA83D05DB7860FECD22C8C9C40AA10
+python -B .\a750p0_diagnostic_source_review.py verify-bundle C:\CDKTemp\CNG-A750P0-Diagnostic-Source-Proposal-20261104-v4 --expected-sha256 013414C693C6ED4996842503E75A8236E2F95AB706E0C4C09417C50001B60B17
 ```
 
 ## 已做和待完成的验证
@@ -44,7 +44,9 @@ python -B .\a750p0_diagnostic_source_review.py verify-bundle C:\CDKTemp\CNG-A750
 - 新增 **23 项 Python** 源码、范围、文件、包、导入、所有权、reparse 和工作流边界检查通过。
 - 新增人工触发的 `windows-diagnostic-tools-compile-only` 作业：MSVC `/W4 /WX` 构建三个实际工具，仅检查 PE/导入；先对全部导入审核，再只运行三个纯数据/假查询 fixture；最后删除自有临时目录，不发布工具二进制。实际工具不执行、不访问 Guest，也不修改 WFP 或审计。
 
-[CI #95](https://github.com/KleeCat/claude-network-guard/actions/runs/41793658839) 中两个诊断 Probe 的 MSVC 编译已通过，随后端点工具因缺失 IPv6 SDK 类型声明未通过；未运行实际工具，失败后的自有临时目录已删除。现已补上 `ws2tcpip.h`，重新绑定九源文件审核和 `-v3` 包；没有放宽编译或导入条件。完整 Windows 复验结果和实际 fixture 计数待补齐。既有 [CI #94](https://github.com/KleeCat/claude-network-guard/actions/runs/41791056639) 只证明此前日志留存修复及旧有检查，不代表本页诊断源码已经通过 Windows 验证。
+[CI #95](https://github.com/KleeCat/claude-network-guard/actions/runs/41793658839) 中两个诊断 Probe 的 MSVC 编译已通过，随后端点工具因缺失 IPv6 SDK 类型声明未通过；未运行实际工具，失败后的自有临时目录已删除。现已补上 `ws2tcpip.h`，重新绑定九源文件审核；没有放宽编译或导入条件。[CI #96](https://github.com/KleeCat/claude-network-guard/actions/runs/41794170108) 三个实际工具均已编译，但假查询 fixture 的重试期望值触发有符号／无符号比较警告，`/W4 /WX` 因此拒绝继续；PE/导入审核及三个 fixture 执行均未开始，自有目录清理成功。现将期望错误码明确为无符号类型，更新审核及 `-v4` 包；完整 Windows 复验与实际 fixture 计数待补齐。
+
+既有 [CI #94](https://github.com/KleeCat/claude-network-guard/actions/runs/41791056639) 只证明此前日志留存修复及旧有检查，不代表本页诊断源码已经通过 Windows 验证。
 
 ## 下一步需单独批准的范围：只在 Guest 构建并记录身份
 

@@ -91,7 +91,7 @@ int main() {
         auto query=Buffer<MIB_TCPTABLE_OWNER_PID>(std::vector<MIB_TCPROW_OWNER_PID>{Tcp4()});query.insufficient=retries;
         Snapshot snapshot;Read<MIB_TCPTABLE_OWNER_PID,MIB_TCPROW_OWNER_PID>(snapshot,Table::Tcp4,query);
         Check(query.calls==(retries<4?retries+2:5) &&
-            snapshot.tables[0].error==(retries<4?NO_ERROR:ERROR_INSUFFICIENT_BUFFER) &&
+            snapshot.tables[0].error==(retries<4?0u:static_cast<std::uint32_t>(ERROR_INSUFFICIENT_BUFFER)) &&
             snapshot.retained_rows==(retries<4?1u:0u));
     }
     for(const auto length:{1u,3u,0xffffffffu}) {
