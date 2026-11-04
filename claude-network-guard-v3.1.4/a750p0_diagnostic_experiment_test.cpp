@@ -155,6 +155,29 @@ struct Fake {
         return phases[static_cast<std::size_t>(phase)];}
     std::uint64_t ActiveElapsedMs(){calls.push_back(5);if(throw_clock)throw 5;return elapsed;}
 };
+void Verified(p0::ProcessEvidence& process) {
+    process.attempted=process.payload_stable=process.completed=process.worker_stopped=
+        process.job_empty=process.expected_exit=true;
+    process.worker_exit=process.supervisor_exit=0;
+}
+struct ObservationFake : Fake {
+    bool verify_initial_delivery=true;
+    ObservationFake() {
+        for(auto& phase:phases) {Verified(phase.process);phase.observations_complete=true;}
+        Verified(recovery.process);
+    }
+    p0::RecoveryReport ObserveRecovery() {
+        auto result=Fake::ObserveRecovery();
+        if(reads==1 && verify_initial_delivery && !fail_initial)Verified(result.process);
+        return result;
+    }
+};
+void ObservationMismatch(diag::PhaseExecution& phase,std::size_t row,const probe::Packet& packet) {
+    Store(phase.records[row],packet);phase.completed=false;
+    phase.primary_label.fill(0);
+    std::copy(std::begin(diag::kObservationMismatchLabel),std::end(diag::kObservationMismatchLabel),
+              phase.primary_label.begin());
+}
 struct ConstructedPayload {
     diag::PhaseExecution phase{};p0::RecoveryReport recovery{};int completed=1;
 };
@@ -310,8 +333,245 @@ void CheckPartialActiveWindows() {
             Check(match.code==p0::EventMatchCode::Missing,"complete phase still follows the complete correlator");
     }
 }
+void CheckCompleteObservations() {
+    {
+        auto fake=std::make_unique<ObservationFake>();
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhaseObservations(*fake)));
+        Check(report->behavior_matrix_matched && report->primary==diag::PipelineError::None &&
+              report->recovery_admissible && report->active_elapsed_verified &&
+              !report->observation_safety_failures && !report->cleanup_failures &&
+              fake->calls==std::vector<int>({0,1,6,2,6,3,1,5,6,4}),
+              "strict complete observations follow the same guarded fixed phase sequence");
+        for(std::size_t phase=0;phase<3;++phase)
+            Check(diag::PhaseObservationComplete(report->phases[phase],static_cast<p0::Phase>(phase)),
+                  "each complete observed phase independently satisfies its evidence gate");
+        CheckFalseClaims(*report);
+    }
+    for(int mismatch=0;mismatch<2;++mismatch) {
+        auto fake=std::make_unique<ObservationFake>();
+        auto& phase=fake->phases[1];
+        if(!mismatch)
+            ObservationMismatch(phase,4,Fail(Packet(2,p0::Identity::Target),probe::Stage::Receive,10060));
+        else ObservationMismatch(phase,2,Packet(1,p0::Identity::Target));
+        const auto& planned=p0::kPlan[mismatch?12:14];
+        const auto decision=diag::EvaluateProbeRecord(planned,phase.records[mismatch?2:4]);
+        Check(diag::CompleteBehaviorMismatch(decision) && !decision.matched,
+              "complete timeout and unexpected transport success remain strict mismatches");
+        Check(diag::PhaseObservationComplete(phase,p0::Phase::Active) &&
+              !diag::PhaseTraceMatches(phase,p0::Phase::Active),
+              "behavior mismatch may complete observations without completing the strict phase");
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhaseObservations(*fake)));
+        Check(report->primary==diag::PipelineError::Active && !report->behavior_matrix_matched &&
+              !report->phases[1].completed && report->phases[1].observations_complete &&
+              report->phases[2].count==10 && report->phases[2].completed && Called(*fake,4) &&
+              report->recovery_admissible && report->active_elapsed_verified &&
+              !report->observation_safety_failures && !report->cleanup_failures,
+              "complete Active mismatch permits guarded recovered observations while preserving strict failure");
+        CheckPartialCannotCorrelate(report->phases[1]);
+        CheckFalseClaims(*report);
+    }
+    {
+        auto fake=std::make_unique<ObservationFake>();
+        ObservationMismatch(fake->phases[1],4,Fail(Packet(2,p0::Identity::Target),probe::Stage::Receive,10060));
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhases(*fake)));
+        Check(report->primary==diag::PipelineError::Active && !Called(*fake,4) &&
+              !report->behavior_matrix_matched,"default strict pipeline still stops after a complete mismatch phase");
+    }
+    {
+        auto fake=std::make_unique<ObservationFake>();
+        ObservationMismatch(fake->phases[0],0,Fail(Packet(0,p0::Identity::Target),probe::Stage::Connect,10060));
+        Check(diag::PhaseObservationComplete(fake->phases[0],p0::Phase::Baseline),
+              "complete baseline mismatch is observable but is not an Active prerequisite");
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhaseObservations(*fake)));
+        Check(report->primary==diag::PipelineError::Baseline && !report->active_attempted &&
+              !report->final_observer_attempted && !Called(*fake,3) && !Called(*fake,4) &&
+              !report->behavior_matrix_matched,"baseline mismatch never installs the Active rules");
+    }
+    for(int failure=0;failure<18;++failure) {
+        auto fake=std::make_unique<ObservationFake>();auto& active=fake->phases[1];
+        ObservationMismatch(active,4,Fail(Packet(2,p0::Identity::Target),probe::Stage::Receive,10060));
+        std::uint32_t expected_safety=0;
+        switch(failure) {
+            case 0:active.close_attempted=false;expected_safety=diag::ObservationCloseFailed;break;
+            case 1:active.close_completed=false;expected_safety=diag::ObservationCloseFailed;break;
+            case 2:active.close_error=5;expected_safety=diag::ObservationCloseFailed;break;
+            case 3:fake->throw_recovery=true;expected_safety=diag::ObservationAbsenceFailed;break;
+            case 4:fake->recovery.keys[0].state=p0::ObjectState::Present;
+                expected_safety=diag::ObservationAbsenceFailed;break;
+            case 5:fake->recovery.engine_close.error=6;expected_safety=diag::ObservationAbsenceFailed;break;
+            case 6:fake->recovery.process.cleanup_error=7;expected_safety=diag::ObservationAbsenceFailed;break;
+            case 7:fake->recovery.process.attempted=false;expected_safety=diag::ObservationAbsenceFailed;break;
+            case 8:fake->throw_clock=true;expected_safety=diag::ObservationClockUnverified;break;
+            case 9:fake->elapsed=60000;expected_safety=diag::ObservationDeadlineExceeded;break;
+            case 10:fake->elapsed=(std::numeric_limits<std::uint64_t>::max)();
+                expected_safety=diag::ObservationDeadlineExceeded;break;
+            case 11:fake->fail_listener_check=3;expected_safety=diag::ObservationListenerFailed;break;
+            case 12:active.process_stopped=false;expected_safety=diag::ObservationEvidenceRejected;break;
+            case 13:active.job_empty=false;expected_safety=diag::ObservationEvidenceRejected;break;
+            case 14:active.cleanup_error=8;expected_safety=diag::ObservationEvidenceRejected;break;
+            case 15:active.transaction_abort={true,0};expected_safety=diag::ObservationEvidenceRejected;break;
+            case 16:active.observations_complete=false;expected_safety=diag::ObservationEvidenceRejected;break;
+            case 17:active.process.payload_stable=false;expected_safety=diag::ObservationEvidenceRejected;break;
+        }
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhaseObservations(*fake)));
+        Check(report->primary==diag::PipelineError::Active && report->final_observer_attempted &&
+              fake->reads==2 && !report->recovery_admissible && !Called(*fake,4) &&
+              !report->behavior_matrix_matched && (report->observation_safety_failures&expected_safety),
+              "an earlier behavior error cannot hide or bypass a later independent safety failure");
+        Check(report->active_elapsed_verified==(failure!=8),
+              "clock observation status remains distinct from the retained zero or late elapsed value");
+        CheckFalseClaims(*report);
+    }
+    for(int failure=0;failure<20;++failure) {
+        auto fake=std::make_unique<ObservationFake>();auto& phase=fake->phases[1];
+        ObservationMismatch(phase,4,Fail(Packet(2,p0::Identity::Target),probe::Stage::Receive,10060));
+        switch(failure) {
+            case 0:phase.count=9;break;
+            case 1:phase.count=11;break;
+            case 2:phase.observations_complete=false;break;
+            case 3:phase.completed=true;break;
+            case 4:phase.primary_label[0]=0;break;
+            case 5:phase.primary_label[0]='X';break;
+            case 6:phase.process.expected_exit=false;break;
+            case 7:phase.process.error=1;break;
+            case 8:phase.worker_error=2;break;
+            case 9:phase.supervisor_error=3;break;
+            case 10:phase.filter_ids[0]=0;break;
+            case 11:phase.filter_ids[1]=phase.filter_ids[0];break;
+            case 12:phase.records[1].started_utc=phase.records[0].finished_utc;break;
+            case 13:phase.records[1].process_id=phase.records[0].process_id;
+                phase.records[1].process_created=phase.records[0].process_created;break;
+            case 14:phase.records[9].finished_utc=phase.records[0].started_utc+600000001ULL;break;
+            case 15:phase.phase=p0::Phase::Baseline;break;
+            case 16:phase.transaction_abort={false,5};break;
+            case 17:phase.primary_label.fill('A');break;
+            case 18:phase.process.completed=false;break;
+            case 19:phase.records[9].invocation=20;break;
+        }
+        Check(!diag::PhaseObservationComplete(phase,p0::Phase::Active),
+              "a fabricated full-observation flag never replaces exact independent phase evidence");
+    }
+    {
+        auto fake=std::make_unique<ObservationFake>();auto& phase=fake->phases[1];
+        Check(!diag::ObservationRowFollowsPrefix(phase,10),"prefix validation rejects an out-of-bounds row");
+        phase.count=9;
+        Check(!diag::ObservationRowFollowsPrefix(phase,9),"prefix validation rejects a row not actually counted");
+        phase.count=10;phase.records[9].started_utc=phase.records[8].finished_utc;
+        Check(!diag::ObservationRowFollowsPrefix(phase,9),"last-row time overlap stops before observation completion");
+        phase.records[9].started_utc=phase.records[9].process_created+1;
+        phase.records[9].process_id=phase.records[0].process_id;
+        phase.records[9].process_created=phase.records[0].process_created;
+        Check(!diag::ObservationRowFollowsPrefix(phase,9),"last-row duplicate exact identity stops before completion");
+    }
+    for(std::size_t index=0;index<10;++index)for(int failure=0;failure<18;++failure) {
+        auto fake=std::make_unique<ObservationFake>();auto& phase=fake->phases[1];auto& row=phase.records[index];
+        switch(failure) {
+            case 0:row.output_size=0;break;
+            case 1:row.output_size=4097;break;
+            case 2:row.output_partial=true;break;
+            case 3:row.output_truncated=true;break;
+            case 4:row.process_timed_out=true;break;
+            case 5:row.primary_error=5;break;
+            case 6:row.cleanup_error=6;break;
+            case 7:row.primary_label[0]='P';break;
+            case 8:row.exit_code=99;break;
+            case 9:row.process_id=0;break;
+            case 10:row.process_created=0;break;
+            case 11:row.started_utc=row.process_created-1;break;
+            case 12:row.finished_utc=row.started_utc-1;break;
+            case 13:row.invocation=30;break;
+            case 14:row.output[0]='X';break;
+            case 15:Store(row,Packet((p0::kPlan[10+index].endpoint+1)%5,
+                p0::kPlan[10+index].identity));break;
+            case 16:Store(row,Packet(p0::kPlan[10+index].endpoint,
+                p0::kPlan[10+index].identity==p0::Identity::Target?p0::Identity::NonTarget:p0::Identity::Target));break;
+            case 17: {
+                auto packet=Packet(p0::kPlan[10+index].endpoint,p0::kPlan[10+index].identity);
+                Set(packet,probe::Stage::SocketClose,-1,10060);Time(packet);Store(row,packet);break;
+            }
+        }
+        const auto decision=diag::EvaluateProbeRecord(p0::kPlan[10+index],row);
+        Check(!decision.matched && !diag::CompleteBehaviorMismatch(decision) &&
+              !diag::PhaseObservationComplete(phase,p0::Phase::Active),
+              "every invalid row stops observation admission rather than becoming a continuable mismatch");
+    }
+    {
+        auto fake=std::make_unique<ObservationFake>();
+        ObservationMismatch(fake->phases[2],4,Fail(Packet(2,p0::Identity::Target),probe::Stage::Receive,10060));
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhaseObservations(*fake)));
+        Check(report->primary==diag::PipelineError::Recovered && report->recovery_admissible &&
+              report->phases[2].count==10 && report->phases[2].observations_complete &&
+              !report->phases[2].completed && !report->behavior_matrix_matched,
+              "complete recovered mismatch retains its ten fixed observations and strict failure");
+        CheckFalseClaims(*report);
+    }
+    for(int failure=0;failure<6;++failure) {
+        auto fake=std::make_unique<ObservationFake>();
+        switch(failure) {
+            case 0:fake->throw_preflight=true;break;
+            case 1:fake->throw_initial=true;break;
+            case 2:fake->fail_initial=true;break;
+            case 3:fake->verify_initial_delivery=false;break;
+            case 4:fake->throw_baseline=true;break;
+            case 5:fake->phases[0].observations_complete=false;break;
+        }
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhaseObservations(*fake)));
+        Check(!report->active_attempted && !report->final_observer_attempted &&
+              !report->behavior_matrix_matched && !Called(*fake,3) && !Called(*fake,4),
+              "observation mode preserves all initial and baseline prerequisites");
+    }
+    {
+        auto fake=std::make_unique<ObservationFake>();fake->elapsed=59999;
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhaseObservations(*fake)));
+        Check(report->recovery_admissible && report->behavior_matrix_matched &&
+              report->active_elapsed_verified && !report->observation_safety_failures,
+              "recovery admission keeps the original strict sixty-second boundary");
+        auto trace=std::make_unique<diag::PhaseExecution>(fake->phases[1]);
+        trace->completed=false;
+        Check(!diag::PhaseObservationComplete(*trace,p0::Phase::Active),
+              "strictly matching rows cannot fabricate a mismatched completion state");
+        Check(!diag::PhaseObservationComplete(*trace,static_cast<p0::Phase>(3)),
+              "observation admission rejects an invalid expected phase");
+    }
+    {
+        auto fake=std::make_unique<ObservationFake>();auto& phase=fake->phases[1];
+        Check(!diag::RetainObservationStop(phase,"listener_failed") && !phase.observation_stop_label[0],
+              "ordinary first errors remain in the existing primary path");
+        ObservationMismatch(phase,4,Fail(Packet(2,p0::Identity::Target),probe::Stage::Receive,10060));
+        const auto primary=phase.primary_label;
+        const std::string stopped="listener_postcheck_failed:"+std::string(200,'X');
+        Check(diag::RetainObservationStop(phase,stopped.c_str()) &&
+              phase.primary_label==primary && phase.observation_stop_label.back()==0 &&
+              std::string(phase.observation_stop_label.data())==stopped.substr(0,127),
+              "a later post-check failure is bounded and retained separately from the first mismatch");
+        const auto first_stop=phase.observation_stop_label;
+        Check(diag::RetainObservationStop(phase,"later_failure") &&
+              phase.observation_stop_label==first_stop,"the first independent stop reason is not overwritten");
+        Check(!diag::PhaseObservationComplete(phase,p0::Phase::Active) &&
+              !diag::PartialActiveEventWindow(phase).valid,
+              "a retained safety stop cannot admit complete observations or a partial event window");
+        const auto report=std::unique_ptr<diag::ExperimentReport>(
+            new diag::ExperimentReport(diag::RunThreePhaseObservations(*fake)));
+        Check(!report->recovery_admissible && !Called(*fake,4) &&
+              report->primary==diag::PipelineError::Active &&
+              (report->observation_safety_failures&diag::ObservationEvidenceRejected),
+              "an independent worker stop remains visible and blocks recovered observations");
+        phase.observation_stop_label.fill(0);
+        Check(diag::RetainObservationStop(phase,nullptr) && phase.observation_stop_label[0],
+              "an empty stop description still leaves an explicit failure marker");
+    }
+}
 void Run() {
     CheckPartialActiveWindows();
+    CheckCompleteObservations();
     for(const auto& planned:p0::kPlan) {
         const auto record=Record(planned);
         const auto verdict=diag::EvaluateProbeRecord(planned,record);

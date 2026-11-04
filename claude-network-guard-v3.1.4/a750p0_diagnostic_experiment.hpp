@@ -6,6 +6,7 @@
 #include "a750p0_event_attribution.hpp"
 #include "a750p0_probe_diagnostics_v2.hpp"
 #include "a750p0_sixkey_recovery.hpp"
+#include <cstring>
 #include <ostream>
 #include <type_traits>
 
@@ -41,6 +42,12 @@ struct ProbeVerdict {
     probe_v2::Stage failure_stage=probe_v2::Stage::None;
     bool attribution_proved=false;
 };
+
+inline constexpr char kObservationMismatchLabel[]="A750P0_OBSERVATION_BEHAVIOR_MISMATCH";
+inline bool CompleteBehaviorMismatch(const ProbeVerdict& verdict) noexcept {
+    return !verdict.matched && verdict.schema_valid && verdict.diagnostics_complete &&
+        verdict.reason && std::strcmp(verdict.reason,"EXPECTED_BEHAVIOR_MISMATCH")==0;
+}
 
 inline ProbeVerdict EvaluateProbeRecord(const PlannedCase& planned,
                                        const ProbeRecord& row) noexcept {
@@ -126,6 +133,9 @@ struct PhaseExecution {
     ProcessEvidence process{};
     Phase phase=Phase::Baseline;
     bool completed=false,process_stopped=false,job_empty=false;
+    // Full observation is distinct from strict behavioral completion. Keeping
+    // completed false after any mismatch also excludes the legacy correlator.
+    bool observations_complete=false;
     bool close_attempted=false,close_completed=false;
     std::uint32_t close_error=0,worker_error=0,supervisor_error=0,cleanup_error=0;
     ApiStatus transaction_abort{};
@@ -133,9 +143,34 @@ struct PhaseExecution {
     std::uint32_t count=0;
     std::array<ProbeRecord,10> records{};
     std::array<char,256> primary_label{};
+    std::array<char,128> observation_stop_label{};
 };
 static_assert(std::is_trivially_copyable_v<PhaseExecution> &&
               std::is_standard_layout_v<PhaseExecution>);
+
+// Keep the first behavior mismatch and the subsequent reason observation had
+// to stop independently. The latter is bounded and never authorizes progress.
+inline bool RetainObservationStop(PhaseExecution& trace,const char* text) noexcept {
+    if(std::strncmp(trace.primary_label.data(),kObservationMismatchLabel,trace.primary_label.size())!=0)
+        return false;
+    if(trace.observation_stop_label[0])return true;
+    if(!text || !text[0])text="A750P0_UNSPECIFIED_OBSERVATION_STOP";
+    std::size_t i=0;
+    for(;i+1<trace.observation_stop_label.size() && text[i];++i)
+        trace.observation_stop_label[i]=text[i];
+    trace.observation_stop_label[i]='\0';
+    return true;
+}
+
+inline bool ObservationRowFollowsPrefix(const PhaseExecution& trace,std::size_t index) noexcept {
+    if(index>=trace.records.size() || index>=trace.count)return false;
+    const auto& row=trace.records[index];
+    if(index && row.started_utc<=trace.records[index-1].finished_utc)return false;
+    for(std::size_t j=0;j<index;++j)
+        if(row.process_id==trace.records[j].process_id &&
+           row.process_created==trace.records[j].process_created)return false;
+    return true;
+}
 
 // An incomplete diagnostic phase may still provide a bounded window for raw
 // existing-event reads. Delivery, capture and identity/time checks remain
@@ -145,7 +180,7 @@ inline EventWindow PartialActiveEventWindow(const PhaseExecution& trace) noexcep
     EventWindow window;
     if(trace.phase!=Phase::Active || !trace.process.VerifiedDelivery() ||
        !trace.process_stopped || !trace.job_empty || trace.worker_error ||
-       trace.supervisor_error || trace.cleanup_error ||
+       trace.supervisor_error || trace.cleanup_error || trace.observation_stop_label[0] ||
        !trace.count || trace.count>trace.records.size())return window;
     for(std::size_t i=0;i<trace.count;++i) {
         const auto& row=trace.records[i];
@@ -179,7 +214,9 @@ template<class Observed> PhaseExecution BindPhaseEvidence(Phase expected,
     if(!result.worker_error)result.worker_error=observed.worker_error;
     if(!result.supervisor_error)result.supervisor_error=observed.supervisor_error;
     if(!result.cleanup_error)result.cleanup_error=observed.cleanup_error;
-    if(!result.process.VerifiedDelivery())result.completed=false;
+    if(!result.process.VerifiedDelivery()) {
+        result.completed=false;result.observations_complete=false;
+    }
     return result;
 }
 template<class Observed> RecoveryReport BindRecoveryEvidence(const Observed& observed,
@@ -198,12 +235,19 @@ enum CleanupFailure : std::uint32_t {
     NoCleanupFailure=0,WorkerStopUnverified=1,WriterCloseFailed=2,
     RecoveryObservationFailed=4,ActiveCleanupFailed=8
 };
+enum ObservationSafetyFailure : std::uint32_t {
+    NoObservationSafetyFailure=0,ObservationEvidenceRejected=1,ObservationCloseFailed=2,
+    ObservationAbsenceFailed=4,ObservationClockUnverified=8,
+    ObservationDeadlineExceeded=16,ObservationListenerFailed=32
+};
 struct ExperimentReport {
     PipelineError primary=PipelineError::None;
     std::uint32_t cleanup_failures=0;
+    std::uint32_t observation_safety_failures=0;
     RecoveryReport initial_absence{},final_absence{};
     std::array<PhaseExecution,3> phases{};
     bool active_attempted=false,final_observer_attempted=false;
+    bool recovery_admissible=false,active_elapsed_verified=false;
     bool behavior_matrix_matched=false;
     bool attribution_proved=false,listener_identity_proved=false;
     bool hard_deadline_proved=false,production_authorized=false;
@@ -238,6 +282,41 @@ inline bool PhaseTraceMatches(const PhaseExecution& trace,Phase expected) noexce
                row.process_created==trace.records[j].process_created)return false;
     }
     return true;
+}
+
+// Admission for the separate observation mode. A fully captured behavior
+// mismatch may supply further diagnostic observations, but remains a mismatch.
+// Never substitute this gate for PhaseTraceMatches or ActiveEventWindow.
+inline bool PhaseObservationComplete(const PhaseExecution& trace,Phase expected) noexcept {
+    if(static_cast<std::uint32_t>(expected)>=3 || trace.phase!=expected ||
+       !trace.observations_complete || trace.observation_stop_label[0] ||
+       !trace.process.VerifiedDelivery() ||
+       !trace.process_stopped || !trace.job_empty || trace.worker_error ||
+       trace.supervisor_error || trace.cleanup_error || trace.close_error ||
+       trace.transaction_abort.attempted || trace.transaction_abort.error ||
+       trace.count!=trace.records.size())return false;
+    if(expected==Phase::Active) {
+        for(std::size_t i=0;i<trace.filter_ids.size();++i) {
+            if(!trace.filter_ids[i])return false;
+            for(std::size_t j=0;j<i;++j)if(trace.filter_ids[i]==trace.filter_ids[j])return false;
+        }
+    }
+    bool all_matched=true;
+    const auto offset=static_cast<std::size_t>(expected)*10;
+    for(std::size_t i=0;i<trace.records.size();++i) {
+        const auto& row=trace.records[i];
+        const auto decision=EvaluateProbeRecord(kPlan[offset+i],row);
+        if(!decision.matched) {
+            if(!CompleteBehaviorMismatch(decision))return false;
+            all_matched=false;
+        }
+        if(!ObservationRowFollowsPrefix(trace,i))return false;
+    }
+    const auto start=trace.records[0].started_utc;
+    const auto end=trace.records.back().finished_utc;
+    if(!start || end<=start || end-start>600000000ULL || trace.completed!=all_matched)return false;
+    return all_matched?!trace.primary_label[0]:
+        std::strncmp(trace.primary_label.data(),kObservationMismatchLabel,trace.primary_label.size())==0;
 }
 
 // The backend must return stable partial phase evidence rather than throw it
@@ -294,6 +373,86 @@ template<class Backend> ExperimentReport RunThreePhases(Backend& api) noexcept {
         report.Latch(PipelineError::Recovered);return report;
     }
     report.behavior_matrix_matched=true;
+    return report;
+}
+
+// Explicit diagnostic-only alternative. Baseline still must strictly match.
+// Complete Active observations may continue to recovered observations only
+// after every independent close/recovery/clock/listener safety gate passes.
+// A latched behavior error never authorizes or masks a failed safety gate.
+template<class Backend> ExperimentReport RunThreePhaseObservations(Backend& api) noexcept {
+    ExperimentReport report;
+    report.phases[1].phase=Phase::Active;
+    report.phases[2].phase=Phase::Recovered;
+    try {api.Preflight();}
+    catch(...) {report.Latch(PipelineError::Preflight);return report;}
+    try {report.initial_absence=api.ObserveRecovery();}
+    catch(...) {report.Latch(PipelineError::InitialAbsence);return report;}
+    if(!report.initial_absence.process.VerifiedDelivery() || !report.initial_absence.AllAbsent()) {
+        report.Latch(PipelineError::InitialAbsence);return report;
+    }
+    try {api.VerifyListeners();++report.listener_checks_passed;}
+    catch(...) {report.Latch(PipelineError::Listener);return report;}
+    try {report.phases[0]=api.RunPhase(Phase::Baseline);}
+    catch(...) {report.Latch(PipelineError::Baseline);return report;}
+    if(!PhaseObservationComplete(report.phases[0],Phase::Baseline) ||
+       !PhaseTraceMatches(report.phases[0],Phase::Baseline)) {
+        report.Latch(PipelineError::Baseline);return report;
+    }
+    try {api.VerifyListeners();++report.listener_checks_passed;}
+    catch(...) {report.Latch(PipelineError::Listener);return report;}
+    report.active_attempted=true;
+    try {report.phases[1]=api.RunPhase(Phase::Active);}
+    catch(...) {report.Latch(PipelineError::Active);}
+    const auto& active=report.phases[1];
+    bool recovery_admissible=PhaseObservationComplete(active,Phase::Active);
+    if(!recovery_admissible)report.observation_safety_failures|=ObservationEvidenceRejected;
+    const bool active_matched=PhaseTraceMatches(active,Phase::Active);
+    if(!active_matched)report.Latch(PipelineError::Active);
+    if(!active.process_stopped || !active.job_empty)report.cleanup_failures|=WorkerStopUnverified;
+    if(active.cleanup_error || active.transaction_abort.error)report.cleanup_failures|=ActiveCleanupFailed;
+    if(!active.close_attempted || !active.close_completed || active.close_error) {
+        recovery_admissible=false;
+        report.observation_safety_failures|=ObservationCloseFailed;
+        report.cleanup_failures|=WriterCloseFailed;report.Latch(PipelineError::Close);
+    }
+    report.final_observer_attempted=true;
+    try {report.final_absence=api.ObserveRecovery();}
+    catch(...) {
+        recovery_admissible=false;
+        report.observation_safety_failures|=ObservationAbsenceFailed;
+        report.cleanup_failures|=RecoveryObservationFailed;report.Latch(PipelineError::Recovery);
+    }
+    if(!report.final_absence.process.VerifiedDelivery() || !report.final_absence.AllAbsent()) {
+        recovery_admissible=false;
+        report.observation_safety_failures|=ObservationAbsenceFailed;
+        report.cleanup_failures|=RecoveryObservationFailed;report.Latch(PipelineError::Recovery);
+    }
+    try {
+        report.active_to_absence_ms=api.ActiveElapsedMs();
+        report.active_elapsed_verified=true;
+        if(report.active_to_absence_ms>=60000) {
+            report.observation_safety_failures|=ObservationDeadlineExceeded;
+            recovery_admissible=false;report.Latch(PipelineError::Deadline);
+        }
+    } catch(...) {
+        report.observation_safety_failures|=ObservationClockUnverified;
+        recovery_admissible=false;report.Latch(PipelineError::Deadline);
+    }
+    if(!recovery_admissible || report.cleanup_failures)return report;
+    try {api.VerifyListeners();++report.listener_checks_passed;}
+    catch(...) {
+        report.observation_safety_failures|=ObservationListenerFailed;
+        report.Latch(PipelineError::Listener);return report;
+    }
+    report.recovery_admissible=true;
+    try {report.phases[2]=api.RunPhase(Phase::Recovered);}
+    catch(...) {report.Latch(PipelineError::Recovered);return report;}
+    if(!PhaseObservationComplete(report.phases[2],Phase::Recovered) ||
+       !PhaseTraceMatches(report.phases[2],Phase::Recovered)) {
+        report.Latch(PipelineError::Recovered);return report;
+    }
+    report.behavior_matrix_matched=active_matched;
     return report;
 }
 } // namespace cng::p0::diagnostic

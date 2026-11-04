@@ -4,7 +4,7 @@ import unittest
 import a750p0_diagnostic_v4_stack_review as review
 
 NAMES = {
-    "main": "wmain", "pipeline": "??$RunThreePhases@VV4Backend@Fake@@",
+    "main": "wmain", "pipeline": "??$RunThreePhaseObservations@VV4Backend@Fake@@",
     "preflight": "?Preflight@V4Backend@Fake@@", "endpoint": "?ObserveEndpointSnapshot@V4Backend@Fake@@",
     "phase": "?RunPhase@V4Backend@Fake@@", "recovery": "?ObserveRecovery@V4Backend@Fake@@",
     "events": "?ObserveEvents@V4Backend@Fake@@", "native_run": "??$Run@UV4Payload@Fake@@",
@@ -130,6 +130,17 @@ class CompiledStackTests(unittest.TestCase):
     def test_required_function_renaming_cannot_skip_its_frame(self):
         raw, _ = fixture(names={**NAMES, "recovery": "some_other_function"})
         with self.assertRaisesRegex(ValueError, "REQUIRED_FUNCTION_MISSING_OR_AMBIGUOUS:recovery"):
+            review.audit(raw, pe())
+
+    def test_old_strict_pipeline_cannot_substitute_for_observation_pipeline(self):
+        raw, _ = fixture(names={**NAMES, "pipeline": "??$RunThreePhases@VV4Backend@Fake@@"})
+        with self.assertRaisesRegex(ValueError, "REQUIRED_FUNCTION_MISSING_OR_AMBIGUOUS:pipeline"):
+            review.audit(raw, pe())
+
+    def test_two_observation_pipelines_cannot_hide_the_selected_frame(self):
+        names = {**NAMES, "other_pipeline": "??$RunThreePhaseObservations@VV4Backend@Other@@"}
+        raw, _ = fixture(names=names)
+        with self.assertRaisesRegex(ValueError, "REQUIRED_FUNCTION_MISSING_OR_AMBIGUOUS:pipeline"):
             review.audit(raw, pe())
 
     def test_missing_required_unwind_fails_closed(self):

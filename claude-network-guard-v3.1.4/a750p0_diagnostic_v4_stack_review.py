@@ -23,7 +23,7 @@ EXPECTED_STACK_RESERVE = 1024 * 1024
 UNMODELED_HEADROOM = 128 * 1024
 REQUIRED_FUNCTIONS = {
     "main": r"^wmain$",
-    "pipeline": r"^\?\?\$RunThreePhases@VV4Backend@",
+    "pipeline": r"^\?\?\$RunThreePhaseObservations@VV4Backend@",
     "preflight": r"^\?Preflight@V4Backend@",
     "endpoint": r"^\?ObserveEndpointSnapshot@V4Backend@",
     "phase": r"^\?RunPhase@V4Backend@",

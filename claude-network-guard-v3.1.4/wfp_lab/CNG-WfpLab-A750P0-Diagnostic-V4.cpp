@@ -1349,6 +1349,7 @@ void RunWorkerMatrix(cng::p0::Phase phase, const std::wstring& target,
     const std::size_t offset = static_cast<std::size_t>(phase) * 10;
     if (offset >= cng::p0::kPlan.size())
         throw std::runtime_error("A750P0_INVALID_FIXED_PHASE");
+    bool allMatched = true;
     for (std::size_t i = 0; i < 10; ++i) {
         context.RequireAlive();
         RequireNoLiveNetworkAdapters();
@@ -1375,12 +1376,22 @@ void RunWorkerMatrix(cng::p0::Phase phase, const std::wstring& target,
         }
         if (!row.finished_utc) row.finished_utc = UtcFileTimeNow();
         const auto decision = cng::p0::diagnostic::EvaluateProbeRecord(planned, row);
-        if (!decision.matched)
-            throw std::runtime_error(std::string("A750P0_FIRST_CASE_MISMATCH:") + decision.reason);
+        if (!cng::p0::diagnostic::ObservationRowFollowsPrefix(report, i))
+            throw std::runtime_error("A750P0_OBSERVATION_PREFIX_IDENTITY_OR_TIME_INVALID");
+        if (!decision.matched) {
+            if (!cng::p0::diagnostic::CompleteBehaviorMismatch(decision))
+                throw std::runtime_error(std::string("A750P0_FIRST_CASE_MISMATCH:") + decision.reason);
+            allMatched = false;
+            RecordPrimary(report, cng::p0::diagnostic::kObservationMismatchLabel);
+        }
         cng::p0::listener::VerifyOwnedListener(listener, kV4Settings.executable_name);
         RequireNoLiveNetworkAdapters();
         context.RequireAlive();
     }
+    // Set only after the last post-check. A count of ten alone cannot admit
+    // partial capture, a failed listener check or an exhausted supervisor.
+    report.observations_complete = true;
+    report.completed = allMatched;
 }
 
 int V4Worker(V4Payload& payload, const cng::p0::native::WorkerContext& context) {
@@ -1435,11 +1446,12 @@ int V4Worker(V4Payload& payload, const cng::p0::native::WorkerContext& context) 
         if (report.phase == cng::p0::Phase::Active)
             InstallTemporaryFilters(session, path, nonTarget, report, context);
         RunWorkerMatrix(report.phase, path, nonTarget, report, payload.probe_cleanup, context, payload.listener);
-        report.completed = true;
     } catch (const std::exception& primary) {
-        RecordPrimary(report, primary.what());
+        if (!cng::p0::diagnostic::RetainObservationStop(report, primary.what()))
+            RecordPrimary(report, primary.what());
     } catch (...) {
-        RecordPrimary(report, "A750P0_NONSTANDARD_WORKER_EXCEPTION");
+        if (!cng::p0::diagnostic::RetainObservationStop(report, "A750P0_NONSTANDARD_WORKER_EXCEPTION"))
+            RecordPrimary(report, "A750P0_NONSTANDARD_WORKER_EXCEPTION");
     }
     // Explicit single close attempt after success OR any caught apply/probe error.
     // The first error and the close/transaction errors are independent fields.
@@ -1701,16 +1713,28 @@ void PrintEventEvidence(const cng::p0::EventObservation& report,
 void PrintExperimentReport(const cng::p0::diagnostic::ExperimentReport& report) {
     std::cout << "A750P0_DIAGNOSTIC_V4_PRIMARY=" << static_cast<unsigned>(report.primary)
               << " CLEANUP_FLAGS=" << report.cleanup_failures
+              << " observation_safety_flags=" << report.observation_safety_failures
               << " active_attempted=" << report.active_attempted
-              << " final_observer_attempted=" << report.final_observer_attempted << '\n';
+              << " final_observer_attempted=" << report.final_observer_attempted
+              << " recovery_admissible=" << report.recovery_admissible
+              << " active_elapsed_verified=" << report.active_elapsed_verified << '\n';
     for (std::size_t p = 0; p < report.phases.size(); ++p) {
         const auto& phase = report.phases[p];
         std::cout << "A750P0_DIAGNOSTIC_V4_PHASE=" << p << " count=" << phase.count
+                  << " completed=" << phase.completed
+                  << " observations_complete=" << phase.observations_complete
                   << " worker_error=" << phase.worker_error << " supervisor_error=" << phase.supervisor_error
                   << " cleanup_error=" << phase.cleanup_error << " close_attempted=" << phase.close_attempted
                   << " close_completed=" << phase.close_completed
                   << " close_error=" << phase.close_error << " transaction_abort_error=" << phase.transaction_abort.error
-                  << " primary=" << phase.primary_label.data() << '\n';
+                  << " primary=" << phase.primary_label.data() << " observation_stop_label_hex=";
+        constexpr char digits[] = "0123456789ABCDEF";
+        for (const char ch : phase.observation_stop_label) {
+            if (!ch) break;
+            const auto value = static_cast<unsigned char>(ch);
+            std::cout << digits[value >> 4] << digits[value & 15];
+        }
+        std::cout << '\n';
         for (std::size_t i = 0; i < phase.filter_ids.size(); ++i)
             std::cout << "A750P0_DIAGNOSTIC_V4_FILTER_ID phase=" << p << " index=" << i
                       << " id=" << phase.filter_ids[i] << '\n';
@@ -1775,9 +1799,10 @@ int wmain(int argc, wchar_t** argv) {
     return 2;
 #else
     try {
+        std::cout << "A750P0_DIAGNOSTIC_V4_MODE=COMPLETE_VALID_OBSERVATIONS_STRICT_VERDICTS\n";
         auto backend = std::make_unique<V4Backend>();
         const auto report = std::unique_ptr<cng::p0::diagnostic::ExperimentReport>(
-            new cng::p0::diagnostic::ExperimentReport(cng::p0::diagnostic::RunThreePhases(*backend)));
+            new cng::p0::diagnostic::ExperimentReport(cng::p0::diagnostic::RunThreePhaseObservations(*backend)));
         auto cleanup = backend->StopListeners();
         // This runs after normal OR failed behavior/cleanup, independently of
         // Probe AppId availability. All TCP states remain part of release.

@@ -63,7 +63,7 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
         self.assertEqual(len(self.inputs), 12)
         self.assertEqual(set(self.inputs), set(review.SOURCE_MANIFEST))
         self.assertEqual(review.digest(self.inputs[review.CANDIDATE]),
-                         "0BFAE814D5C279ACF79B7B9E5F76C4A69B2A68FDB3ECFEE7201EED2282F175FB")
+                         "DEAFB587493F36F2BEB01D8E21BFF2CDF47324652989F2546ABE0BC13D70B0DD")
         for relative, content in self.inputs.items():
             self.assertEqual(review.SOURCE_MANIFEST[relative], {"sha256": review.digest(content), "bytes": len(content)})
         self.assertFalse((review.ROOT / review.BINDINGS).exists())

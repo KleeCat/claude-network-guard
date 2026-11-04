@@ -24,6 +24,8 @@
 
 所有 15 条记录均有完整原文、有效 PID/创建时间、无进程超时、无进程主错和清理错。invocation 从 0 至 14 连续，不能用计数补写后面的调用。
 
+另一次只处理文件的独立复核用当前真实 C++ 解析器和 EvaluateProbeRecord 重新评估全部 15 条原始 packet：15 条 schema valid、15 条 diagnostics complete、14 条 matched，唯一不符为 invocation 14。严格 GCC C++17 编译通过，未调用网络或 WFP。独立复核收据 SHA-256 为 `91BF963A331535C67E9BF2BCB6E28178E3BA4683E35F394784A0077CAAAEF648`。
+
 - invocation 12，Target TCP4 `127.0.0.1:7899`：PID 5100，创建 FILETIME 134382627434112363，实际窗口 134382627434143775～134382627434562838。connect 返回 -1/10035，等待可写返回 1，getsockopt 返回 0、SO_ERROR 值为 10013；getsockname 返回 `0.0.0.0:49679`。正常协议成功表达该已观察形状，exit 1、diagnostic_complete=1，SOCKET_CLOSE 与 WSA_CLEANUP 均返回 0。该行与严格预期拒绝一致，尚无 PID 归因证明。
 - invocation 14，Target UDP4 `127.0.0.1:7898`：PID 1116，创建 FILETIME 134382627435390387，实际窗口 134382627435427820～134382627465980021。RECEIVE_TIMEOUT、connect 和 getsockname 成功，局部 tuple 为 `127.0.0.1:49669`；send 返回 16、错误 0，recv 返回 -1、即时 WSA 错误 10060、耗时 3000 ms，ACK 不匹配。SOCKET_CLOSE 与 WSA_CLEANUP 均为 0、diagnostic_complete=1、exit 1。严格 oracle 继续判 `EXPECTED_BEHAVIOR_MISMATCH`。
 
