@@ -1,6 +1,6 @@
 # 已提交过滤器后终止 Parent V1：源码准备
 
-此入口正在准备一个独立的 Parent 死亡有限清理样本。此前的 [Worker 直接退出](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)、[真实 Deadline](A750P0-COMMITTED-DEADLINE-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)及 [Supervisor 异常退出](A750P0-COMMITTED-SUPERVISOR-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)保持各自结论，不能替代父级死亡的实际证据。本文尚不表示准确 Guest 构建或本入口实际执行成功。
+此入口已完成独立 Parent 死亡有限清理样本的源码准备与 [CI #128](https://github.com/KleeCat/claude-network-guard/actions/runs/41874092544) 全12项编译及构造验证。准确Guest构建017仍未排队，本入口尚无实际执行结果；新的仅内存凭据窗口仍等待本机输入。此前的 [Worker 直接退出](A750P0-COMMITTED-WORKER-EXIT-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)、[真实 Deadline](A750P0-COMMITTED-DEADLINE-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)及 [Supervisor 异常退出](A750P0-COMMITTED-SUPERVISOR-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)保持各自结论，不能替代父级死亡的实际证据。
 
 新 Outer 控制器在创建时把被测 Parent 放入自己的 observer Job。Parent 独自创建原生 fault rescue Job，冻结 Supervisor 再创建原有 inner Job。Outer、Sentinel 及所有显式继承白名单均不持有被测 rescue Job；Outer 只从确切已创建的 Parent 进程拉取两个受限、不可继承的 Supervisor/Worker 进程句柄。额外同进程复制的只读 Sentinel 观察句柄单独计数，不能把跨进程传输次数冒充全部 DuplicateHandle 次数。
 
@@ -76,3 +76,23 @@ fresh BuildOnly动作016使用独立nonce `db1ff4790f2f468894e237519b8fc131`，2
 新的Windows adapter为44554字节、SHA-256 `D8C4F8901919D4BA8141CC281CC9C9300FBE3C25738ECBDAE3BB2F495971BFE2`；Guest驱动为33033字节、SHA-256 `BC861C4760C1755C96C749DA6D24C99B2A2F94F6834ACE037017CB02404BCB15`。19文件闭包为 `E2F1B89BA3E99AFE2562394F4A0E35F628CCBF3DE93DAA822D9006E9E5D15814`，18文件生产摘要为 `350B0500AC943578077D685A60D98CE518AFDB005C3E7164AC3F4C76E01A7988`。冻结15文件未变，Parent编译/制品123项及fresh WinPS5.1纯驱动347项通过。
 
 未排队的016及其22文件完整保留，并有源码失效记录；fresh 017使用独立nonce `2a87aad2d13e4849ab9278a731846b30` 和22文本文件包。动作SHA-256为 `149003D7B829A87869ABD1945F05665C1919653B023568C0D956E031037E1F0F`，operation摘要为 `762632CAF97B665F3ADA570BA9AE9D106A8681C2124FC05ADEA9DA8378A8CC9A`。实际包装器通过6项恢复及4项畸形返回清理构造检查，准确Guest构建和运行仍未执行。
+
+第六次 [CI #128](https://github.com/KleeCat/claude-network-guard/actions/runs/41874092544) 在 `bef269d970d594e79af1734be238027e9660d18c` 上全12项作业成功。Linux三组实际通过353、128、596项。Parent作业 `126729066430` 的WinPS5.1与PS7驱动各347项，三个MSVC输出的准确源、COFF、PE导入和固定帧审核通过后，仅运行portable构造fixture，2387项通过；Writer与默认只读image均未在云端执行，拥有产物删除成功。
+
+本次实际编译的16个具名必需unwind锚点与两个新角色helper共18项全部符合原规则。`control_snapshot`实测固定帧40字节，包含字段复制helper和返回槽的本地路径为56字节；没有通过给缺失必需帧填零解决失败。准确Writer对象SHA-256为 `334E7FEFA1BF9F0E03EFB97BC63DE1B712577D54CFAACD810BFDC9A564FEBECD`，PE为 `7338222310060FF36A391C231569768BAB9175B17F35ED52D147A5B29E525D42`，仅代表本次云端制品，不能替代后续准确Guest制品身份。
+
+| 本次实际审核路径 | 固定帧与返回槽字节数 |
+| --- | ---: |
+| main最大本地路径 | 199080 |
+| Worker最大本地路径 | 198680 |
+| Outer角色最大本地路径 | 141224 |
+| Parent角色最大本地路径 | 141576 |
+| Sentinel分派最大本地路径 | 132088 |
+| Sentinel创建最大本地路径 | 132872 |
+| 保守嵌套Outer final reader | 140704 |
+| 保守嵌套Parent initial/midpoint reader | 141056 |
+| portable fixture最大本地路径 | 40944 |
+
+上述最大199080字节另加131072字节未建模余量，仍低于原1048576字节reserve；没有提高`/STACK`。该门禁只覆盖已编译固定帧与保守本地代码引用图，完整运行栈、OS硬期限与实际故障清理证明仍为false。
+
+017的独立包装器审查另验证22文件、18项有序生产pin及41项静态不变量，归一化nonce与operation摘要后动作正文与016完全一致。冻结编译helper采用挂起创建、分配Job、随后resume；Parent/Sentinel角色的创建时Job机制另行保留。该审查没有改变原有完成字段转换、导出role唯一性及关闭前隔离守卫的精度限制，也没有访问Guest。2026-11-04 17:09 UTC复核新的凭据broker仍在运行，ready/finished/error均不存在、动作request为空；017尚未排队，没有自动重试或新增VM动作。继续准确Guest构建需要完成既有Windows本机凭据输入；密码不写文件或聊天。
