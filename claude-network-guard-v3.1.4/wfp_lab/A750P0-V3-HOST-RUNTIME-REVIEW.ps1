@@ -14,8 +14,8 @@ if ($RuntimeAuthorization -cne 'GRANTED') { throw 'A750P0_V3_RUNTIME_NOT_GRANTED
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $expectedSharedManifestSha256 = '8B009503F8346547BC8B563B5F8D7B1419FEA3A0925E7D4F783EA23363281F79'
-$expectedRuntimeReviewSha256 = '82C24EB9E7B7F8B3FF8869ADA606851255F3BAA8B3EC484DCCDF676F389223D9'
-$expectedScopeDigest = '23DF74B9F8FE5C07975E1AD8776F407C880ECEB3C89CD93A148151420DD27E56'
+$expectedRuntimeReviewSha256 = '366F4BA993C52383F92E4160048540B9D3ADD05B2A7F5891419309A7B7EB03ED'
+$expectedScopeDigest = '4E69B30B597ACDFCFAE65D6911E640C9A3BBF69C0946C6E7F9DC7659ECC02ADD'
 # This is a separately reviewed rescue branch, never inferred from a timeout.
 $EmergencyPowerOffAuthorization = 'NOT_GRANTED'
 $vmId = [guid]'4fd64c9b-5e10-401a-a834-d3996200e315'
@@ -155,6 +155,126 @@ function Write-A750P0V3NewJson {
     $bytes = [Text.Encoding]::UTF8.GetBytes(($Record | ConvertTo-Json -Depth 12) + [Environment]::NewLine)
     $stream = [IO.File]::Open($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
     try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+}
+
+function Get-A750P0V3GuestInvocation {
+    # Return a self-contained remote body, not a HOST function name. Process
+    # policy belongs to the existing remote process (and inherited children),
+    # not just a runspace. No other operation shares this single-use session.
+    {
+        param([string]$Driver, [string]$Root, [string]$Nonce, [string]$Digest,
+            [string]$Reference, [string]$IndexHash, [string]$DriverHash)
+        Set-StrictMode -Version Latest
+        $ErrorActionPreference = 'Stop'
+        if ($Nonce -cnotmatch '^[0-9a-f]{32}$' -or $DriverHash -cnotmatch '^[A-F0-9]{64}$') {
+            throw 'A750P0_V3_GUEST_DRIVER_INVOCATION_IDENTITY'
+        }
+        # Loading itself must stay on canonical local files; the Guest's
+        # full package validator runs only after its script has loaded.
+        foreach ($inputPath in @($Root,$Driver)) {
+            if ($inputPath -cnotmatch '^[A-Za-z]:\\' -or
+                $inputPath.Substring(2).Contains(':') -or $inputPath -match '[%!^&|<>"\r\n]' -or
+                $inputPath.EndsWith(' ') -or $inputPath.EndsWith('.')) {
+                throw 'A750P0_V3_GUEST_DRIVER_INVOCATION_LOCAL_PATH'
+            }
+            $canonical = [IO.Path]::GetFullPath($inputPath)
+            if (-not [string]::Equals($inputPath.TrimEnd('\'),$canonical.TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)) {
+                throw 'A750P0_V3_GUEST_DRIVER_INVOCATION_CANONICAL_PATH'
+            }
+            $item = Get-Item -LiteralPath $canonical -Force -ErrorAction Stop
+            while ($null -ne $item) {
+                if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    throw 'A750P0_V3_GUEST_DRIVER_INVOCATION_REPARSE_PATH'
+                }
+                if ($item -is [IO.DirectoryInfo]) { $item = $item.Parent } else { $item = $item.Directory }
+            }
+        }
+        $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd('\')
+        $driverFull = [IO.Path]::GetFullPath($Driver)
+        $expectedDriver = [IO.Path]::Combine($rootFull,'wfp_lab\A750P0-V3-GUEST-RUNTIME-REVIEW.ps1')
+        if (-not [IO.Path]::IsPathRooted($Root) -or
+            [IO.Path]::GetFileName($rootFull) -cne ('CNG-A750P0-V3-Package-' + $Nonce) -or
+            -not [string]::Equals($driverFull,$expectedDriver,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'A750P0_V3_GUEST_DRIVER_INVOCATION_PATH'
+        }
+        # A configured managed policy is a stop condition, even if permissive.
+        # It is never overridden or silently treated as an execution grant.
+        if ([string](Get-ExecutionPolicy -Scope MachinePolicy -ErrorAction Stop) -cne 'Undefined' -or
+            [string](Get-ExecutionPolicy -Scope UserPolicy -ErrorAction Stop) -cne 'Undefined') {
+            throw 'A750P0_V3_MANAGED_EXECUTION_POLICY_REQUIRES_REVIEW'
+        }
+        $originalProcess = [string](Get-ExecutionPolicy -Scope Process -ErrorAction Stop)
+        $originalEffective = [string](Get-ExecutionPolicy -ErrorAction Stop)
+        $originalEnvironment = [Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process')
+        $pin = $null
+        $restoreRequired = $false
+        $primary = $null
+        $cleanupErrors = New-Object 'System.Collections.Generic.List[string]'
+        function Limit-InvocationFailure {
+            param([string]$Text,[int]$Limit)
+            if ($Text.Length -le $Limit) { return $Text }
+            return ($Text.Substring(0,$Limit - 14) + '...[truncated]')
+        }
+        $returned = @()
+        try {
+            # Pin the approved script against writes/deletion before checking its
+            # bytes. The Guest's later package validation cannot precede loading.
+            $pin = [IO.File]::Open($driverFull,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+            if ((Get-FileHash -LiteralPath $driverFull -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant() -cne $DriverHash) {
+                throw 'A750P0_V3_GUEST_DRIVER_INVOCATION_HASH'
+            }
+            $restoreRequired = $true
+            Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction Stop
+            if ([string](Get-ExecutionPolicy -Scope Process -ErrorAction Stop) -cne 'Bypass' -or
+                [string](Get-ExecutionPolicy -ErrorAction Stop) -cne 'Bypass') {
+                throw 'A750P0_V3_GUEST_PROCESS_POLICY_NOT_EFFECTIVE'
+            }
+            # Exactly one invocation; success output is withheld until restoration.
+            $returned = @(& $Driver -PackageRoot $Root -RunNonce $Nonce -ScopeDigest $Digest -ApprovalReference $Reference -ExpectedPackageManifestSha256 $IndexHash)
+        } catch { $primary = $_ }
+        finally {
+            if ($restoreRequired) {
+                try {
+                    Set-ExecutionPolicy -Scope Process -ExecutionPolicy $originalProcess -Force -ErrorAction Stop
+                } catch {
+                    $cleanupErrors.Add((Limit-InvocationFailure ('POLICY_RESTORE_SET: ' + $_.Exception.Message) 240))
+                }
+                # Attempt environment restoration even if the cmdlet failed;
+                # retain that failure independently and never report success.
+                try {
+                    if ([Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process') -cne $originalEnvironment) {
+                        [Environment]::SetEnvironmentVariable('PSExecutionPolicyPreference',$originalEnvironment,'Process')
+                    }
+                } catch {
+                    $cleanupErrors.Add((Limit-InvocationFailure ('POLICY_RESTORE_ENVIRONMENT: ' + $_.Exception.Message) 240))
+                }
+                try {
+                    if ([string](Get-ExecutionPolicy -Scope Process -ErrorAction Stop) -cne $originalProcess -or
+                        [string](Get-ExecutionPolicy -ErrorAction Stop) -cne $originalEffective -or
+                        [Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process') -cne $originalEnvironment) {
+                        throw 'A750P0_V3_GUEST_PROCESS_POLICY_RESTORE_UNVERIFIED'
+                    }
+                } catch {
+                    $cleanupErrors.Add((Limit-InvocationFailure ('POLICY_RESTORE_VERIFY: ' + $_.Exception.Message) 240))
+                }
+            }
+            if ($null -ne $pin) {
+                try { $pin.Dispose() }
+                catch { $cleanupErrors.Add((Limit-InvocationFailure ('DRIVER_PIN_CLEANUP: ' + $_.Exception.Message) 240)) }
+            }
+        }
+        if ($cleanupErrors.Count -ne 0) {
+            # Four cleanup fields of at most 240 chars plus the 768-char primary
+            # fit inside the HOST's 2048-char Reason limit without hiding cleanup.
+            $message = 'A750P0_V3_GUEST_INVOCATION_CLEANUP_FAILED: ' + ($cleanupErrors.ToArray() -join '; ')
+            if ($null -ne $primary) {
+                $message = 'PRIMARY: ' + (Limit-InvocationFailure $primary.Exception.Message 768) + '; ' + $message
+            }
+            throw $message
+        }
+        if ($null -ne $primary) { throw $primary }
+        $returned
+    }
 }
 
 function Get-A750P0V3JobDiagnostic {
@@ -466,10 +586,8 @@ try {
     # The result must positively report containment; a broken remoting job or
     # malformed result cannot silently clear this conservative initial state.
     $rescueRequired = $true
-    $job = Invoke-Command -Session $session -AsJob -ArgumentList $driver,$guestRoot,$RunNonce,$ScopeDigest,$ApprovalReference,$ExpectedPackageManifestSha256 -ScriptBlock {
-        param([string]$Driver, [string]$Root, [string]$Nonce, [string]$Digest, [string]$Reference, [string]$IndexHash)
-        & $Driver -PackageRoot $Root -RunNonce $Nonce -ScopeDigest $Digest -ApprovalReference $Reference -ExpectedPackageManifestSha256 $IndexHash
-    }
+    $driverHash = [string]$package.Index.files.PSObject.Properties['wfp_lab/A750P0-V3-GUEST-RUNTIME-REVIEW.ps1'].Value.sha256
+    $job = Invoke-Command -Session $session -AsJob -ArgumentList $driver,$guestRoot,$RunNonce,$ScopeDigest,$ApprovalReference,$ExpectedPackageManifestSha256,$driverHash -ScriptBlock (Get-A750P0V3GuestInvocation)
     $done = Wait-Job -Job $job -Timeout $hostBudgetSeconds
     if ($null -eq $done) {
         $timedOut = $true

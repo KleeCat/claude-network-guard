@@ -1,5 +1,7 @@
 # A750 P0 V3 shared lifecycle integration
 
+最新实测：第二次单独授权操作已定位到 Guest 入口执行策略拒绝，VM 应急关闭后保持 Off、0 网卡；未自动重跑。入口修复仅进入新的待批准 scope，详见[第二次操作及修复记录](A750P0-V3-SECOND-AUTHORIZED-OFFLINE-ATTEMPT-RESULT-2026-11-04.md)。首次的未知结果与下方历史阶段保持原样。
+
 **Latest actual operation, 2026-11-04 JST:** the user approved one offline Guest operation and conditional exact-VM emergency-off. The Guest job did not complete normally or return a result; the entry invoked emergency-off and confirmed the designated VM Off with zero adapters. Validated calls are 0/30, while actual calls, build outcome and candidate start are unknown. See the [first authorized operation result](A750P0-V3-FIRST-AUTHORIZED-OFFLINE-ATTEMPT-RESULT-2026-11-04.md). There has been no automatic runtime retry or VM restart after that stop. The subsequent source-only diagnostic fix preserves job errors before removal; it does not grant or perform another experiment.
 
 The following paragraphs preserve earlier preparation stages and their source identities.

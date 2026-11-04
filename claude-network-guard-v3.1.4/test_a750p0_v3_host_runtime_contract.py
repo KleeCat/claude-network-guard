@@ -84,6 +84,19 @@ def audit_host_source(source: str) -> list[str]:
     ):
         if marker not in source:
             errors.append("EVIDENCE_OR_FINAL_GUARD_MISSING:" + marker)
+    policy_commands = re.findall(r"(?im)^\s*(Set-ExecutionPolicy[^\r\n]+)", source)
+    expected_policy_commands = [
+        "Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction Stop",
+        "Set-ExecutionPolicy -Scope Process -ExecutionPolicy $originalProcess -Force -ErrorAction Stop",
+    ]
+    if policy_commands != expected_policy_commands:
+        errors.append("UNREVIEWED_EXECUTION_POLICY_MUTATION")
+    for marker in ("Get-ExecutionPolicy -Scope MachinePolicy", "Get-ExecutionPolicy -Scope UserPolicy",
+                   "A750P0_V3_MANAGED_EXECUTION_POLICY_REQUIRES_REVIEW",
+                   "A750P0_V3_GUEST_PROCESS_POLICY_RESTORE_UNVERIFIED",
+                   "-ScriptBlock (Get-A750P0V3GuestInvocation)"):
+        if marker not in source:
+            errors.append("PROCESS_POLICY_BOUNDARY_MISSING:" + marker)
     if "CandidateExitCode -eq 0" in source or "ExitCode -eq 3" in source:
         errors.append("EXIT_CODE_ALONE_CANNOT_APPROVE_EVIDENCE")
     return errors
@@ -126,6 +139,22 @@ class DormantHostRuntimeContractTests(unittest.TestCase):
                        "$result.RescueRequired -isnot [bool]"):
             with self.subTest(marker=marker):
                 self.assertTrue(audit_host_source(self.source.replace(marker, "REMOVED", 1)))
+
+    def test_policy_mutation_cannot_use_persistent_scope_or_skip_restore(self):
+        for before, after in (
+            ("Set-ExecutionPolicy -Scope Process", "Set-ExecutionPolicy -Scope LocalMachine"),
+            ("Set-ExecutionPolicy -Scope Process", "Set-ExecutionPolicy -Scope CurrentUser"),
+            ("-ExecutionPolicy $originalProcess", "-ExecutionPolicy Bypass"),
+        ):
+            with self.subTest(after=after):
+                self.assertIn("UNREVIEWED_EXECUTION_POLICY_MUTATION",
+                              audit_host_source(self.source.replace(before, after)))
+
+    def test_managed_policy_and_restore_verification_must_remain(self):
+        for marker in ("A750P0_V3_MANAGED_EXECUTION_POLICY_REQUIRES_REVIEW",
+                       "A750P0_V3_GUEST_PROCESS_POLICY_RESTORE_UNVERIFIED"):
+            self.assertTrue(any(error.startswith("PROCESS_POLICY_BOUNDARY_MISSING:")
+                                for error in audit_host_source(self.source.replace(marker, "REMOVED"))))
 
     def test_missing_final_guard_or_false_production_claim_is_rejected(self):
         for before, after in (("FINAL_HOST_GUARD:", "REMOVED:"),

@@ -203,7 +203,15 @@ def validate_review(review: dict, root: Path = ROOT) -> dict:
                                "emergency_poweroff_trigger": 'UNVERIFIED_CANDIDATE_OR_BUILD_CONTAINMENT',
                                "emergency_poweroff_is_recovery_proof": False,
                                "automatic_vm_restart_allowed": False,
-                               "fresh_policy_digest_collection_in_first_run": False},
+                               "fresh_policy_digest_collection_in_first_run": False,
+                               "guest_script_execution_policy": {
+                                   "scope": "Process", "temporary_policy": "Bypass",
+                                   "applies_to": "SINGLE_GUEST_REMOTING_JOB",
+                                   "managed_policy_action": "REJECT_ANY_CONFIGURED",
+                                   "restore_previous_process_policy": True,
+                                   "verify_effective_policy_after_restore": True,
+                                   "persistent_policy_changes_allowed": False,
+                                   "driver_invocation_limit": 1}},
         "readiness": {"state": STATUS, "static_checks_are_runtime_permission": False,
                       "required_before_execution": REQUIRED_GATES, "operation_package_binding": None},
     }

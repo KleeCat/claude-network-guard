@@ -1,4 +1,4 @@
-# Pure parser/validation checks. Never enables a gate or calls Hyper-V/Direct.
+# Parser/constructed checks and local inert-child policy tests. No gate, VM or WFP execution.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $path = Join-Path $PSScriptRoot 'wfp_lab\A750P0-V3-HOST-RUNTIME-REVIEW.ps1'
@@ -181,4 +181,280 @@ foreach ($binding in @(
     $cases++
 }
 Write-Host ('A750P0_V3_HOST_JOB_DIAGNOSTIC_PURE_CASES=' + $cases)
+
+# Exercise the exact remote wrapper with inert files. It is AST-extracted: no
+# HOST top-level code, Hyper-V operation, Guest driver or Writer is executed.
+$invocationFunctions = @($ast.FindAll({param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -ceq 'Get-A750P0V3GuestInvocation'
+},$true))
+if ($invocationFunctions.Count -ne 1) { throw 'HOST_GUEST_INVOCATION_FACTORY_REQUIRED' }
+. ([scriptblock]::Create($invocationFunctions[0].Extent.Text))
+$invocation = Get-A750P0V3GuestInvocation
+$testDirectory = Join-Path ([IO.Path]::GetTempPath()) ('cng-policy-inert-' + [guid]::NewGuid().ToString('N'))
+$testNonce = [guid]::NewGuid().ToString('N')
+$testPackage = Join-Path $testDirectory ('CNG-A750P0-V3-Package-' + $testNonce)
+$testDriver = Join-Path $testPackage 'wfp_lab\A750P0-V3-GUEST-RUNTIME-REVIEW.ps1'
+$callCount = Join-Path $testPackage 'inert-call-count.txt'
+$inertSource = @'
+param([string]$PackageRoot,[string]$RunNonce,[string]$ScopeDigest,[string]$ApprovalReference,[string]$ExpectedPackageManifestSha256)
+$countPath = Join-Path $PackageRoot 'inert-call-count.txt'
+$count = [int]([IO.File]::ReadAllText($countPath))
+[IO.File]::WriteAllText($countPath,[string]($count + 1))
+[pscustomobject]@{Marker='INERT_SCRIPT_ONLY';RunNonce=$RunNonce}
+'@
+$policyCases = 0
+try {
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $testDriver)) | Out-Null
+    function Invoke-ConstructedPolicyCase {
+        param([string]$Case)
+        # All policy commands in this function's dynamic scope are fabricated.
+        # The wrapper still pins/hashes and invokes the inert file itself.
+        $state = @{ Process='Restricted'; Effective='Restricted'; MachinePolicy='Undefined';
+            UserPolicy='Undefined'; SetCalls=(New-Object 'System.Collections.Generic.List[string]') }
+        if ($Case -ceq 'managed-machine') { $state.MachinePolicy='Restricted' }
+        if ($Case -ceq 'managed-user-permissive') { $state.UserPolicy='Bypass' }
+        function Get-ExecutionPolicy {
+            param([string]$Scope='', [object]$ErrorAction)
+            if ($Scope -ceq '') { return $state.Effective }
+            return $state[$Scope]
+        }
+        function Set-ExecutionPolicy {
+            param([string]$Scope,[string]$ExecutionPolicy,[switch]$Force,[object]$ErrorAction)
+            if ($Scope -cne 'Process') { throw 'TEST_PERSISTENT_POLICY_MUTATION' }
+            $state.SetCalls.Add($ExecutionPolicy)
+            if ($ExecutionPolicy -ceq 'Bypass') {
+                if ($Case -cne 'ineffective') { $state.Process='Bypass'; $state.Effective='Bypass' }
+                if ($Case -ceq 'set-partial-failure') { throw 'INERT_SET_PARTIAL_FAILURE' }
+            } else {
+                if ($Case -ceq 'long-primary-and-restore-failure') { throw ('INERT_LONG_RESTORE_' + ('r' * 5000)) }
+                if ($Case -in @('restore-failure','primary-and-restore-failure')) { throw 'INERT_RESTORE_FAILURE' }
+                if ($Case -cne 'restore-mismatch') { $state.Process=$ExecutionPolicy; $state.Effective=$ExecutionPolicy }
+            }
+        }
+        $source = $inertSource
+        if ($Case -in @('driver-failure','primary-and-restore-failure')) {
+            $source += "`nthrow 'INERT_GUEST_PRIMARY'`n"
+        }
+        if ($Case -ceq 'long-primary-and-restore-failure') { $source += "`nthrow ('INERT_LONG_PRIMARY_' + ('p' * 5000))`n" }
+        [IO.File]::WriteAllText($testDriver,$source)
+        [IO.File]::WriteAllText($callCount,'0')
+        $driverHash=(Get-FileHash -LiteralPath $testDriver -Algorithm SHA256).Hash
+        if ($Case -ceq 'wrong-hash') { $driverHash='0' * 64 }
+        $chosenDriver=$testDriver
+        $chosenRoot=$testPackage
+        if ($Case -ceq 'wrong-path') {
+            $chosenDriver=Join-Path $testPackage 'wrong.ps1'
+            [IO.File]::WriteAllText($chosenDriver,$source)
+        }
+        if ($Case -ceq 'unc-root') { $chosenRoot='\\uncontacted-server\inert-only' }
+        if ($Case -ceq 'relative-root') { $chosenRoot='relative\inert-only' }
+        if ($Case -ceq 'ads-driver') { $chosenDriver=$testDriver + ':inert-only' }
+        if ($Case -ceq 'metachar-root') { $chosenRoot=$testPackage + '&inert-only' }
+        if ($Case -ceq 'traversal-driver') {
+            $chosenDriver=Join-Path $testPackage 'wfp_lab\..\wfp_lab\A750P0-V3-GUEST-RUNTIME-REVIEW.ps1'
+        }
+        $parameters=@($chosenDriver,$chosenRoot,$testNonce,('A' * 64),'INERT_TEST_ONLY',('B' * 64),$driverHash)
+        $message=$null
+        $output=@()
+        try { $output=@(& $invocation @parameters) } catch { $message=$_.Exception.Message }
+        $actualCalls=[int]([IO.File]::ReadAllText($callCount))
+        switch ($Case) {
+            'success' {
+                if ($null -ne $message -or $output.Count -ne 1 -or
+                    $output[0].Marker -cne 'INERT_SCRIPT_ONLY' -or $actualCalls -ne 1 -or
+                    ($state.SetCalls -join ',') -cne 'Bypass,Restricted') { throw 'POLICY_MOCK_SUCCESS_OR_ONCE_FAILED' }
+            }
+            'driver-failure' {
+                if ($message -cne 'INERT_GUEST_PRIMARY' -or $actualCalls -ne 1 -or $output.Count -ne 0) {
+                    throw 'POLICY_MOCK_PRIMARY_FAILURE_LOST'
+                }
+            }
+            'primary-and-restore-failure' {
+                if ($message -notmatch 'PRIMARY: INERT_GUEST_PRIMARY; A750P0_V3_GUEST_INVOCATION_CLEANUP_FAILED: POLICY_RESTORE_SET: INERT_RESTORE_FAILURE' -or
+                    $actualCalls -ne 1 -or $output.Count -ne 0) { throw 'POLICY_MOCK_DUAL_FAILURE_LOST' }
+            }
+            'long-primary-and-restore-failure' {
+                if ($message.Length -gt 2048 -or $message -notmatch '^PRIMARY: INERT_LONG_PRIMARY_' -or
+                    $message -notmatch 'A750P0_V3_GUEST_INVOCATION_CLEANUP_FAILED: POLICY_RESTORE_SET: INERT_LONG_RESTORE_' -or
+                    $message -notmatch 'POLICY_RESTORE_VERIFY: A750P0_V3_GUEST_PROCESS_POLICY_RESTORE_UNVERIFIED' -or
+                    $message -notmatch '\.\.\.\[truncated\]' -or $actualCalls -ne 1 -or $output.Count -ne 0) {
+                    throw 'POLICY_MOCK_LONG_PRIMARY_HID_CLEANUP'
+                }
+            }
+            'restore-failure' {
+                if ($message -notmatch 'A750P0_V3_GUEST_INVOCATION_CLEANUP_FAILED: POLICY_RESTORE_SET: INERT_RESTORE_FAILURE' -or
+                    $actualCalls -ne 1 -or $output.Count -ne 0) { throw 'POLICY_MOCK_RESTORE_FAILURE_FALSE_SUCCESS' }
+            }
+            'restore-mismatch' {
+                if ($message -notmatch 'A750P0_V3_GUEST_PROCESS_POLICY_RESTORE_UNVERIFIED' -or
+                    $actualCalls -ne 1 -or $output.Count -ne 0) { throw 'POLICY_MOCK_RESTORE_MISMATCH_FALSE_SUCCESS' }
+            }
+            'ineffective' {
+                if ($message -cne 'A750P0_V3_GUEST_PROCESS_POLICY_NOT_EFFECTIVE' -or $actualCalls -ne 0 -or
+                    ($state.SetCalls -join ',') -cne 'Bypass,Restricted') { throw 'POLICY_MOCK_INEFFECTIVE_NOT_CLOSED' }
+            }
+            'set-partial-failure' {
+                if ($message -cne 'INERT_SET_PARTIAL_FAILURE' -or $actualCalls -ne 0 -or
+                    ($state.SetCalls -join ',') -cne 'Bypass,Restricted') { throw 'POLICY_MOCK_PARTIAL_SET_NOT_RESTORED' }
+            }
+            default {
+                $expected = switch ($Case) {
+                    'managed-machine' { 'A750P0_V3_MANAGED_EXECUTION_POLICY_REQUIRES_REVIEW' }
+                    'managed-user-permissive' { 'A750P0_V3_MANAGED_EXECUTION_POLICY_REQUIRES_REVIEW' }
+                    'wrong-hash' { 'A750P0_V3_GUEST_DRIVER_INVOCATION_HASH' }
+                    'wrong-path' { 'A750P0_V3_GUEST_DRIVER_INVOCATION_PATH' }
+                    'unc-root' { 'A750P0_V3_GUEST_DRIVER_INVOCATION_LOCAL_PATH' }
+                    'relative-root' { 'A750P0_V3_GUEST_DRIVER_INVOCATION_LOCAL_PATH' }
+                    'ads-driver' { 'A750P0_V3_GUEST_DRIVER_INVOCATION_LOCAL_PATH' }
+                    'metachar-root' { 'A750P0_V3_GUEST_DRIVER_INVOCATION_LOCAL_PATH' }
+                    'traversal-driver' { 'A750P0_V3_GUEST_DRIVER_INVOCATION_CANONICAL_PATH' }
+                    default { throw 'POLICY_UNKNOWN_TEST_CASE' }
+                }
+                if ($message -cne $expected -or $actualCalls -ne 0 -or $state.SetCalls.Count -ne 0 -or $output.Count -ne 0) {
+                    throw ('POLICY_MOCK_PREMUTATION_REJECTION_FAILED: ' + $Case + ': ' + $message)
+                }
+            }
+        }
+        if ($Case -notin @('restore-failure','primary-and-restore-failure','long-primary-and-restore-failure','restore-mismatch') -and
+            ($state.Process -cne 'Restricted' -or $state.Effective -cne 'Restricted')) {
+            throw 'POLICY_MOCK_PRIOR_STATE_NOT_RESTORED'
+        }
+    }
+    foreach ($caseName in @('success','driver-failure','managed-machine','managed-user-permissive',
+        'wrong-path','wrong-hash','unc-root','relative-root','ads-driver','metachar-root','traversal-driver',
+        'ineffective','set-partial-failure','restore-failure','primary-and-restore-failure',
+        'long-primary-and-restore-failure','restore-mismatch')) {
+        Invoke-ConstructedPolicyCase $caseName
+        $policyCases++
+    }
+
+    # Real policy behavior is confined to a new local PowerShell child. Loading
+    # this harness starts with Bypass, then it explicitly enters Restricted and
+    # proves direct file invocation is denied before exercising the wrapper.
+    $childPath=Join-Path $testDirectory 'inert-policy-child.ps1'
+    $childSource=@'
+param([string]$HostSource,[string]$Package,[string]$Nonce)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$tokens=$null; $parseErrors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile($HostSource,[ref]$tokens,[ref]$parseErrors)
+if ($parseErrors.Count -ne 0) { throw 'INERT_CHILD_PARSE' }
+$factories=@($ast.FindAll({param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Get-A750P0V3GuestInvocation'
+},$true))
+if ($factories.Count -ne 1) { throw 'INERT_CHILD_FACTORY' }
+. ([scriptblock]::Create($factories[0].Extent.Text))
+$invoke=Get-A750P0V3GuestInvocation
+$driver=Join-Path $Package 'wfp_lab\A750P0-V3-GUEST-RUNTIME-REVIEW.ps1'
+$countPath=Join-Path $Package 'inert-call-count.txt'
+$source="param([string]`$PackageRoot,[string]`$RunNonce,[string]`$ScopeDigest,[string]`$ApprovalReference,[string]`$ExpectedPackageManifestSha256)`n" +
+    "`$p=Join-Path `$PackageRoot 'inert-call-count.txt'; `$n=[int]([IO.File]::ReadAllText(`$p)); [IO.File]::WriteAllText(`$p,[string](`$n+1)); [pscustomobject]@{Marker='INERT_SCRIPT_ONLY';RunNonce=`$RunNonce}`n"
+$before=@{}
+foreach ($scope in @('MachinePolicy','UserPolicy','CurrentUser','LocalMachine','Process')) {
+    $before[$scope]=[string](Get-ExecutionPolicy -Scope $scope)
+}
+$initialEnvironment=[Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process')
+if ($before.MachinePolicy -cne 'Undefined' -or $before.UserPolicy -cne 'Undefined') {
+    throw 'INERT_POLICY_TEST_REQUIRES_UNMANAGED_CHILD'
+}
+$realCases=0
+try {
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
+    if ([string](Get-ExecutionPolicy) -cne 'Restricted') { throw 'INERT_CHILD_RESTRICTED_NOT_EFFECTIVE' }
+    [IO.File]::WriteAllText($driver,$source)
+    [IO.File]::WriteAllText($countPath,'0')
+    $denied=$false
+    try { & $driver -PackageRoot $Package -RunNonce $Nonce | Out-Null } catch {
+        if ($_.Exception -isnot [Management.Automation.PSSecurityException]) { throw }
+        $denied=$true
+    }
+    if (-not $denied -or [IO.File]::ReadAllText($countPath) -cne '0') { throw 'INERT_CHILD_RESTRICTED_DID_NOT_DENY_FILE' }
+    $realCases++
+    foreach ($mode in @('success','failure')) {
+        $body=$source
+        if ($mode -ceq 'failure') { $body+="throw 'INERT_REAL_PRIMARY'`n" }
+        [IO.File]::WriteAllText($driver,$body)
+        [IO.File]::WriteAllText($countPath,'0')
+        $hash=(Get-FileHash -LiteralPath $driver -Algorithm SHA256).Hash
+        $oldEnvironment=[Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process')
+        $output=@(); $errorText=$null
+        try { $output=@(& $invoke $driver $Package $Nonce ('A' * 64) 'INERT_TEST_ONLY' ('B' * 64) $hash) }
+        catch { $errorText=$_.Exception.Message }
+        if ([IO.File]::ReadAllText($countPath) -cne '1') { throw 'INERT_REAL_INVOCATION_NOT_EXACTLY_ONCE' }
+        if ([string](Get-ExecutionPolicy -Scope Process) -cne 'Restricted' -or
+            [string](Get-ExecutionPolicy) -cne 'Restricted' -or
+            [Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process') -cne $oldEnvironment) {
+            throw 'INERT_REAL_POLICY_OR_ENV_NOT_RESTORED'
+        }
+        if ($mode -ceq 'success') {
+            if ($null -ne $errorText -or $output.Count -ne 1 -or $output[0].Marker -cne 'INERT_SCRIPT_ONLY') {
+                throw ('INERT_REAL_SUCCESS_FAILED: ' + $errorText)
+            }
+        } elseif ($errorText -cne 'INERT_REAL_PRIMARY' -or $output.Count -ne 0) { throw 'INERT_REAL_PRIMARY_LOST_OR_PARTIAL_OUTPUT' }
+        $realCases++
+    }
+    # Undefined must restore the original absence/value of the environment
+    # variable as well as the effective policy inherited from persistent scopes.
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Undefined -Force
+    $undefinedEnvironment=[Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process')
+    $undefinedEffective=[string](Get-ExecutionPolicy)
+    [IO.File]::WriteAllText($driver,$source)
+    [IO.File]::WriteAllText($countPath,'0')
+    $hash=(Get-FileHash -LiteralPath $driver -Algorithm SHA256).Hash
+    $output=@(& $invoke $driver $Package $Nonce ('A' * 64) 'INERT_TEST_ONLY' ('B' * 64) $hash)
+    if ($output.Count -ne 1 -or [IO.File]::ReadAllText($countPath) -cne '1' -or
+        [string](Get-ExecutionPolicy -Scope Process) -cne 'Undefined' -or
+        [string](Get-ExecutionPolicy) -cne $undefinedEffective -or
+        [Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process') -cne $undefinedEnvironment) {
+        throw 'INERT_REAL_UNDEFINED_NOT_RESTORED'
+    }
+    $realCases++
+    foreach ($scope in @('MachinePolicy','UserPolicy','CurrentUser','LocalMachine')) {
+        if ([string](Get-ExecutionPolicy -Scope $scope) -cne $before[$scope]) { throw 'INERT_REAL_PERSISTENT_POLICY_CHANGED' }
+    }
+    $realCases++
+} finally {
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy $before.Process -Force
+    [Environment]::SetEnvironmentVariable('PSExecutionPolicyPreference',$initialEnvironment,'Process')
+}
+if ([string](Get-ExecutionPolicy -Scope Process) -cne $before.Process -or
+    [Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference','Process') -cne $initialEnvironment) {
+    throw 'INERT_CHILD_ORIGINAL_PROCESS_POLICY_NOT_RESTORED'
+}
+Write-Output ('A750P0_V3_HOST_POLICY_REAL_INERT_CASES=' + $realCases)
+'@
+    [IO.File]::WriteAllText($childPath,$childSource)
+    $child=New-Object Diagnostics.Process
+    $child.StartInfo.FileName=(Get-Process -Id $PID).Path
+    $child.StartInfo.UseShellExecute=$false
+    $child.StartInfo.CreateNoWindow=$true
+    $child.StartInfo.RedirectStandardOutput=$true
+    $child.StartInfo.RedirectStandardError=$true
+    foreach ($argument in @($childPath,$path,$testPackage,$testNonce)) {
+        if ($argument.Contains('"')) { throw 'INERT_CHILD_ARGUMENT_QUOTE' }
+    }
+    $child.StartInfo.Arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $childPath +
+        '" -HostSource "' + $path + '" -Package "' + $testPackage + '" -Nonce "' + $testNonce + '"'
+    try {
+        if (-not $child.Start()) { throw 'INERT_CHILD_NOT_STARTED' }
+        $stdout=$child.StandardOutput.ReadToEndAsync()
+        $stderr=$child.StandardError.ReadToEndAsync()
+        if (-not $child.WaitForExit(30000)) {
+            $child.Kill()
+            $child.WaitForExit(3000) | Out-Null
+            throw 'INERT_CHILD_TIMEOUT'
+        }
+        $text=$stdout.GetAwaiter().GetResult()
+        $errorText=$stderr.GetAwaiter().GetResult()
+        if ($child.ExitCode -ne 0 -or $text -notmatch '(?m)^A750P0_V3_HOST_POLICY_REAL_INERT_CASES=5\r?$') {
+            throw ('INERT_CHILD_FAILED: ' + $errorText + ' ' + $text)
+        }
+        Write-Host $text.Trim()
+    } finally { $child.Dispose() }
+} finally {
+    # Only the fresh test-owned directory is removed; its files are inert text.
+    if ([IO.Directory]::Exists($testDirectory)) { [IO.Directory]::Delete($testDirectory,$true) }
+}
+Write-Host ('A750P0_V3_HOST_POLICY_CONSTRUCTED_CASES=' + $policyCases)
 Write-Host 'A750P0_V3_HOST_PURE_VALIDATORS_AND_PENDING_GATE_PASSED=True'

@@ -1,5 +1,7 @@
 # V3 首次离线 WFP 行为与动态恢复观察审核请求
 
+后续更新：用户另行批准的第二次单次操作也已结束，诊断确认 Guest 脚本加载被执行策略拒绝。新的 Process 策略临时设置/恢复方案改变了 scope，尚未获得运行批准，见[第二次操作及新范围](A750P0-V3-SECOND-AUTHORIZED-OFFLINE-ATTEMPT-RESULT-2026-11-04.md)。本页原始 SHA、命令和首次授权范围均为历史记录；不能直接用于当前新提案。
+
 **授权与执行状态更新：用户已明确批准本请求，并另外允许恢复 Saved VM、释放内存后继续。限定操作已进入 HOST/Guest 流程，但未取得可验证的运行结果，指定 VM 已按授权应急关闭。可验证 Probe 记录为 0/30，实际调用次数及候选启动情况未知。详见[首次授权操作结果](A750P0-V3-FIRST-AUTHORIZED-OFFLINE-ATTEMPT-RESULT-2026-11-04.md)。本页以下内容保留原始审核请求及当时关闭包的身份；后续诊断源码修复或新包不属于重新运行授权。**
 
 状态：`PREPARED_REQUIRES_EXPLICIT_RUNTIME_APPROVAL`。这是待批准的具体操作方案，尚未运行。A732 保持 `NOT_GRANTED`，生产保持 `NO_GO`。现有云端 Writer 编译、链接、静态检查授权已经执行完成；它没有授予 Writer 执行、Guest WFP 写入或 VM 紧急断电权限。

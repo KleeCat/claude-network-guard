@@ -519,7 +519,17 @@
     "emergency_poweroff_trigger": "UNVERIFIED_CANDIDATE_OR_BUILD_CONTAINMENT",
     "emergency_poweroff_is_recovery_proof": false,
     "automatic_vm_restart_allowed": false,
-    "fresh_policy_digest_collection_in_first_run": false
+    "fresh_policy_digest_collection_in_first_run": false,
+    "guest_script_execution_policy": {
+      "scope": "Process",
+      "temporary_policy": "Bypass",
+      "applies_to": "SINGLE_GUEST_REMOTING_JOB",
+      "managed_policy_action": "REJECT_ANY_CONFIGURED",
+      "restore_previous_process_policy": true,
+      "verify_effective_policy_after_restore": true,
+      "persistent_policy_changes_allowed": false,
+      "driver_invocation_limit": 1
+    }
   },
   "readiness": {
     "state": "PREPARED_REQUIRES_EXPLICIT_RUNTIME_APPROVAL",

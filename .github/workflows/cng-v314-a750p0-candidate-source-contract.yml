@@ -87,7 +87,7 @@ jobs:
           finally { Pop-Location }
           if ($LASTEXITCODE -ne 0) { throw 'APPROVED_LINK_REVIEW_SCOPE_TEST_FAILED' }
           Write-Host 'V3_LINK_REVIEW_PREPARATION_TESTED_NOT_LINKED=True'
-      - name: Parse and test dormant runtime drivers without VM access
+      - name: Test dormant runtime drivers and inert policy restoration without VM access
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

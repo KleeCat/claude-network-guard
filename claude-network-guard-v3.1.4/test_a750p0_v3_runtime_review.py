@@ -123,6 +123,20 @@ class RuntimeReviewTests(unittest.TestCase):
                 self.assert_rejected(lambda doc: doc["operation_protocol"].__setitem__(field, True))
         self.assert_rejected(lambda doc: doc["evidence"].__setitem__("production_state", "GO"))
 
+    def test_execution_policy_scope_and_restoration_cannot_be_widened(self):
+        for field, value in (("scope", "LocalMachine"), ("scope", "CurrentUser"),
+                             ("temporary_policy", "Unrestricted"),
+                             ("applies_to", "ALL_GUEST_SESSIONS"),
+                             ("managed_policy_action", "BYPASS"),
+                             ("restore_previous_process_policy", False),
+                             ("verify_effective_policy_after_restore", False),
+                             ("persistent_policy_changes_allowed", True),
+                             ("driver_invocation_limit", 2)):
+            with self.subTest(field=field, value=value):
+                self.assert_rejected(lambda doc: doc["operation_protocol"][
+                    "guest_script_execution_policy"].__setitem__(field, value))
+        self.assert_rejected(lambda doc: doc["operation_protocol"].pop("guest_script_execution_policy"))
+
     def test_vm_checkpoint_and_probe_pins_are_case_specific(self):
         self.assert_rejected(lambda doc: doc["environment"].__setitem__("vm_name", "CNG-WFP-Lab"))
         self.assert_rejected(lambda doc: doc["environment"].__setitem__("baseline_checkpoint_id", "00000000-0000-0000-0000-000000000000"))
