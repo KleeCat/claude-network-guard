@@ -401,5 +401,3 @@ Check ($sourceText.Contains('if ($null -ne $job -and -not $treeUnverified)') -an
     Check ($cleanup.Count -eq 1 -and $cleanup[0].Contains('FIXTURE_PERSISTENCE_FAILURE') -and $primary -ceq 'FIXTURE_FIRST_ERROR') 'HOST_JOB_PERSISTENCE_MUST_RETAIN_PRIMARY_AND_CLEANUP'
 }
 Write-Host ('A750P0_DIAGNOSTIC_HOST_PURE_CASES='+$script:cases)
-
-
