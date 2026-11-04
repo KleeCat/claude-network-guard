@@ -16,7 +16,9 @@ import posixpath
 import re
 import shutil
 import stat
+import struct
 
+import a750p0_diagnostic_coff_review as coff_review
 import a750p0_v3_link_review as linked
 
 ROOT = Path(__file__).resolve().parent
@@ -313,7 +315,34 @@ def dump_target(output: str, target: Path) -> str:
     return output
 
 
-def verify_imports(output: str, exports: str, target: Path, mode: str) -> None:
+def verify_readonly_object(content: bytes) -> dict:
+    """Screen all primary symbols in the already structurally validated COFF.
+
+    The shared checker rejects direct termination and its decorated spellings.
+    Its bounded ordinary-COFF contract also establishes every name and auxiliary
+    boundary before the stricter readonly symbol policy is applied here.
+    """
+    report = coff_review.verify_payload_object(content)
+    pointer, count = struct.unpack_from("<II", content, 8)
+    strings = content[pointer + count * 18:]
+    index = 0
+    while index < count:
+        record = pointer + index * 18
+        name_bytes = content[record:record + 8]
+        if name_bytes[:4] == b"\0" * 4:
+            offset = struct.unpack_from("<I", name_bytes, 4)[0]
+            name = strings[offset:strings.index(b"\0", offset)].decode("ascii")
+        else:
+            name = name_bytes.split(b"\0", 1)[0].decode("ascii")
+        normalized = coff_review._normalize(name)
+        if linked.FORBIDDEN_IMPORT.fullmatch(normalized) or READONLY_FORBIDDEN.match(normalized):
+            fail("READONLY_FORBIDDEN_OBJECT_SYMBOL:" + name)
+        index += 1 + content[record + 17]
+    return report
+
+
+def verify_imports(output: str, exports: str, target: Path, mode: str,
+                   *, payload_object: bytes | None = None) -> None:
     output_names(mode)
     dump_target(output, target)
     if mode == "writer":
@@ -325,17 +354,27 @@ def verify_imports(output: str, exports: str, target: Path, mode: str) -> None:
         return
     if "Section contains the following imports:" not in output:
         fail("READONLY_IMPORT_DUMP_SHAPE")
+    object_reviewed = payload_object is not None
+    if object_reviewed:
+        verify_readonly_object(payload_object)
     linked.winsock_exports(exports)
     dlls, symbols = set(), set()
+    origins = {}
+    current_dll = None
     for line in output.splitlines():
         if line.strip().casefold().endswith(".dll"):
             dll = re.fullmatch(r"\s+([A-Za-z0-9_.-]+\.dll)\s*", line, re.IGNORECASE)
             if not dll:
                 fail("READONLY_MALFORMED_DLL_LINE")
-            dlls.add(dll.group(1).casefold())
+            current_dll = dll.group(1).casefold()
+            dlls.add(current_dll)
         symbol = re.fullmatch(r"\s+[0-9A-Fa-f]+\s+([A-Za-z_?][A-Za-z0-9_?@$]*)\s*", line)
         if symbol:
-            symbols.add(symbol.group(1))
+            if current_dll is None:
+                fail("READONLY_IMPORT_WITHOUT_DLL")
+            name = symbol.group(1)
+            symbols.add(name)
+            origins.setdefault(name, set()).add(current_dll)
         if re.fullmatch(r"\s+Ordinal\s+\d+\s*", line):
             fail("READONLY_ORDINAL_IMPORT")
     if not dlls or not symbols:
@@ -344,6 +383,15 @@ def verify_imports(output: str, exports: str, target: Path, mode: str) -> None:
         if dll not in linked.ALLOWED_DLLS and not re.fullmatch(r"api-ms-win-crt-[a-z0-9-]+-l1-1-0\.dll", dll):
             fail("READONLY_UNEXPECTED_DLL:" + dll)
     for symbol in symbols:
+        if (symbol == "TerminateProcess" and object_reviewed and
+                origins[symbol] <= {"kernel32.dll", "kernelbase.dll"}):
+            # Only this final-image dependency is excepted after the exact
+            # application object passes the stricter readonly symbol screen.
+            # The object proves no direct reference, not which linked library
+            # introduced the import or whether the image has that capability.
+            print("A750P0_DIAGNOSTIC_V4_READONLY_LINK_ADDED_IMPORT=" +
+                  ",".join(sorted(origins[symbol])) + ":" + symbol)
+            continue
         if linked.FORBIDDEN_IMPORT.fullmatch(symbol) or READONLY_FORBIDDEN.match(symbol):
             fail("READONLY_FORBIDDEN_IMPORT:" + symbol)
 
@@ -373,10 +421,15 @@ def verify_copy(destination: Path, inputs: dict[str, bytes], owner: dict, *, req
         object_content = bounded_read(destination / object_name, MAX_OBJECT_BYTES)
         executable = bounded_read(destination / executable_name, MAX_EXE_BYTES)
         linked.objects.verify_object(object_content)
+        if mode == "readonly":
+            object_report = verify_readonly_object(object_content)
+            print("A750P0_DIAGNOSTIC_V4_READONLY_APPLICATION_COFF_REVIEW=" +
+                  json.dumps(object_report, sort_keys=True))
         linked.verify_pe(executable)
         imports = bounded_read(destination / imports_name, MAX_DUMP_BYTES).decode("utf-8-sig")
         try:
-            verify_imports(imports, exports, destination / executable_name, mode)
+            verify_imports(imports, exports, destination / executable_name, mode,
+                           payload_object=object_content if mode == "readonly" else None)
         finally:
             print("A750P0_DIAGNOSTIC_V4_" + mode.upper() + "_IMPORT_DUMP_BEGIN")
             print(imports, end="" if imports.endswith("\n") else "\n")

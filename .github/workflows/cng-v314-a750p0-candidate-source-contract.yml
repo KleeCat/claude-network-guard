@@ -114,7 +114,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $base = 'claude-network-guard-v3.1.4'
-          foreach ($test in @('test_a750p0_diagnostic_guest_build.ps1', 'test_a750p0_diagnostic_host_build.ps1', 'test_a750p0_diagnostic_guest_appid.ps1')) {
+          foreach ($test in @('test_a750p0_diagnostic_guest_build.ps1', 'test_a750p0_diagnostic_host_build.ps1', 'test_a750p0_diagnostic_guest_appid.ps1', 'test_a750p0_diagnostic_v4_guest.ps1')) {
             $path = Join-Path $base $test
             & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $path
             if ($LASTEXITCODE -ne 0) { throw ('DIAGNOSTIC_BUILD_WINPS51_PURE_FAILED: ' + $test) }

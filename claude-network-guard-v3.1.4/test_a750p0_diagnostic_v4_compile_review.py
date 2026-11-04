@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import a750p0_diagnostic_v4_compile_review as review
+from test_a750p0_diagnostic_coff_review import coff
 from test_a750p0_v3_link_review import fabricated_pe, fabricated_exports
 
 
@@ -38,7 +39,8 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
     def outputs(self):
         for mode in review.MODES:
             object_name, executable_name, imports_name = review.output_names(mode)
-            (self.destination / object_name).write_bytes(struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 0, 0))
+            (self.destination / object_name).write_bytes(
+                coff() if mode == "readonly" else struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 0, 0))
             (self.destination / executable_name).write_bytes(fabricated_pe())
             (self.destination / imports_name).write_text(
                 fabricated_imports(self.destination / executable_name, writer=mode == "writer"), encoding="utf-8")
@@ -281,7 +283,8 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
         exports = fabricated_exports()
         review.verify_imports(imports, exports, target, "readonly")
         for symbol in ("FwpmEngineOpen0", "FwpmFilterAdd0", "WSAStartup", "CreateProcessW", "CreateJobObjectW",
-                       "GetExtendedTcpTable", "GetExtendedUdpTable", "RegGetValueW", "WinHttpOpen", "bind"):
+                       "GetExtendedTcpTable", "GetExtendedUdpTable", "RegGetValueW", "WinHttpOpen", "bind",
+                       "TerminateProcess"):
             with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT"):
                 review.verify_imports(fabricated_imports(target, writer=False, extra=(symbol,)), exports, target, "readonly")
         for bad in (imports.replace("KERNEL32.dll", "outside.dll"), imports + "    C:\\outside\\a.dll\n",
@@ -289,6 +292,81 @@ class DiagnosticV4CompileReviewTests(unittest.TestCase):
                     imports.replace("Section contains the following imports:", "")):
             with self.subTest(bad=bad[-100:]), self.assertRaises(ValueError):
                 review.verify_imports(bad, exports, target, "readonly")
+
+    def test_readonly_link_added_termination_requires_the_validated_application_object(self):
+        target = self.destination / review.output_names("readonly")[1]
+        imports = fabricated_imports(target, writer=False, extra=("TerminateProcess",))
+        with self.assertRaisesRegex(ValueError, "READONLY_FORBIDDEN_IMPORT:TerminateProcess"):
+            review.verify_imports(imports, fabricated_exports(), target, "readonly")
+        for dll in ("KERNEL32.dll", "KERNELBASE.dll"):
+            with self.subTest(dll=dll), contextlib.redirect_stdout(io.StringIO()) as output:
+                review.verify_imports(imports.replace("KERNEL32.dll", dll), fabricated_exports(),
+                                      target, "readonly", payload_object=coff())
+            self.assertIn("READONLY_LINK_ADDED_IMPORT=" + dll.casefold() + ":TerminateProcess", output.getvalue())
+
+    def test_readonly_link_added_termination_rejects_a_different_or_mixed_dll_origin(self):
+        target = self.destination / review.output_names("readonly")[1]
+        normal = fabricated_imports(target, writer=False)
+        cases = [normal + "    ADVAPI32.dll\n        A TerminateProcess\n",
+                 normal + "    VCRUNTIME140.dll\n        A TerminateProcess\n",
+                 fabricated_imports(target, writer=False, extra=("TerminateProcess",)) +
+                 "    ADVAPI32.dll\n        A TerminateProcess\n"]
+        for imports in cases:
+            with self.subTest(imports=imports), self.assertRaisesRegex(ValueError, "READONLY_FORBIDDEN_IMPORT:TerminateProcess"):
+                review.verify_imports(imports, fabricated_exports(), target, "readonly", payload_object=coff())
+
+    def test_readonly_link_added_termination_rejects_named_import_without_dll(self):
+        target = self.destination / review.output_names("readonly")[1]
+        imports = fabricated_imports(target, writer=False)
+        imports = imports.replace("    KERNEL32.dll", "        A TerminateProcess\n    KERNEL32.dll")
+        with self.assertRaisesRegex(ValueError, "READONLY_IMPORT_WITHOUT_DLL"):
+            review.verify_imports(imports, fabricated_exports(), target, "readonly", payload_object=coff())
+
+    def test_readonly_object_rejects_direct_and_decorated_termination_with_or_without_pe_import(self):
+        target = self.destination / review.output_names("readonly")[1]
+        for symbol in ("TerminateProcess", "__imp_TerminateProcess", "__IMP_tErMiNaTePrOcEsS",
+                       "_TerminateProcess@8", "__imp__TerminateProcess@8"):
+            for extra in ((), ("TerminateProcess",)):
+                with self.subTest(symbol=symbol, extra=extra), self.assertRaisesRegex(ValueError, "FORBIDDEN_SYMBOL"):
+                    review.verify_imports(fabricated_imports(target, writer=False, extra=extra),
+                        fabricated_exports(), target, "readonly", payload_object=coff([{"name": symbol}]))
+
+    def test_readonly_object_screens_all_primary_symbols_with_its_stricter_policy(self):
+        for symbol in ("__imp_WSAStartup", "__imp_socket", "__imp_CreateJobObjectW", "__imp_AssignProcessToJobObject",
+                       "__imp_GetExtendedTcpTable", "_bind@12", "__imp_UpdateProcThreadAttribute"):
+            for storage, section in ((2, 0), (2, 1), (3, 1)):
+                with self.subTest(symbol=symbol, storage=storage, section=section), \
+                        self.assertRaisesRegex(ValueError, "READONLY_FORBIDDEN_OBJECT_SYMBOL"):
+                    review.verify_readonly_object(coff([{"name": symbol, "storage": storage, "section": section}]))
+
+    def test_readonly_object_requires_full_structural_review_even_without_termination_import(self):
+        target = self.destination / review.output_names("readonly")[1]
+        for content in (b"", struct.pack("<HHIIIHH", 0x8664, 1, 0, 0, 0, 0, 0), fabricated_pe()):
+            with self.subTest(content=content[:20]), self.assertRaisesRegex(ValueError, "DIAGNOSTIC_COFF_"):
+                review.verify_imports(fabricated_imports(target, writer=False), fabricated_exports(),
+                                      target, "readonly", payload_object=content)
+
+    def test_other_readonly_pe_imports_still_fail_with_a_safe_application_object(self):
+        target = self.destination / review.output_names("readonly")[1]
+        for symbol in ("FwpmEngineOpen0", "WSAStartup", "CreateProcessW", "CreateJobObjectW",
+                       "GetExtendedTcpTable", "RegSetValueExW", "bind"):
+            with self.subTest(symbol=symbol), contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(ValueError, "READONLY_FORBIDDEN_IMPORT:" + symbol):
+                review.verify_imports(fabricated_imports(target, writer=False, extra=("TerminateProcess", symbol)),
+                    fabricated_exports(), target, "readonly", payload_object=coff())
+
+    def test_owned_copy_binds_readonly_import_exception_to_its_exact_object(self):
+        self.stage()
+        self.outputs()
+        object_name, executable_name, imports_name = review.output_names("readonly")
+        (self.destination / imports_name).write_text(fabricated_imports(
+            self.destination / executable_name, writer=False, extra=("TerminateProcess",)), encoding="utf-8")
+        output = self.verify_linked()
+        self.assertIn("READONLY_APPLICATION_COFF_REVIEW=", output)
+        self.assertIn("READONLY_LINK_ADDED_IMPORT=kernel32.dll:TerminateProcess", output)
+        (self.destination / object_name).write_bytes(coff([{"name": "__imp_TerminateProcess"}]))
+        with self.assertRaisesRegex(ValueError, "FORBIDDEN_SYMBOL:__imp_TerminateProcess"):
+            self.verify_linked()
 
     def test_import_dump_requires_exact_path_not_just_basename(self):
         target = self.destination / review.output_names("writer")[1]

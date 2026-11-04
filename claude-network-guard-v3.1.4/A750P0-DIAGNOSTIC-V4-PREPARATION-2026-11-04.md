@@ -25,3 +25,13 @@ V4 是独立诊断入口，使用 Probe V2 的分阶段错误、原始记录、�
 [CI #103](https://github.com/KleeCat/claude-network-guard/actions/runs/41805473250) 其余六作业通过，第七 V4 作业在 Windows 纯 fixture 中失败：测试按 LF 字符串比较实际 CRLF 输出，尚未调用 MSVC。仅对该测试的比较统一换行，不改原始制品或导入审核内容；等待后续 CI 的实际编译结果。该 run 的 owned cleanup 成功。
 
 [CI #104](https://github.com/KleeCat/claude-network-guard/actions/runs/41806314358) 的其余六作业通过，V4 两模式均通过严格对象编译；Writer 链接以六个 SDK GUID 的 LNK2019 失败，尚未执行 PE/import 后检。新 V4 链接命令显式加入 `Uuid.lib`，不修改候选源码或 GUID 值，等待后续结果。该 run owned cleanup 成功；未执行两个 V4 输出。
+
+## CI #105 与后续真实 Guest 准备
+
+[CI #105](https://github.com/KleeCat/claude-network-guard/actions/runs/41807036870) 的七作业中六项通过；V4 两模式均已通过严格对象编译和链接，第七作业在只读 PE 的 `TerminateProcess` 导入处停止。清理成功，两个 V4 输出均未执行。后检现对准确只读应用 COFF 的全部主符号执行禁止项筛查，再把每个 PE 导入绑定到具体 DLL；仅允许准确应用对象无直接引用、且该精确导入来自 Kernel32/KernelBase 的链接新增依赖。没有证明它具体来自 CRT，也没有证明最终镜像缺少终止进程能力。直接或修饰名引用、错误 DLL 和其他禁止项继续拒绝。新增八项回归，37 项 V4 检查及 113 项相关 Python 检查通过，等待下一次真实云端复验。
+
+准确零网卡 Guest 的第六次三工具构建 `4853dfbaf9334919a95e3f0976f34a45` 已于 `2026-11-04T09:19:35Z` 成功结束。三次命令均 exit 0、Job 清空，十份文件回传；三个应用 COFF 及三个 PE/import 独立审核通过。原有可选编译器 helper 的临时独占读锁已释放，文件 hash 不变，原遥测设置保持原值，虚拟机正常关闭。随后两次只读 AppID 查询成功，未打开 WFP engine、未修改 WFP、未执行三个工具；生成的真实 bindings 为 1441 字节，SHA-256 `C336C8691F8631A155C53D29A874A29C835E19BBCB5AC12DF67342FAF3815124`。前面的失败记录仍保留。
+
+独立 Guest 入口 `A750P0-DIAGNOSTIC-V4-GUEST.ps1` 已完成 186 项 Windows PowerShell 5.1 纯检查及只读审查。BuildOnly 和 Execute 分别调用；Execute 必须重新核对准确请求、构建结果 hash、EXE、源码副本、bindings 和三个工具，另用独立执行 nonce。stdout/stderr 各保留最多 1 MiB，exit 2/3 与原文及清理错误一同返回。进程树无法确认时要求外层关闭准确 VM，生产、归因和硬期限证明始终为 false。该纯检查同时纳入 Windows PowerShell 5.1 和 PowerShell 7 云端作业。
+
+已准备真实 V4 BuildOnly 请求 `988b0648a84c4938be99e928662ecaf9`，原始请求 SHA-256 `FDD517DC43DC5AA6E6F7917FC32F0EABBB67F912B2DED0BBF255182DD447806A`。本节尚不声称该次构建或 V4 运行成功；以之后的准确返回值、产物审核及运行原文为准。
