@@ -89,15 +89,46 @@ class P0G4IndependentProcessSyntheticRehearsalTests(unittest.TestCase):
         self.assertEqual((self.root / "current.json").read_bytes(), different)
 
     def test_tampered_baseline_refuses_restoration(self):
-        watcher = self.spawn("watch", 450)
+        # Readiness follows initial PRE validation, but does not reserve time
+        # before the watchdog's deadline. Pause the child after publication
+        # until both fixture writes finish, even if the parent is descheduled.
+        gated_watch = """
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("watchdog", sys.argv[1])
+watchdog = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(watchdog)
+fixed_write = watchdog.fixed_write
+
+def publish_then_wait(path, value):
+    fixed_write(path, value)
+    if path.name == "ready.json" and sys.stdin.buffer.read(1) != b"!":
+        raise RuntimeError("synthetic test fixture gate closed")
+
+watchdog.fixed_write = publish_then_wait
+sys.exit(watchdog.watch(sys.argv[2], sys.argv[3], 450))
+"""
+        watcher = subprocess.Popen(
+            [sys.executable, "-I", "-c", gated_watch, str(PROGRAM),
+             str(self.root), self.token],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, close_fds=True,
+        )
+        self.addCleanup(watchdog.reap, watcher)
+        self.addCleanup(watcher.stdin.close)
         await_file(self.root / "ready.json")
         watchdog.fixed_write(self.root / "current.json", watchdog.encode(watchdog.POST))
-        (self.root / "pre.json").write_bytes(b'{"wrong":"baseline"}\n')
+        tampered = b'{"wrong":"baseline"}\n'
+        (self.root / "pre.json").write_bytes(tampered)
+        watcher.stdin.write(b"!")
+        watcher.stdin.flush()
         self.assertEqual(watcher.wait(timeout=5), 15)
         r = self.result()
         self.assertEqual(r["code"], "SIM_PRE_SNAPSHOT_CHANGED_UNVERIFIED")
         self.assertFalse(r["synthetic_file_restore_observed"])
         self.assertEqual((self.root / "current.json").read_bytes(), watchdog.encode(watchdog.POST))
+        self.assertEqual((self.root / "pre.json").read_bytes(), tampered)
 
     def test_watchdog_process_death_cannot_be_claimed_as_restored(self):
         watcher = self.spawn("watch", 1800)
