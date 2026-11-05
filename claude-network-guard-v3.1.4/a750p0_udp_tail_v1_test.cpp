@@ -207,8 +207,175 @@ void PublicationCases() {
 }
 #endif
 } // namespace
+// Portable construction/lifetime checks; no native API or real handles.
+// STATUS_PENDING retention belongs only to a dedicated short-lived Probe child.
+#include <algorithm>
+#include <charconv>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <string_view>
+
+namespace native=cng::p0::udp_tail_v1::native_publication;
+namespace native_publication_test {
+std::size_t checks=0;
+void Require(bool value,const char* label) {
+    ++checks;
+    if(!value){std::cerr << "FAIL: " << label << '\n';std::exit(1);}
+}
+bool OracleLeaf(std::string_view name) {
+    if(name.substr(0,9)!="udp-tail-" || name.size()<16 || name.substr(name.size()-4)!=".txt")return false;
+    const auto dash=name.find('-',9);
+    if(dash==std::string_view::npos || dash==9 || dash>=name.size()-5)return false;
+    const auto pid=name.substr(9,dash-9),time=name.substr(dash+1,name.size()-dash-5);
+    if(pid.front()=='0' || time.front()=='0')return false;
+    std::uint32_t process=0;std::uint64_t creation=0;
+    const auto p=std::from_chars(pid.data(),pid.data()+pid.size(),process);
+    const auto t=std::from_chars(time.data(),time.data()+time.size(),creation);
+    return p.ec==std::errc{} && p.ptr==pid.data()+pid.size() && process &&
+        t.ec==std::errc{} && t.ptr==time.data()+time.size() && creation;
+}
+void CheckRequest(const std::string& leaf) {
+    native::RenameRequest request;
+    Require(request.Prepare(leaf),"valid leaf prepares");
+    Require(request.length==24+leaf.size()*2,"native length uses sizeof24+name bytes");
+    const auto base=reinterpret_cast<std::uintptr_t>(request.bytes.data());
+    Require(base%8==0 && reinterpret_cast<std::uintptr_t>(&request.io)%8==0,"native buffers aligned");
+    std::array<std::uint8_t,112> expected{};
+    const auto nameBytes=leaf.size()*2;
+    expected[16]=static_cast<std::uint8_t>(nameBytes&255);
+    expected[17]=static_cast<std::uint8_t>((nameBytes>>8)&255);
+    for(std::size_t n=0;n<leaf.size();++n)expected[20+2*n]=static_cast<std::uint8_t>(leaf[n]);
+    Require(request.bytes==expected,"exact zeroed class10/rootNULL UTF16LE leaf payload");
+    Require(request.io.StatusOrPointer.Pointer==0 && request.io.Information==0,"IOSB initialized separately");
+    request.io.StatusOrPointer.Status=-1;request.io.Information=123;
+    Require(!request.Prepare(leaf+"\\bad"),"invalid second prepare fails");
+    Require(request.length==0 && request.io.StatusOrPointer.Pointer==0 && request.io.Information==0 &&
+        std::all_of(request.bytes.begin(),request.bytes.end(),[](std::uint8_t x){return x==0;}),"failure resets all request bytes");
+}
+struct Events {int closes=0,destructors=0,calls=0,restores=0;};
+struct FakeHandle {
+    Events* events=nullptr;int value=0;
+    FakeHandle()=default;
+    FakeHandle(Events& record,int id) noexcept:events(&record),value(id){}
+    FakeHandle(const FakeHandle&)=delete;
+    FakeHandle& operator=(const FakeHandle&)=delete;
+    FakeHandle(FakeHandle&& other) noexcept:events(other.events),value(other.value){other.value=0;}
+    FakeHandle& operator=(FakeHandle&& other) noexcept {
+        if(this!=&other){Close();events=other.events;value=other.value;other.value=0;}return *this;
+    }
+    void Close() noexcept {if(value){++events->closes;value=0;}}
+    ~FakeHandle(){Close();}
+};
+struct FakeLease {
+    Events& events;
+    native::RenameRequest request;
+    std::vector<FakeHandle> directories;
+    FakeHandle pin;
+    explicit FakeLease(Events& record):events(record){}
+    ~FakeLease(){++events.destructors;}
+};
+void StatusCase(std::int32_t status,std::int32_t ioStatus) {
+    Events events;
+    {
+        std::vector<FakeHandle> directories;
+        for(int i=1;i<=7;++i)directories.emplace_back(events,i);
+        FakeHandle pin(events,8);
+        auto owner=std::make_unique<FakeLease>(events);
+        Require(owner->request.Prepare("udp-tail-4294967295-18446744073709551615.txt"),"lease request prepares before handoff");
+        owner->directories=std::move(directories);owner->pin=std::move(pin);
+        FakeLease* outstanding=nullptr;
+        const bool published=native::PublishOnce(std::move(owner),
+            [&](FakeLease& lease) noexcept {
+                ++events.calls;outstanding=&lease;
+                Require(lease.directories.size()==7 && lease.pin.value==8 && pin.value==0 &&
+                    directories.empty() && events.closes==0,"all handles owned before syscall");
+                Require(lease.request.length==112 && lease.request.bytes[16]==88,"buffer owned before syscall");
+                lease.request.io.StatusOrPointer.Status=ioStatus;
+                return status;
+            },[&](FakeLease& lease) noexcept {
+                ++events.restores;
+                directories=std::move(lease.directories);pin=std::move(lease.pin);
+            });
+        Require(events.calls==1,"one syscall regardless of returned status");
+        Require(published==(status==0),"only exact terminal zero is success");
+        if(status==native::kStatusPending) {
+            Require(events.restores==0 && events.closes==0 && events.destructors==0,
+                "pending does not restore/free/close");
+            Require(directories.empty() && pin.value==0 && outstanding &&
+                outstanding->directories.size()==7 && outstanding->pin.value==8,
+                "pending owner survives caller cleanup");
+            // Production leaves this owner until OS process teardown. Explicit
+            // test teardown simulates that boundary and keeps ASan leak-free.
+            delete outstanding;
+            Require(events.closes==8 && events.destructors==1,"simulated process teardown releases all resources once");
+        } else {
+            Require(events.restores==1 && events.closes==0 && events.destructors==1,
+                "terminal restores handles before request storage is freed");
+            Require(directories.size()==7 && pin.value==8,"ordinary terminal cleanup receives every handle");
+        }
+    }
+    Require(events.closes==8 && events.destructors==1,"all owned fake resources close once");
+}
+void SetupFailureCases() {
+    for(int fail=0;fail<3;++fail) {
+        Events events;
+        const auto setup=[&] {
+            std::vector<FakeHandle> dirs;dirs.emplace_back(events,1);FakeHandle pin(events,2);
+            if(fail==0)return; // heap/request setup rejected before ownership transfer
+            auto owner=std::make_unique<FakeLease>(events);
+            if(fail==1){Require(!owner->request.Prepare("../bad"),"invalid request aborts before syscall");return;}
+            owner->directories=std::move(dirs);owner->pin=std::move(pin);
+            // Final local scope ending before any call is also safe.
+        };
+        setup();
+        Require(events.closes==2 && events.calls==0,"pre-syscall failure releases resources once");
+    }
+    Events events;
+    Require(!native::PublishOnce(std::unique_ptr<FakeLease>{},
+        [&](FakeLease&) noexcept {++events.calls;return 0;},
+        [&](FakeLease&) noexcept {++events.restores;}),"empty owner fails before syscall");
+    Require(events.calls==0 && events.restores==0,"empty owner invokes no callbacks");
+}
+void Run() {
+    Require(sizeof(native::RenameInformationAmd64)==24 && sizeof(native::IoStatusBlockAmd64)==16,"exact native ABI sizes");
+    const std::vector<std::string> valid{
+        "udp-tail-1-1.txt","udp-tail-4294967295-18446744073709551615.txt",
+        "udp-tail-3848-134383489050599230.txt","udp-tail-9-9.txt"};
+    for(const auto& leaf:valid){Require(native::CanonicalLeaf(leaf),"valid canonical leaf");CheckRequest(leaf);}
+    const std::vector<std::string> invalid{
+        "udp-tail-0-1.txt","udp-tail-1-0.txt","udp-tail-01-1.txt","udp-tail-1-01.txt",
+        "udp-tail-4294967296-1.txt","udp-tail-1-18446744073709551616.txt","udp-tail-1--1.txt",
+        "udp-tail--1-1.txt","udp-tail-1-+1.txt","udp-tail-+1-1.txt","udp-tail-1-1.txt.tmp",
+        "udp-tail-1-1.TXT","udp-tail-1-1.txt/","udp-tail-1-1.txt\\","udp-tail-1-1.txt:",
+        "udp-tail-1-1.txt\n","udp-tail-1-1.txt\r","udp-tail-1-1.txt.","C:\\udp-tail-1-1.txt",
+        std::string("udp-tail-1-1.txt\0",17),"",".",".."};
+    for(const auto& leaf:invalid)Require(!native::CanonicalLeaf(leaf),"reject noncanonical path/number");
+    for(const auto& leaf:valid) {
+        for(std::size_t i=0;i<leaf.size();++i)for(int ch=0;ch<256;++ch) {
+            auto mutant=leaf;mutant[i]=static_cast<char>(ch);
+            Require(native::CanonicalLeaf(mutant)==OracleLeaf(mutant),"independent canonical leaf mutation oracle");
+        }
+    }
+    std::uint64_t random=0x739bd24c601e58a1ULL;
+    for(int i=0;i<2000;++i) {
+        random=random*6364136223846793005ULL+1442695040888963407ULL;
+        const auto process=static_cast<std::uint32_t>((random>>32)|1);
+        const auto leaf=cng::p0::udp_tail_v1::FileName(process,random|1);
+        Require(native::CanonicalLeaf(leaf) && OracleLeaf(leaf),"generated process leaf round trip");
+        if(i<100)CheckRequest(leaf);
+    }
+    for(const auto status:std::array<std::int32_t,8>{{0,0x103,-1073741771,-1,1,0x40000000,
+        std::numeric_limits<std::int32_t>::min(),std::numeric_limits<std::int32_t>::max()}}) {
+        StatusCase(status,0);StatusCase(status,-1);
+    }
+    SetupFailureCases();
+    std::cout << "native publication portable contract checks=" << checks << " PASS\n";
+}
+} // namespace native_publication_test
+
 int main() {
-    try {PrimaryAndRawCases();ParserCases();MemoryPublicationCases();
+    try {PrimaryAndRawCases();ParserCases();MemoryPublicationCases();native_publication_test::Run();
 #if defined(__linux__)
         PublicationCases();
 #endif

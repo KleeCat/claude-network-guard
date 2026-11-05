@@ -180,7 +180,7 @@ function New-UdpTailToolsPlan {
         'set "CL="','set "_CL_="','set "LINK="','set "_LINK_="')
     $artifacts=@()
     foreach($role in @('Target','NonTarget','Endpoint')){
-        $stem='CNG-LabProbe-Diagnostic-V2-'+$role;$cpp='CNG-LabProbe-UdpTail-Diagnostic-V1.cpp';$macro='/DCNG_DIAGNOSTIC_'+$role.ToUpperInvariant();$lib='Ws2_32.lib'
+        $stem='CNG-LabProbe-Diagnostic-V2-'+$role;$cpp='CNG-LabProbe-UdpTail-Diagnostic-V1.cpp';$macro='/DCNG_DIAGNOSTIC_'+$role.ToUpperInvariant();$lib='Ws2_32.lib ntdll.lib'
         if($role -ceq 'Endpoint'){$stem='CNG-EndpointSnapshot-Diagnostic-V1';$cpp=$stem+'.cpp';$macro='';$lib='Iphlpapi.lib'}
         $exe=Join-Path $build ($stem+'.exe');$obj=Join-Path $build ($stem+'.obj');$imports=Join-Path $build ($role.ToLowerInvariant()+'-imports.txt')
         $lines+=@(('"{0}" /nologo /W4 /WX /O2 /MD /EHsc /std:c++17 /c {1} /Fo"{2}" "{3}"' -f $Toolchain.Paths.Compiler,$macro,$obj,(Join-Path $Root ('source\wfp_lab\'+$cpp))),

@@ -90,6 +90,15 @@ $plan=New-UdpTailToolsPlan 'C:\Fresh' $tc;$lines=$plan.Lines -join "`n"
 Equal $plan.Artifacts.Count 10
 foreach($needle in @('CNG-LabProbe-UdpTail-Diagnostic-V1.cpp','CNG-EndpointSnapshot-Diagnostic-V1.cpp','/DCNG_DIAGNOSTIC_TARGET','/DCNG_DIAGNOSTIC_NONTARGET','/W4 /WX /O2 /MD /EHsc /std:c++17','vcvars_ver=14.44.35207','winsdk=10.0.26100.0','/HIGHENTROPYVA /NXCOMPAT','set "CL="','set "_CL_="','set "LINK="','set "_LINK_="')){Check $lines.Contains($needle)}
 Check (-not $lines.Contains('--lab-apply') -and -not $lines.Contains('CNG-LabProbe-Diagnostic-V2.cpp'))
+# Native publication linkage is exclusive to the two new Probe roles.
+$nativeLinks=@($plan.Lines|Where-Object {$_ -cmatch 'ntdll\.lib'})
+Equal $nativeLinks.Count 2
+foreach($role in @('Target','NonTarget')){
+    $roleLink=@($nativeLinks|Where-Object {$_.Contains('CNG-LabProbe-Diagnostic-V2-'+$role+'.obj')})
+    Equal $roleLink.Count 1
+    Check $roleLink[0].EndsWith('Ws2_32.lib ntdll.lib')
+}
+Check (-not (@($plan.Lines|Where-Object {$_.Contains('CNG-EndpointSnapshot-Diagnostic-V1.obj')}) -join "`n").Contains('ntdll.lib'))
 Equal $plan.Artifacts[0].Role 'TargetExe';Equal $plan.Artifacts[8].Role 'EndpointImports'
 Equal $plan.Artifacts[8].Path 'C:\Fresh\build\endpoint-imports.txt'
 $tools=@();for($i=0;$i -lt 3;$i++){

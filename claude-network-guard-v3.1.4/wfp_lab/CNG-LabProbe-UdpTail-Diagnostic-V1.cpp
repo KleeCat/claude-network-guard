@@ -1,5 +1,5 @@
 // New UDP-tail role; frozen V2 stdout/assessment and TCP execution stay intact.
-// Build AMD64 with Ws2_32.lib; no execution occurs in portable/CI review.
+// Build AMD64 with Ws2_32.lib and ntdll.lib; no execution occurs in portable/CI review.
 #define wmain CngUnusedLegacyProbeEntry
 #include "CNG-LabProbe-Diagnostic-V2.cpp"
 #undef wmain
@@ -7,8 +7,15 @@
 #include <cstddef>
 #include <utility>
 
+#pragma comment(lib,"ntdll.lib")
+extern "C" __declspec(dllimport) std::int32_t NTAPI NtSetInformationFile(
+    HANDLE file,cng::p0::udp_tail_v1::native_publication::IoStatusBlockAmd64* io,
+    void* information,ULONG length,ULONG informationClass) noexcept;
+static_assert(sizeof(wchar_t)==2 && sizeof(HANDLE)==8,"native publication AMD64 Windows ABI");
+
 namespace {
 namespace tail_protocol=cng::p0::udp_tail_v1;
+namespace native_publication=tail_protocol::native_publication;
 static_assert(sizeof(int)==4,"SO_ERROR is a four-byte int in this reviewed role");
 
 std::uint64_t FiletimeBits(const FILETIME& time) noexcept {
@@ -144,15 +151,22 @@ bool PinsUnchanged(const std::vector<DirectoryPin>& pins) noexcept {
         if(!GetFileInformationByHandle(pin.handle.value,&current) || !SameDirectory(pin.identity,current))return false;
     }return !pins.empty();
 }
+struct NativeRenameLease {
+    native_publication::RenameRequest request;
+    std::vector<DirectoryPin> directories;
+    TailHandle pin;
+};
+static_assert(noexcept(std::declval<std::vector<DirectoryPin>&>()=
+    std::declval<std::vector<DirectoryPin>&&>()),"directory ownership transfer must not throw");
 struct TailFileBackend {
-    const std::vector<DirectoryPin>& directories;
-    std::wstring temporary,final;
+    std::vector<DirectoryPin>& directories;
+    std::wstring temporary;
+    std::string leaf;
     TailHandle writer,pin;
-    TailFileBackend(const std::vector<DirectoryPin>& dirs,const std::wstring& stage,const std::string& name):
-        directories(dirs),temporary(stage+L"\\"+std::wstring(name.begin(),name.end())+L".tmp"),
-        final(stage+L"\\"+std::wstring(name.begin(),name.end())){}
+    TailFileBackend(std::vector<DirectoryPin>& dirs,const std::wstring& stage,const std::string& name):
+        directories(dirs),temporary(stage+L"\\"+std::wstring(name.begin(),name.end())+L".tmp"),leaf(name){}
     bool CreateNew() {
-        if(!PinsUnchanged(directories))return false;
+        if(!native_publication::CanonicalLeaf(leaf) || !PinsUnchanged(directories))return false;
         writer=TailHandle(CreateFileW(temporary.c_str(),GENERIC_WRITE|DELETE|FILE_READ_ATTRIBUTES,0,nullptr,
             CREATE_NEW,FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
         if(writer.value==INVALID_HANDLE_VALUE)return false;
@@ -184,14 +198,16 @@ struct TailFileBackend {
         if(!GetFileInformationByHandle(pin.value,&info) ||
             (info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))!=0 ||
             info.nNumberOfLinks!=1 || info.dwVolumeSerialNumber!=directories.back().identity.dwVolumeSerialNumber)return false;
-        const std::size_t nameBytes=final.size()*sizeof(wchar_t);
-        const std::size_t bytes=offsetof(FILE_RENAME_INFO,FileName)+nameBytes;
-        std::vector<std::uint64_t> buffer((bytes+sizeof(std::uint64_t)-1)/sizeof(std::uint64_t),0);
-        auto* rename=reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
-        rename->ReplaceIfExists=FALSE;rename->RootDirectory=nullptr;
-        rename->FileNameLength=static_cast<DWORD>(nameBytes);
-        std::memcpy(rename->FileName,final.data(),nameBytes);
-        return SetFileInformationByHandle(pin.value,FileRenameInfo,rename,static_cast<DWORD>(bytes))!=FALSE;
+        auto owner=std::make_unique<NativeRenameLease>();
+        if(!owner->request.Prepare(leaf))return false;
+        owner->directories=std::move(directories);owner->pin=std::move(pin);
+        return native_publication::PublishOnce(std::move(owner),
+            [](NativeRenameLease& owned) noexcept {
+                return NtSetInformationFile(owned.pin.value,&owned.request.io,
+                    owned.request.bytes.data(),owned.request.length,native_publication::kFileRenameInformation);
+            },[this](NativeRenameLease& owned) noexcept {
+                directories=std::move(owned.directories);pin=std::move(owned.pin);
+            });
     }
     bool ClosePin() noexcept {return pin.Close();}
 };

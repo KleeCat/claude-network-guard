@@ -7,11 +7,34 @@ separate bounded record for each of the twelve UDP invocations. An unavailable o
 malformed tail observation cannot replace a primary socket error or improve the
 original verdict.
 
-Current status: the source implementation and local integration checks are complete.
-Final independent source and offline-reviewer repair checks have passed within
-their finite source, copied-artifact and synthetic-data scope. No new UDP
-tail Guest tool build, Writer build, rehearsal or policy execution has been queued.
-The exact committed-source cloud checks below remain required before a real action.
+Recorded initial source: `fe0f23f6503136d43282654f18fc9fbf7a9d9bf8` passed
+[CI #144](https://github.com/KleeCat/claude-network-guard/actions/runs/42002001691),
+all 25 executions. Tools058 and Writer060 were built in the designated Guest
+and their actual compiled artifacts were independently reviewed. Execute061
+completed the original thirty calls with strict 28/30 but its tail capture was
+rejected: no captured files or accepted capture receipt. Later read-only064
+observed twelve nonempty `.txt.tmp` metadata rows; it read no contents. Host-only
+file experiments support preparing a native same-directory rename candidate
+without broadening directory sharing. See the [complete actual record](A750P0-UDP-TAIL-DIAGNOSTIC-V1-FIRST-ACTUAL-RESULT-2026-11-05.md).
+The sections and source identities below preserve the initial preparation
+stage; they do not claim that a later product publication fix has been built
+or tested in the Guest.
+
+The subsequent publication repair now uses an explicit `ntdll.lib` /
+`NtSetInformationFile` import, native class10 and a canonical simple leaf with
+NULL root. Original directory share-read pins, source exclusivity, bounded
+write/flush/reduced-duplicate/close-writer order and no-replace behavior remain.
+Only exact terminal status zero is success. An unexpected pending request owns
+all buffers and dependent handles before the call and retains them until its
+dedicated short-lived Probe exits; this strategy must not be reused in a
+long-lived service. Native capability, DLL origin and pending-ownership source
+checks are explicit, and no frozen Writer or Endpoint gate is broadened.
+
+Integrated local checks passed 44 Python methods, the strict GCC publication
+and protocol test including 31,564 new construction/lifetime assertions, and
+252 pure Guest assertions on each of PowerShell5.1 and7.6.9. These are finite
+synthetic checks. The repaired C++ role still needs exact-source Windows
+compile/import review and a new Guest-built identity before runtime use.
 
 ## Why this observation is necessary
 
@@ -192,7 +215,7 @@ thirty-invocation UDP-tail observation. Historical 037 strict 28/30 and its old
 reader/correlator failures remain unchanged.
 
 
-## Reviewed source identities
+## Initial reviewed source identities (fe0f23f)
 
 These are the fixed bytes used for the local validation and final independent
 source review. The later action must obtain its own exact committed-source/CI

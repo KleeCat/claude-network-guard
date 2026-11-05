@@ -376,10 +376,24 @@ class CaptureTests(unittest.TestCase):
         self.assertFalse(r.integer(1.0))
 
 
+def native_probe_object(raw, symbol="__imp_NtSetInformationFile", *, section=0, storage=2):
+    """Append one fabricated external; existing relocations and symbols stay intact."""
+    pointer,count=struct.unpack_from("<II",raw,8)
+    strings_at=pointer+18*count
+    strings=bytearray(raw[strings_at:])
+    name_at=len(strings)
+    strings.extend(symbol.encode("ascii")+b"\0")
+    struct.pack_into("<I",strings,0,len(strings))
+    row=struct.pack("<8sIhHBB",b"\0"*4+struct.pack("<I",name_at),0,section,0,storage,0)
+    result=bytearray(raw[:strings_at]+row+strings)
+    struct.pack_into("<I",result,12,count+1)
+    return bytes(result)
+
+
 class StaticArtifactTests(unittest.TestCase):
     def test_own_coff_structure_and_forbidden_capabilities(self):
         from test_a750p0_diagnostic_coff_review import coff
-        for symbol in ("DuplicateHandle","GetCurrentProcessId","SetFileInformationByHandle"):
+        for symbol in ("DuplicateHandle","GetCurrentProcessId","NtSetInformationFile"):
             names,aux,primary=r.coff_symbols(coff([{"name":symbol}]))
             self.assertEqual(names,[symbol])
             self.assertEqual(aux,[])
@@ -401,38 +415,108 @@ class StaticArtifactTests(unittest.TestCase):
         image=bytearray(fabricated_pe());struct.pack_into("<Q",image,0x98+72,1048576)
         def imports(extra=(),dll="KERNEL32.dll"):
             socket={"WSAStartup","WSACleanup","WSASocketW","WSAGetLastError","connect","send","recv","getsockopt","getsockname","setsockopt","closesocket","ioctlsocket","select"}
-            kernel=r.REQUIRED_PROBE-socket
+            kernel=r.REQUIRED_PROBE-socket-{r.NATIVE_FILE_API}
             text="Dump of file C:\\fixture\\CNG-LabProbe-Diagnostic-V2-Target.exe\n  Section contains the following imports:\n    WS2_32.dll\n"
             text+="".join(f"      {i:X} {name}\n" for i,name in enumerate(sorted(socket)))
             text+="    "+dll+"\n"+"".join(f"      {i:X} {name}\n" for i,name in enumerate(sorted(kernel|set(extra))))
+            text+="    NTDLL.dll\n      0 NtSetInformationFile\n"
             return text.encode()
         raw,_=fixture(names={"main":"wmain","tail":"?RunUdpWithTail@fixture@@"},edges={"main":("tail",)})
+        raw=native_probe_object(raw)
         report=r.verify_compiled_image(bytes(image),raw,imports(),fabricated_exports().encode(),name="CNG-LabProbe-Diagnostic-V2-Target.exe",kind="probe")
         self.assertFalse(report["images_executed"])
         self.assertTrue(report["object_passed"])
-        for symbol in ("OpenProcess","CreateProcessW","DeleteFileW","SetEnvironmentVariableW","VirtualAllocEx","CreateRemoteThreadEx"):
+        for symbol in ("OpenProcess","CreateProcessW","DeleteFileW","SetEnvironmentVariableW","VirtualAllocEx","CreateRemoteThreadEx","SetFileInformationByHandle","GetProcAddress","LoadLibraryW"):
             with self.subTest(symbol=symbol),self.assertRaises(ValueError):
                 r.verify_compiled_image(bytes(image),raw,imports([symbol]),fabricated_exports().encode(),name="CNG-LabProbe-Diagnostic-V2-Target.exe",kind="probe")
-        for symbol in ("OpenProcess","CreateProcessW","DeleteFileW","VirtualAllocEx","ReadFile"):
+        for symbol in ("OpenProcess","CreateProcessW","DeleteFileW","VirtualAllocEx","ReadFile","SetFileInformationByHandle","GetProcAddress","LoadLibraryW"):
             changed,_=fixture(names={"main":"wmain","tail":"__imp_"+symbol},edges={"main":("tail",)})
+            changed=native_probe_object(changed)
             with self.subTest(symbol=symbol),self.assertRaises(ValueError):
                 r.verify_compiled_image(bytes(image),changed,imports(),fabricated_exports().encode(),name="CNG-LabProbe-Diagnostic-V2-Target.exe",kind="probe")
+
+    def test_native_import_is_exact_static_probe_only_and_has_exact_dll_origin(self):
+        from test_a750p0_diagnostic_v4_stack_review import fixture
+        from test_a750p0_v3_link_review import fabricated_pe, fabricated_exports
+        image=bytearray(fabricated_pe());struct.pack_into("<Q",image,0x98+72,1048576)
+        clean,_=fixture(names={"main":"wmain","tail":"?RunUdpWithTail@fixture@@"},edges={"main":("tail",)})
+        obj=native_probe_object(clean);exports=fabricated_exports().encode()
+        sockets={"WSAStartup","WSACleanup","WSASocketW","WSAGetLastError","connect","send","recv","getsockopt","getsockname","setsockopt","closesocket","ioctlsocket","select"}
+        def imports(dll="NTDLL.dll",symbols=("NtSetInformationFile",),*,native=True,extra_groups=()):
+            groups=[("WS2_32.dll",sockets),("KERNEL32.dll",r.REQUIRED_PROBE-sockets-{r.NATIVE_FILE_API})]
+            if native:groups.append((dll,symbols))
+            groups.extend(extra_groups)
+            text="Dump of file C:\\fixture\\CNG-LabProbe-Diagnostic-V2-Target.exe\n  Section contains the following imports:\n"
+            for module,values in groups:
+                text+="    "+module+"\n"+"".join(f"      {i:X} {symbol}\n" for i,symbol in enumerate(sorted(values)))
+            return text.encode()
+        def verify(object_bytes=obj,import_bytes=None):
+            return r.verify_compiled_image(bytes(image),object_bytes,imports() if import_bytes is None else import_bytes,exports,name="CNG-LabProbe-Diagnostic-V2-Target.exe",kind="probe")
+        self.assertTrue(verify()["imports_passed"])
+        for value in (imports(native=False),imports(dll="KERNEL32.dll"),imports(dll="evil.dll"),
+                      imports(symbols=("NtSetInformationFile","NtQueryInformationFile")),
+                      imports(symbols=("NtSetInformationFile","ordinary_name")),
+                      imports(symbols=("NtSetInformationFile","ZwSetInformationFile")),
+                      imports(extra_groups=(("KERNEL32.dll",("NtSetInformationFile",)),))):
+            with self.subTest(import_bytes=value),self.assertRaises(ValueError):verify(import_bytes=value)
+        with self.assertRaisesRegex(ValueError,"COFF_REQUIRED_NATIVE_IMPORT"):verify(object_bytes=clean)
+        for section,storage in ((1,2),(0,3)):
+            with self.subTest(section=section,storage=storage),self.assertRaisesRegex(ValueError,"COFF_REQUIRED_NATIVE_IMPORT"):
+                verify(object_bytes=native_probe_object(clean,section=section,storage=storage))
+        for symbol in ("__imp_NtQueryInformationFile","__imp_ZwSetInformationFile","__imp_GetProcAddress","__imp_LoadLibraryExW"):
+            with self.subTest(symbol=symbol),self.assertRaises(ValueError):
+                verify(object_bytes=native_probe_object(obj,symbol))
+        for name,(role,kind) in r.IMAGE_ROLES.items():
+            if kind=="probe":continue
+            with self.subTest(role=role),self.assertRaisesRegex(ValueError,"COFF_NATIVE_API"):
+                r.verify_compiled_image(bytes(image),obj,b"",exports,name=name,kind=kind)
+            dump=("Dump of file C:\\fixture\\"+name+"\n  Section contains the following imports:\n    KERNEL32.dll\n      0 GetCurrentProcess\n    NTDLL.dll\n      0 NtSetInformationFile\n").encode()
+            with self.subTest(role=role,layer="PE"),self.assertRaisesRegex(ValueError,"IMPORT_DLL_ALLOWLIST"):
+                r.verify_compiled_image(bytes(image),clean,dump,exports,name=name,kind=kind)
 
     def test_probe_legacy_entry_reachable_rejected(self):
         from test_a750p0_diagnostic_v4_stack_review import fixture
         # Structural parser itself preserves both identities; graph gate must
         # reject the call even when its function name occurs only in COFF.
         raw,_=fixture(names={"main":"wmain","old":"CngUnusedLegacyProbeEntry","tail":"?RunUdpWithTail@fixture@@"},edges={"main":("old","tail")})
+        raw=native_probe_object(raw)
         _,stack,_=r.load_helpers();parsed=stack.CompiledFrames(raw)
         self.assertIn(parsed.functions["CngUnusedLegacyProbeEntry"],parsed.graph[parsed.functions["wmain"]])
         from test_a750p0_v3_link_review import fabricated_pe, fabricated_exports
         image=bytearray(fabricated_pe());struct.pack_into("<Q",image,0x98+72,1048576)
         sockets={"WSAStartup","WSACleanup","WSASocketW","WSAGetLastError","connect","send","recv","getsockopt","getsockname","setsockopt","closesocket","ioctlsocket","select"}
         text="Dump of file C:\\fixture\\CNG-LabProbe-Diagnostic-V2-Target.exe\n  Section contains the following imports:\n"
-        for dll,names in (("WS2_32.dll",sockets),("KERNEL32.dll",r.REQUIRED_PROBE-sockets)):
+        for dll,names in (("WS2_32.dll",sockets),("KERNEL32.dll",r.REQUIRED_PROBE-sockets-{r.NATIVE_FILE_API}),("NTDLL.dll",{r.NATIVE_FILE_API})):
             text+="    "+dll+"\n"+"".join(f"      {i:X} {symbol}\n" for i,symbol in enumerate(sorted(names)))
         with self.assertRaisesRegex(ValueError,"LEGACY_PROBE_ENTRY_REACHABLE"):
             r.verify_compiled_image(bytes(image),raw,text.encode(),fabricated_exports().encode(),name="CNG-LabProbe-Diagnostic-V2-Target.exe",kind="probe")
+
+    def test_native_publication_source_preserves_leaf_layout_sharing_and_pending_ownership(self):
+        probe=(r.ROOT/r.PROBE).read_bytes();header=(r.ROOT/r.TAIL_HEADER).read_bytes()
+        r.verify_publication_source(probe,header)
+        mutations=(
+            ("probe",b"__declspec(dllimport)",b""),
+            ("probe",b"NtSetInformationFile(",b"ZwSetInformationFile("),
+            ("probe",b"FILE_SHARE_READ,nullptr",b"FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr"),
+            ("probe",b"DELETE|FILE_READ_ATTRIBUTES,FALSE,0",b"DELETE|FILE_READ_ATTRIBUTES,TRUE,0"),
+            ("probe",b"if(!owner->request.Prepare(leaf))return false;",b""),
+            ("probe",b"owner->directories=std::move(directories);",b""),
+            ("header",b"RootDirectory)==8",b"RootDirectory)==4"),
+            ("header",b"sizeof(RenameInformationAmd64)==24",b"sizeof(RenameInformationAmd64)==20"),
+            ("header",b"kFileRenameInformation=10",b"kFileRenameInformation=65"),
+            ("header",b"kStatusPending=0x103",b"kStatusPending=0"),
+            ("header",b"if(!CanonicalLeaf(leaf))return false;",b""),
+            ("header",b"(void)owner.release();",b"owner.reset();"),
+            ("header",b"return status==kStatusSuccess;",b"return status>=0;"),
+        )
+        for target,before,after in mutations:
+            raw=probe if target=="probe" else header
+            self.assertIn(before,raw)
+            changed=raw.replace(before,after)
+            with self.subTest(target=target,before=before),self.assertRaises(ValueError):
+                r.verify_publication_source(changed if target=="probe" else probe,changed if target=="header" else header)
+        with self.assertRaisesRegex(ValueError,"SOURCE_NATIVE_CAPABILITY"):
+            r.verify_publication_source(probe+b"\nvoid* suspicious = GetProcAddress();\n",header)
 
     def test_closed_includes_and_raw_absolute_paths(self):
         self.assertEqual(r.include_dependencies(r.PROBE,b'#include "CNG-LabProbe-Diagnostic-V2.cpp"\n#include "../a750p0_udp_tail_v1.hpp"\n'),["wfp_lab/CNG-LabProbe-Diagnostic-V2.cpp","a750p0_udp_tail_v1.hpp"])
@@ -481,7 +565,8 @@ class BuildManifestTests(unittest.TestCase):
         for number,(name,(role,kind)) in enumerate(list(r.IMAGE_ROLES.items())[:3]):
             image=bytearray(fabricated_pe());struct.pack_into("<Q",image,0x98+72,1048576);image[0x200]=number
             obj,_=fixture(names={"main":"wmain","tail":"?RunUdpWithTail@fixture@@"} if kind=="probe" else {"main":"wmain"},edges={"main":("tail",)} if kind=="probe" else {})
-            groups={"WS2_32.dll":socket,"KERNEL32.dll":r.REQUIRED_PROBE-socket} if kind=="probe" else {"IPHLPAPI.dll":{"GetExtendedTcpTable","GetExtendedUdpTable"}}
+            if kind=="probe":obj=native_probe_object(obj)
+            groups={"WS2_32.dll":socket,"KERNEL32.dll":r.REQUIRED_PROBE-socket-{r.NATIVE_FILE_API},"NTDLL.dll":{r.NATIVE_FILE_API}} if kind=="probe" else {"IPHLPAPI.dll":{"GetExtendedTcpTable","GetExtendedUdpTable"}}
             text="Dump of file "+stage+"\\build\\"+name+"\n  Section contains the following imports:\n"
             for dll,names in groups.items():
                 text+="    "+dll+"\n"+"".join(f"      {i:X} {symbol}\n" for i,symbol in enumerate(sorted(names)))

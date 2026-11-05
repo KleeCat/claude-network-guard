@@ -1776,13 +1776,13 @@ jobs:
           set "CNG_UDP_TAIL_BUILD=%RUNNER_TEMP%\cng-a750p0-udp-tail-v1-compile-review"
           cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.obj" "%CNG_UDP_TAIL_BUILD%\source\wfp_lab\CNG-LabProbe-UdpTail-Diagnostic-V1.cpp"
           if errorlevel 1 exit /b 1
-          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.exe" "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.obj" Ws2_32.lib
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.exe" "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.obj" Ws2_32.lib ntdll.lib
           if errorlevel 1 exit /b 1
           dumpbin /imports "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.exe" > "%CNG_UDP_TAIL_BUILD%\target-imports.txt"
           if errorlevel 1 exit /b 1
           cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /DCNG_DIAGNOSTIC_NONTARGET /c /Fo:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.obj" "%CNG_UDP_TAIL_BUILD%\source\wfp_lab\CNG-LabProbe-UdpTail-Diagnostic-V1.cpp"
           if errorlevel 1 exit /b 1
-          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.exe" "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.obj" Ws2_32.lib
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.exe" "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.obj" Ws2_32.lib ntdll.lib
           if errorlevel 1 exit /b 1
           dumpbin /imports "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.exe" > "%CNG_UDP_TAIL_BUILD%\nontarget-imports.txt"
           if errorlevel 1 exit /b 1

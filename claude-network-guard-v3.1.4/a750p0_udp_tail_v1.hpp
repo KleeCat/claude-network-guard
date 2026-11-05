@@ -2,6 +2,8 @@
 // UDP-only, independent evidence. Never alters or replaces frozen V2 assessment.
 #include "a750p0_probe_diagnostics_v2.hpp"
 #include <utility>
+#include <cstddef>
+#include <memory>
 
 namespace cng::p0::udp_tail_v1 {
 inline constexpr std::size_t kMaximumSidecarBytes=12288;
@@ -154,7 +156,8 @@ inline std::string FileName(std::uint32_t pid,std::uint64_t creation) {
     return "udp-tail-"+std::to_string(pid)+"-"+std::to_string(creation)+".txt";
 }
 // Shared by the Windows writer and failure-injecting tests. A backend owns all
-// handles, closes them on failure, and never deletes/replaces either pathname.
+// handles and never deletes/replaces either pathname. Ordinary failures close
+// handles; unexpected native pending retains them until the Probe child exits.
 enum class PublishResult {Published,InvalidBytes,CreateFailed,WriteFailed,FlushFailed,PinFailed,
     CloseWriterFailed,PublishFailed,ClosePinFailed};
 template<class Backend>
@@ -169,4 +172,97 @@ PublishResult PublishSidecar(Backend& backend,const std::string& bytes) {
     if(!backend.ClosePin())return PublishResult::ClosePinFailed;
     return PublishResult::Published;
 }
+
+// The native API is deliberately isolated from the wire/assessment protocol.
+// These fixed AMD64 layouts encode class10's simple-name, same-directory form.
+namespace native_publication {
+struct RenameInformationAmd64 {
+    std::uint8_t ReplaceIfExists;
+    std::uint8_t Reserved[7];
+    std::uint64_t RootDirectory;
+    std::uint32_t FileNameLength;
+    char16_t FileName[1];
+};
+union StatusOrPointerAmd64 {
+    std::int32_t Status;
+    std::uint64_t Pointer;
+    constexpr StatusOrPointerAmd64() noexcept:Pointer(0){}
+};
+struct IoStatusBlockAmd64 {
+    StatusOrPointerAmd64 StatusOrPointer{};
+    std::uint64_t Information=0;
+};
+static_assert(sizeof(void*)==8,"AMD64 publication review only");
+static_assert(sizeof(RenameInformationAmd64)==24 && alignof(RenameInformationAmd64)==8,
+    "native rename AMD64 size/alignment");
+static_assert(offsetof(RenameInformationAmd64,ReplaceIfExists)==0 &&
+    offsetof(RenameInformationAmd64,RootDirectory)==8 &&
+    offsetof(RenameInformationAmd64,FileNameLength)==16 &&
+    offsetof(RenameInformationAmd64,FileName)==20,"native rename AMD64 offsets");
+static_assert(sizeof(IoStatusBlockAmd64)==16 && alignof(IoStatusBlockAmd64)==8 &&
+    offsetof(IoStatusBlockAmd64,StatusOrPointer)==0 &&
+    offsetof(IoStatusBlockAmd64,Information)==8,"native IOSB AMD64 layout");
+inline constexpr std::int32_t kStatusSuccess=0;
+inline constexpr std::int32_t kStatusPending=0x103;
+inline constexpr std::uint32_t kFileRenameInformation=10;
+inline constexpr std::size_t kMaximumLeafCharacters=44;
+
+inline bool CanonicalLeaf(const std::string& name) noexcept {
+    constexpr char prefix[]="udp-tail-";
+    constexpr char suffix[]=".txt";
+    if(name.size()<16 || name.size()>kMaximumLeafCharacters)return false;
+    for(std::size_t i=0;i<sizeof(prefix)-1;++i)if(name[i]!=prefix[i])return false;
+    const std::size_t suffixBegin=name.size()-(sizeof(suffix)-1);
+    for(std::size_t i=0;i<sizeof(suffix)-1;++i)if(name[suffixBegin+i]!=suffix[i])return false;
+    std::size_t cursor=sizeof(prefix)-1;
+    auto decimal=[&](std::uint64_t maximum) noexcept {
+        if(cursor>=suffixBegin || name[cursor]<'1' || name[cursor]>'9')return false;
+        std::uint64_t value=0;
+        while(cursor<suffixBegin && name[cursor]>='0' && name[cursor]<='9') {
+            const auto digit=static_cast<std::uint64_t>(name[cursor]-'0');
+            if(value>(maximum-digit)/10)return false;
+            value=value*10+digit;++cursor;
+        }return true;
+    };
+    if(!decimal(0xffffffffULL) || cursor>=suffixBegin || name[cursor++]!='-')return false;
+    return decimal(0xffffffffffffffffULL) && cursor==suffixBegin;
+}
+struct RenameRequest {
+    // Inline storage remains stable when its heap-owned lease is released on
+    // STATUS_PENDING. Length deliberately includes sizeof(struct)+name bytes.
+    alignas(8) std::array<std::uint8_t,sizeof(RenameInformationAmd64)+kMaximumLeafCharacters*2> bytes{};
+    IoStatusBlockAmd64 io{};
+    std::uint32_t length=0;
+    bool Prepare(const std::string& leaf) noexcept {
+        bytes.fill(0);io=IoStatusBlockAmd64{};length=0;
+        if(!CanonicalLeaf(leaf))return false;
+        const auto nameBytes=static_cast<std::uint32_t>(leaf.size()*2);
+        for(std::size_t i=0;i<4;++i)bytes[16+i]=static_cast<std::uint8_t>(nameBytes>>(i*8));
+        for(std::size_t i=0;i<leaf.size();++i)bytes[20+i*2]=static_cast<std::uint8_t>(leaf[i]);
+        length=static_cast<std::uint32_t>(sizeof(RenameInformationAmd64))+nameBytes;
+        return true;
+    }
+};
+static_assert(alignof(RenameRequest)>=8,"native request alignment");
+// The owner contains every buffer and dependent handle before the one syscall.
+// Unexpected pending intentionally retains that owner until this dedicated
+// short-lived Probe process exits: no wait, retry, IOSB read, freeing, or handle
+// close. This process-lifetime strategy is unsuitable for a long-lived service.
+// Terminal return restores handles to the ordinary publication cleanup path.
+template<class Lease,class NativeCall,class Restore>
+bool PublishOnce(std::unique_ptr<Lease> owner,NativeCall call,Restore restore) noexcept {
+    static_assert(noexcept(call(*owner)),"native syscall adapter must not throw");
+    static_assert(noexcept(restore(*owner)),"terminal ownership restore must not throw");
+    if(!owner)return false;
+    const std::int32_t status=call(*owner);
+    if(status==kStatusPending) {
+        (void)owner.release();
+        return false;
+    }
+    restore(*owner);
+    // Require the observed narrow terminal STATUS_SUCCESS, not NT_SUCCESS's
+    // broader positive-status family and never a Win32 last-error value.
+    return status==kStatusSuccess;
+}
+} // namespace native_publication
 } // namespace cng::p0::udp_tail_v1

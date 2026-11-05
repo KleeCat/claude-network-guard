@@ -623,9 +623,12 @@ def load_helpers():
 
 INJECTION_FORBIDDEN = re.compile(r"^(?:VirtualAllocEx|VirtualProtectEx|WriteProcessMemory|ReadProcessMemory|SetThreadContext|GetThreadContext|QueueUserAPC|NtQueueApcThread|NtMapViewOfSection|NtWriteVirtualMemory|NtAllocateVirtualMemory|NtProtectVirtualMemory)", re.I)
 PROCESS_FORBIDDEN = re.compile(r"^(?:Fwpm|Fwps|Audit|Reg|WinHttp|Internet|URLDownload|ShellExecute|WinExec|CreateProcess|CreateService|OpenSCManager|OpenService|StartService|ControlService|DeleteService|ChangeServiceConfig|TerminateProcess|OpenProcess|CreateRemoteThread|NtCreateThreadEx|RtlCreateUserThread)", re.I)
-FILE_API_ALLOWED = frozenset(("CreateFileW", "WriteFile", "FlushFileBuffers", "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileType", "SetFileInformationByHandle", "GetFileAttributesW", "GetDriveTypeW", "GetFullPathNameW", "GetEnvironmentVariableW", "DuplicateHandle", "CloseHandle", "GetCurrentProcess", "GetCurrentProcessId", "GetProcessTimes"))
+NATIVE_FILE_API = "NtSetInformationFile"
+NATIVE_API_PATTERN = re.compile(r"^(?:Nt|Zw)[A-Z]")
+DYNAMIC_LOADER_PATTERN = re.compile(r"^(?:LoadLibrary(?:Ex)?[AW]?|GetProcAddress|LdrLoadDll|LdrGetProcedureAddress)$", re.I)
+FILE_API_ALLOWED = frozenset(("CreateFileW", "WriteFile", "FlushFileBuffers", "GetFileInformationByHandle", "GetFileInformationByHandleEx", "GetFileType", "GetFileAttributesW", "GetDriveTypeW", "GetFullPathNameW", "GetEnvironmentVariableW", "DuplicateHandle", "CloseHandle", "GetCurrentProcess", "GetCurrentProcessId", "GetProcessTimes"))
 FILE_API_PATTERN = re.compile(r"^(?:CreateFile|ReadFile|WriteFile|DeleteFile|CopyFile|MoveFile|ReplaceFile|SetFile|GetFile|FlushFile|FindFirst|FindNext|CreateDirectory|RemoveDirectory|GetDriveType|GetFullPathName|GetEnvironmentVariable|SetEnvironmentVariable|DuplicateHandle|GetCurrentProcess|GetProcessTimes|CloseHandle)")
-REQUIRED_PROBE = frozenset(("WSAStartup", "WSACleanup", "WSASocketW", "WSAGetLastError", "connect", "send", "recv", "getsockopt", "getsockname", "setsockopt", "closesocket", "ioctlsocket", "select", "GetCurrentProcessId", "GetProcessTimes", "GetCurrentProcess", "CreateFileW", "WriteFile", "FlushFileBuffers", "DuplicateHandle", "SetFileInformationByHandle", "GetFileInformationByHandle", "GetDriveTypeW", "GetEnvironmentVariableW"))
+REQUIRED_PROBE = frozenset(("WSAStartup", "WSACleanup", "WSASocketW", "WSAGetLastError", "connect", "send", "recv", "getsockopt", "getsockname", "setsockopt", "closesocket", "ioctlsocket", "select", "GetCurrentProcessId", "GetProcessTimes", "GetCurrentProcess", "CreateFileW", "WriteFile", "FlushFileBuffers", "DuplicateHandle", NATIVE_FILE_API, "GetFileInformationByHandle", "GetDriveTypeW", "GetEnvironmentVariableW"))
 
 
 def normalize_symbol(name):
@@ -798,6 +801,10 @@ def verify_compiled_image(image_raw, object_raw, imports_raw, exports_raw, *, na
     for symbol in names + auxiliary:
         normalized = normalize_symbol(symbol)
         require(not INJECTION_FORBIDDEN.match(normalized), "COFF_INJECTION_SYMBOL:" + symbol)
+        if NATIVE_API_PATTERN.match(normalized):
+            require(kind == "probe" and normalized == NATIVE_FILE_API, "COFF_NATIVE_API:" + symbol)
+        if kind == "probe":
+            require(not DYNAMIC_LOADER_PATTERN.fullmatch(normalized), "COFF_DYNAMIC_LOADER:" + symbol)
         if kind != "writer":
             require(not PROCESS_FORBIDDEN.match(normalized), "COFF_FORBIDDEN_SYMBOL:" + symbol)
             if FILE_API_PATTERN.match(normalized):
@@ -806,6 +813,11 @@ def verify_compiled_image(image_raw, object_raw, imports_raw, exports_raw, *, na
                 require(not re.match(r"^(?:WSA|socket$|connect$|send|recv|getsock|setsock|select$|bind$|listen$|accept$|closesocket$)", normalized, re.I), "COFF_ROLE_SOCKET_API")
             if kind == "fixture":
                 require(not re.match(r"^(?:GetExtended|GetAdapters|Sleep|WaitFor|CreateEvent|CreateFileMapping|MapViewOfFile)", normalized, re.I), "COFF_FIXTURE_API")
+    if kind == "probe":
+        native_imports = [(symbol, section, storage) for symbol, section, _, storage in primary.values()
+                          if normalize_symbol(symbol) == NATIVE_FILE_API]
+        require(native_imports and all(section == 0 and storage == 2 for _, section, storage in native_imports),
+                "COFF_REQUIRED_NATIVE_IMPORT")
     # Endpoint has no new file capability and must also pass the unchanged old
     # complete payload decoder. Probe uses this independently scoped decoder.
     if kind in ("endpoint", "fixture"):
@@ -816,11 +828,16 @@ def verify_compiled_image(image_raw, object_raw, imports_raw, exports_raw, *, na
         targets = re.findall(r"^Dump of file (.+)$", imports_raw.decode("utf-8-sig"), re.M)
         require(len(targets) == 1 and targets[0].strip() == expected_import_path, "IMPORT_GUEST_FULL_PATH")
     base = {"kernel32.dll", "kernelbase.dll", "advapi32.dll", "ucrtbase.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"}
-    allowed = linked.ALLOWED_DLLS if kind == "writer" else base | ({"ws2_32.dll"} if kind == "probe" else {"iphlpapi.dll"} if kind == "endpoint" else set())
+    allowed = linked.ALLOWED_DLLS if kind == "writer" else base | ({"ws2_32.dll", "ntdll.dll"} if kind == "probe" else {"iphlpapi.dll"} if kind == "endpoint" else set())
     require(all(dll in allowed or re.fullmatch(r"api-ms-win-crt-[a-z0-9-]+-l1-1-0\.dll", dll) for dll in dlls), "IMPORT_DLL_ALLOWLIST")
     for symbol, modules in origins.items():
         normalized = normalize_symbol(symbol)
         require(not INJECTION_FORBIDDEN.match(normalized), "IMPORT_INJECTION")
+        if NATIVE_API_PATTERN.match(normalized) or "ntdll.dll" in modules:
+            require(kind == "probe" and normalized == NATIVE_FILE_API and modules == {"ntdll.dll"},
+                    "IMAGE_NATIVE_API:" + symbol)
+        if kind == "probe":
+            require(not DYNAMIC_LOADER_PATTERN.fullmatch(normalized), "IMAGE_DYNAMIC_LOADER:" + symbol)
         if kind == "writer":
             require(not linked.FORBIDDEN_IMPORT.fullmatch(symbol), "WRITER_FORBIDDEN_IMPORT")
         elif PROCESS_FORBIDDEN.match(normalized):
@@ -832,7 +849,7 @@ def verify_compiled_image(image_raw, object_raw, imports_raw, exports_raw, *, na
     required = (REQUIRED_PROBE if kind == "probe" else frozenset(("GetExtendedTcpTable", "GetExtendedUdpTable")) if kind == "endpoint" else linked.REQUIRED_IMPORTS if kind == "writer" else frozenset())
     require(required <= set(origins), "IMAGE_REQUIRED_IMPORT:" + ",".join(sorted(required - set(origins))))
     for symbol in required:
-        module = {"ws2_32.dll"} if symbol in REQUIRED_PROBE and (symbol.startswith("WSA") or symbol in ("connect", "send", "recv", "getsockopt", "getsockname", "setsockopt", "closesocket", "ioctlsocket", "select")) else {"fwpuclnt.dll"} if symbol.startswith("Fwpm") else {"iphlpapi.dll"} if symbol.startswith("GetExtended") else {"kernel32.dll", "kernelbase.dll"}
+        module = {"ntdll.dll"} if symbol == NATIVE_FILE_API else {"ws2_32.dll"} if symbol in REQUIRED_PROBE and (symbol.startswith("WSA") or symbol in ("connect", "send", "recv", "getsockopt", "getsockname", "setsockopt", "closesocket", "ioctlsocket", "select")) else {"fwpuclnt.dll"} if symbol.startswith("Fwpm") else {"iphlpapi.dll"} if symbol.startswith("GetExtended") else {"kernel32.dll", "kernelbase.dll"}
         require(origins[symbol] <= module, "IMAGE_IMPORT_ORIGIN:" + symbol)
     if kind == "writer":
         stack_report = stack.verify_v4_stack_budget(object_raw, image_raw)
@@ -893,6 +910,45 @@ def include_dependencies(name, raw):
     return result
 
 
+def verify_publication_source(probe, header):
+    """Guard the reviewed native capability and ownership shape before compile.
+
+    Literal source pins and compiled PE/COFF gates remain separate authorities;
+    these finite checks reject substitutions that broaden this publication role.
+    """
+    compact = lambda raw: re.sub(rb"\s+", b"", re.sub(rb"/\*.*?\*/|//[^\r\n]*", b"", raw, flags=re.S))
+    p, h = compact(probe), compact(header)
+    require(p.count(b"NtSetInformationFile(") == 2 and
+            b'extern"C"__declspec(dllimport)std::int32_tNTAPINtSetInformationFile(' in p and
+            b"returnNtSetInformationFile(owned.pin.value,&owned.request.io,owned.request.bytes.data(),owned.request.length,native_publication::kFileRenameInformation);" in p,
+            "SOURCE_STATIC_NATIVE_RENAME")
+    require(not re.search(rb"\b(?:SetFileInformationByHandle|LoadLibrary(?:Ex)?[AW]?|GetProcAddress|LdrLoadDll|LdrGetProcedureAddress)\b", probe) and
+            set(re.findall(rb"\b(?:Nt|Zw)[A-Z][A-Za-z0-9_]*\s*\(", probe)) == {b"NtSetInformationFile("},
+            "SOURCE_NATIVE_CAPABILITY")
+    require(b"FILE_READ_ATTRIBUTES|FILE_LIST_DIRECTORY,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr" in p and
+            b"GENERIC_WRITE|DELETE|FILE_READ_ATTRIBUTES,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,nullptr" in p and
+            b"DELETE|FILE_READ_ATTRIBUTES,FALSE,0" in p and
+            b"FILE_SHARE_WRITE" not in p and b"FILE_SHARE_DELETE" not in p,
+            "SOURCE_PUBLICATION_SHARING")
+    require(b"sizeof(wchar_t)==2&&sizeof(HANDLE)==8" in p and
+            b"sizeof(RenameInformationAmd64)==24" in h and
+            b"offsetof(RenameInformationAmd64,ReplaceIfExists)==0" in h and
+            b"offsetof(RenameInformationAmd64,RootDirectory)==8" in h and
+            b"offsetof(RenameInformationAmd64,FileNameLength)==16" in h and
+            b"offsetof(RenameInformationAmd64,FileName)==20" in h and
+            b"sizeof(IoStatusBlockAmd64)==16" in h and
+            b"kFileRenameInformation=10;" in h and b"kStatusSuccess=0;" in h and b"kStatusPending=0x103;" in h,
+            "SOURCE_NATIVE_ABI")
+    require(b"if(!CanonicalLeaf(leaf))returnfalse;" in h and
+            b"bytes.fill(0);io=IoStatusBlockAmd64{};length=0;" in h and
+            b"length=static_cast<std::uint32_t>(sizeof(RenameInformationAmd64))+nameBytes;" in h and
+            b"if(!owner->request.Prepare(leaf))returnfalse;" in p,
+            "SOURCE_NATIVE_LEAF_REQUEST")
+    require(b"owner->directories=std::move(directories);owner->pin=std::move(pin);returnnative_publication::PublishOnce(std::move(owner)," in p and
+            b"conststd::int32_tstatus=call(*owner);if(status==kStatusPending){(void)owner.release();returnfalse;}restore(*owner);returnstatus==kStatusSuccess;" in h,
+            "SOURCE_NATIVE_PENDING_OWNERSHIP")
+
+
 def source_manifest(source_root=ROOT, *, outer_pins):
     scope = importlib.import_module("a750p0_udp_tail_scope")
     checked = scope.report(check_source=True, root=source_root, outer_pins=outer_pins)
@@ -924,6 +980,7 @@ def source_manifest(source_root=ROOT, *, outer_pins):
             b"#undefwmain" in compact and compact.count(b"CngUnusedLegacyProbeEntry") == 1 and
             b"if(udp)RunUdpWithTail(packet,capture);elseRun(packet);" in compact and
             probe.count(b"getsockopt(") == 1, "SOURCE_NEW_PROBE_ROLE")
+    verify_publication_source(probe, content[TAIL_HEADER])
     records = {name: {"bytes": len(raw), "sha256": digest(raw)} for name, raw in sorted(content.items())}
     manifest = {"schema": "CNG_A750P0_UDP_TAIL_SOURCE_MANIFEST_V1", "sources": records,
                 "compilation_closure": sorted(closure), "tool_source_names": list(TOOL_SOURCES),
