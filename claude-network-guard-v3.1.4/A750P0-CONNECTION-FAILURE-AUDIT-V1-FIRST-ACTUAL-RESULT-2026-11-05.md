@@ -64,6 +64,37 @@ HOST随后独立回读原策略，fallback只确认AlreadyOriginal，没有再�
 
 后续源码修正须按冻结规范EVENT_OBSERVATION提取真实窗口，保留完整传输、唯一记录、零丢失及范围检查。新源码须重新经过CI、独立包核对与新编号恢复演练，再准备新的单次执行。020只证明这一准确父级退出时序的有限恢复样本，不证明全部故障时序、任意进程安全、OS硬期限或生产防泄漏。
 
+## 022：修正源码后的新恢复演练
+
+时窗修正提交 `f566c8353fc8006483b0767be23571c152a05969` 通过[CI #133](https://github.com/KleeCat/claude-network-guard/actions/runs/41948644057)全部13项，WinPS5.1/PS7.6.9各为own-process12、watchdog146、Guest281、HOST200、完整HOST90场景/10163检查。新增28项回归及真实021stdout函数级回放针对准确前缀问题，冻结parser/reader/oracle不变。独立62项准入检查、八脚本Parser及既有reader纯窗口校验通过后，022使用新nonce，未重用020/021动作。
+
+022 nonce `cd45ec53a7d047d5a216bf59bb616a95` 单次提交的排队回执时间为01:32:14 UTC，01:33:15成功结束。主代理95项离线检查、独立64项源包/队列检查和225项实际raw检查通过：启用前01:33:03.0512546 Connection/effective0，启用回读01:33:09.4884367为2，watchdog恢复01:33:12.0161992及HOST独立回读01:33:12.6853900均为0；PacketDrop raw/semantic始终0/0，实际SID相同。held协调进程3720/creation134383159831116916退出73，watchdog3204/creation134383159873401428按ParentExited完成演练恢复。无Native尝试、5157读取或流量结果。
+
+HOST接受RehearsalAccepted=true，fallback AlreadyOriginal/SetAttempted=false，证据持久化、正常Off及六项原内存恢复通过；无HOST主错误、清理错误或应急关机。Guest watchdog operation SHA为 `22E8005DCBEAAB07FDAB6AB35E5ABC26C20ED31A03F5B33498FBF6DC4A98E070`，HOST finished SHA为 `EF51A6F8B9C1B56721DC77B676535B53DAAD337B398D79161C71089D7F9B0A20`。这份原始成功回执已作为023执行的固定前置条件；后续独立准入及实际证据见下一节。队列回执是在请求文件发布之后写入，WSL与Windows时间来自不同系统时钟；本次Windows claim比排队回执早约0.65秒，因此不据这些亚秒时间推导跨系统因果或OS硬期限。
+
+## 023：编排完成并取得实际5157元数据匹配
+
+023 nonce `88b04c46c2d140839dbc3fd5484df2b1` 使用与022相同的七份payload、全部冻结V4绑定及准确前置回执，独立54项准入检查和八脚本Parser通过后单次提交，排队回执01:37:14 UTC，broker于01:40:32成功结束。执行源码仍为f566c83/CI133全13项通过，没有跳过新恢复演练。
+
+主代理完成191项实际原始证据/恢复/原生记录检查；独立复核完成57项源包/队列检查、810项实际raw检查及冻结portable C++对全部30份Probe的严格复算。held协调进程2472/creation134383162842100966，独立watchdog1152/creation134383162909594861，原生runner进程1960/creation134383162950881901。runner实际Started/ContainmentVerified/WatchdogIdentityHeld/WatchdogOutsideJobBeforeResume/WatchdogOutsideJobAfterEmpty均true，无timeout/lost/cancel或主错误/清理错误。原生exit2、DIAGNOSTIC_FAILED_CONTAINED、严格BEHAVIOR_MATRIX_MATCHED=0及28/30仍保留；只有14/18 Target UDP为recv10060/EXPECTED_BEHAVIOR_MISMATCH，Guest外层Success只表示这次编排完整完成，不表示原严格矩阵已通过。
+
+实际Connection/effective启用前01:38:04.1088604为0，watchdog启用回读01:38:14.2810396为2，watchdog恢复01:40:25.6008416及HOST独立最终01:40:29.5233322均为0。PacketDrop raw/semantic始终0/0，实际SID不变。watchdog NormalStop/Success=true/NativeCompletion=Verified/PolicyRestored=true；HOST fallback AlreadyOriginal/noSet，全部可能写入者收尾、持久恢复、正常VM Off和全部六项原内存设置恢复通过。HOST/Guest/runner/watchdog主错误与清理错误均为空。
+
+修正后的生产函数从规范EVENT_OBSERVATION提取真实窗口 `134383162962719055..134383163029449151`，Source=FrozenV4NativeEventObservationFILETIME、Mode=EventObservationComplete，约6.673秒。准确冻结5157 reader在策略恢复后实际运行，查询UTC `01:38:16.2719055Z..01:38:22.9449151Z`。Complete/Exhausted=true，Truncated/TimedOut/Malformed=false，5次ReadAttempts返回4条原始XML、共5830字节，用时386ms，无reader错误；reader自身AuditPolicyChanged=false/AuditEnabledByReader=false，前后零物理网卡Guest guard通过。
+
+未修改的correlator按四个真实Probe、原始classify-drop及5157 XML交叉核对。UDP14/18各唯一Matched，EventData.ProcessID、本地/远端tuple、protocol、实际Target AppID、filter/layer和各Probe实际时窗一致。TCP12/16的5157 XML本地地址虽具体，原始Probe getsockname仍为0.0.0.0/::；输入保留这两个wildcard，没有从事件补写，所以继续Unavailable。下表本地tuple列为5157原始字段，不替换Probe值。
+
+| invocation | Security EventRecordID | EventData.ProcessID | protocol | 事件本地tuple | filter/layer | 冻结关联判定 |
+|---|---|---|---|---|---|---|
+| 12 | 12473 | 4536 | 6 | 127.0.0.1:49678 | 67500/48 | Unavailable / WILDCARD_ADDRESS_UNAVAILABLE |
+| 14 | 12474 | 4576 | 17 | 127.0.0.1:49669 | 67501/48 | Matched / 唯一事件元数据 |
+| 16 | 12475 | 4612 | 6 | [::1]:49680 | 67502/50 | Unavailable / WILDCARD_ADDRESS_UNAVAILABLE |
+| 18 | 12476 | 4652 | 17 | [::1]:49671 | 67502/50 | Matched / 唯一事件元数据 |
+
+四项并非全部匹配；process_identity_proved、scope_attribution_proved、production_authorized、strict_verdict_changed、no_block_proved、input_authenticity_proved均保持false。UDP结果是这两次准确调用的唯一事件元数据匹配，不等同独立证明进程创建身份或生产防泄漏。
+
+原始candidate stdout253075字节，SHA `BA9607DFADDB25DE2EA4622510807B2A76688EEDB9CA75D6615BCD1D377284B2`，stderr0字节。HOST finished SHA `1F9353BDCA386AAA1D72EFD26FB3723A8FBE36BB6E1AF9D48DA82C13EF505D66`，watchdog operation SHA `8866104738B29121FE568C8B441322677CD0985C9834DC24A9A64E8D320A5F95`。十次UDP成功分别绑定十条唯一实际接收PING/ACK记录。全部27份端点快照通过冻结parser；即时listener快照16条TIME_WAIT、endpoints_released0，随后25份drain样本121156ms后最终空表，两者分别保留。Active到新独立六键缺席为6781ms，不升级为OS硬期限。
+
 ## 原始证据位置
 
 HOST本机控制目录为 `C:\CDKTemp\CNG-Diagnostic-Continuation-6108bf3838344399bb6df1ff0ed7dba6`。每次动作使用 `connection-failure-audit-v1-<nonce>` 独立前缀，保存源包、原始operation、request、coordinator、returned、evidence、policy-before、recovery-before-off、finished、memory-before/restored和broker claimed/finished。returned内每份原始文件均保留base64、长度及SHA，与导出evidence逐字节一致；文件没有因文档整理而改写。
