@@ -59,4 +59,22 @@ sidecar逐项记录原核心 NowMs 返回、同轮 ParentAlive、变更意图持
 
 原MainModule路径和native路径分别保留在HOST侧`launch-image-observation.json`中，不放入Guest stage原件allowlist。仅允许固定ASCII WinPS路径的MainModule大小写变体与原生tuple连接；native路径和预期完整tuple仍严格一致，错误PID、创建时间、路径别名、Unicode、类型及未知字段均拒绝。同源前置演练必须重读这份原件，缺失或改变不能准入。
 
-修正后HOST为128977 bytes，SHA256 `89742EE01EAB9C2F634E7FFCEC8A9FBAFC5AF1FE31B26300A204E71193AAD028`，仍低于131072限额。WinPS5.1与便携PowerShell7.6.9分别完成HOST143项、HOST action1434项/29个FAKE场景；Python17项、46个冻结文件/原core及Parser7通过。实际Native/VM/策略/网络调用计数为0，原041未改写。新源码准确HEAD十八项CI、全新同源演练和五秒目标仍需另行完成，不能以这些纯检查代替实际验收。
+修正后HOST为128977 bytes，SHA256 `89742EE01EAB9C2F634E7FFCEC8A9FBAFC5AF1FE31B26300A204E71193AAD028`，仍低于131072限额。WinPS5.1与便携PowerShell7.6.9分别完成HOST143项、HOST action1434项/29个FAKE场景；Python17项、46个冻结文件/原core及Parser7通过。这些纯测试的实际Native/VM/策略/网络调用计数为0，原041未改写。该修正随后通过CI140十八项，043实际演练仍因远程脚本加载失败被拒绝，见下节；不能以纯检查代替实际验收。
+
+
+## 043远程加载失败与下一修正
+
+原生身份读取修正的准确`3dd6902d67b044776e7f930b961db3ac7257c2c0`已通过[CI #140](https://github.com/KleeCat/claude-network-guard/actions/runs/41976110044)全部十八项；全新043仍因Guest远程会话禁止dot-source固定Native脚本而在协调进程启动前失败。[实际记录](A750P0-AUDIT-LEASE-EXPIRY-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)保留空evidence、四项最终Recovery错误、应急Off与六项原内存回读。独立原策略0观察不等于恢复验收，043不生成同源票据，044未准备或排队。下一修正只处理Guest内固定函数声明导入和早期状态初始化，继续禁止未settle writer的fallback；对应源码与纯检查已完成，准确新CI及全新同源实际演练仍待通过，详见下节。
+
+
+## 固定原生函数声明导入与早期失败恢复
+
+Guest启动块不再dot-source磁盘Native脚本。它在保持文件pin期间检查准确SHA256、文件及祖先reparse、ParseInput错误，且要求恰好一个`Initialize-CFA1Native`函数声明；只导入顶层FunctionDefinitionAst，再调用固定初始化函数。原Native字节不变，不执行Native顶层语句，不修改HOST或Guest执行策略。原生进程身份与审计API仍只在Guest会话内调用。
+
+上传块和启动块入口均先初始化held coordinator/watchdog/runtime/identity/image-observation全局状态，覆盖启动块未开始、请求失败、定义导入失败或Start-Process结果不明。partial collector对缺失held coordinator安全保留false和null，保存已存在原件而不编造身份或完成。HOST仍在远程调用前保守记录CoordinatorLaunchAttempted=true；缺失或模糊writer仍未验证，不增加“确认没有启动”的快速通过分支，继续禁止fallback Set。
+
+新HOST为130544 bytes、SHA256 `F8CCD19153DB51A849EDD7E14F08C2674F9A8ABC4B9781068F389439CCFB3C07`，距离原131072限额还剩528 bytes。范围模块只更新这一准确HOST pin；GUEST、WATCHDOG、原Native、Runner、离线evidence及46个冻结文件/core未改动。
+
+最终字节在WinPS5.1.26100.9711和便携PowerShell7.6.9分别通过HOST285项与HOST action1576项/31个FAKE场景。新增回归执行实际提取的上传、启动、取消和collector块，使用受限Process策略与惰性模拟声明验证：哈希/解析/reparse/缺失与重复initializer、initializer抛错、请求失败及Start-Process失败均保留主错误；文件pin保持，顶层语句和真实进程边界不执行，早期partial原件保留但不能接受。测试finally还原本进程策略环境；产品代码没有策略写入。
+
+根代理完整复核四文件差异，并完成17项不同的Python源码/证据检查与源码范围复核；重复导入的10项evidence测试不重复累计。两运行时三个改动PowerShell文件的AST均零错误。上述均为纯后端和定义边界验证，原043失败不改写；准确新提交仍需全部十八项CI成功及全新同源恢复演练、独立原件审核，随后才能准入五秒目标。

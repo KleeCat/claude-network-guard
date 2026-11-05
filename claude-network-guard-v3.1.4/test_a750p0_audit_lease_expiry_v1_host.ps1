@@ -87,6 +87,96 @@ for($mask=0;$mask -lt 16;$mask++){
 }
 $imageFunctions=@($hostAst.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Assert-CngAleProcessImageIdentity'},$true))
 Check-Host ($imageFunctions.Count -eq 2) 'both actual Guest and HOST image-binding definitions retained'
+
+# Execute the actual remote launch only through declaration load / a throwing
+# process fake. Restricted Process policy is restored in finally; no API runs.
+function Test-AleHostPinnedDefinitionLaunch {
+ param($HostAst)
+ $launchNodes=@($HostAst.FindAll({param($n) $n -is [Management.Automation.Language.ScriptBlockExpressionAst] -and $null -ne $n.ScriptBlock.ParamBlock -and $n.Extent.Text.Contains('CFA1_LAUNCH_REQUEST_HASH')},$true))
+ $cancelNodes=@($HostAst.FindAll({param($n) $n -is [Management.Automation.Language.ScriptBlockExpressionAst] -and $null -ne $n.ScriptBlock.ParamBlock -and $n.Extent.Text.Contains('$coordinatorDone=')},$true))
+ Check-Host ($launchNodes.Count -eq 1 -and $cancelNodes.Count -eq 1) 'actual unique launch and cancellation remote blocks extracted'
+ $launchBlock=$launchNodes[0].ScriptBlock.GetScriptBlock();$cancelBlock=$cancelNodes[0].ScriptBlock.GetScriptBlock()
+ $null=Get-ExecutionPolicy -Scope Process # Load the cmdlet before restricting module file imports.
+ $priorPolicy=$env:PSExecutionPolicyPreference;$priorLocal=$env:LOCALAPPDATA;$priorComputer=$env:COMPUTERNAME
+ $names=@('CFA1HostCoordinator','CngAleHostWatchdog','CngAleHostWatchdogIdentity','CngAleHostRuntime','CngAleHostCoordinatorIdentity','CngAleHostImageObservation','AleMockNativePath','AleMockInitialized','AleMockPinHeld')
+ $saved=@{};foreach($name in $names){$saved[$name]=Get-Variable -Scope Global -Name $name -ErrorAction SilentlyContinue}
+ $sandbox=Join-Path (Get-AleHostTestTempRoot) ('audit-lease-native-load-fix-'+[guid]::NewGuid().ToString('N'))
+ $null=[IO.Directory]::CreateDirectory($sandbox)
+ $script:AleLaunchProcessCalls=0;$script:AleLaunchReparsePath=$null
+ function Start-Process {
+  [CmdletBinding()]param($FilePath,$ArgumentList,[switch]$PassThru,$WindowStyle)
+  $script:AleLaunchProcessCalls++;throw 'ALE_TEST_START_PROCESS_FAILURE'
+ }
+ function Get-Item {
+  [CmdletBinding()]param($LiteralPath,[switch]$Force)
+  if($LiteralPath -ceq $script:AleLaunchReparsePath){return [pscustomobject]@{Attributes=[IO.FileAttributes]::ReparsePoint}}
+  Microsoft.PowerShell.Management\Get-Item @PSBoundParameters
+ }
+ try{
+  $env:PSExecutionPolicyPreference='Restricted';$env:LOCALAPPDATA=$sandbox
+  Check-Host ((Get-ExecutionPolicy -Scope Process) -ceq 'Restricted' -and (Get-ExecutionPolicy) -ceq 'Restricted') 'mocked declaration import runs under Restricted Process policy'
+  $uploadNodes=@($HostAst.FindAll({param($n) $n -is [Management.Automation.Language.ScriptBlockExpressionAst] -and $null -ne $n.ScriptBlock.ParamBlock -and $n.Extent.Text.Contains('CFA1_UPLOAD_EXACT_GUEST')},$true))
+  Check-Host ($uploadNodes.Count -eq 1) 'actual upload block initializes session before any launch dispatch'
+  foreach($name in $names){Remove-Variable -Scope Global -Name $name -ErrorAction SilentlyContinue}
+  $env:COMPUTERNAME='ALE_MOCK_REJECT';$uploadError=$null
+  try{& $uploadNodes[0].ScriptBlock.GetScriptBlock() 'INERT_REJECTED_ROOT' ('a'*32) @() 'INERT_REJECTED_SID'}catch{$uploadError=$_.Exception.Message}
+  Check-Host ($uploadError -ceq 'CFA1_UPLOAD_EXACT_GUEST') 'upload guard refuses before all IO and effects'
+  foreach($name in $names[0..5]){Check-Host ($null -eq (Get-Variable -Scope Global -Name $name -ErrorAction Stop).Value) ('session held global initialized before possible undispatched launch '+$name)}
+  $undispatched=& $cancelBlock $sandbox ('a'*32)
+  Check-Host (-not $undispatched.CoordinatorCompletionVerified -and -not $undispatched.WatchdogCompletionVerified) 'undispatched or timed out launch remains unsettled'
+  foreach($fault in @('start-process','native-missing','hash','parse','reparse-file','reparse-parent','missing-initializer','duplicate-initializer','initialize-throws','request-hash')){
+   $nonce=[guid]::NewGuid().ToString('N');$root=Join-Path $sandbox ('CNG-Audit-Lease-Expiry-V1-'+$nonce);$null=[IO.Directory]::CreateDirectory($root)
+   $nativePath=Join-Path $root 'A750P0-CONNECTION-FAILURE-AUDIT-V1-NATIVE.ps1';$guestPath=Join-Path $root 'A750P0-AUDIT-LEASE-EXPIRY-V1-GUEST.ps1'
+   $source=@'
+throw 'ALE_TEST_TOP_LEVEL_BODY_MUST_NOT_RUN'
+function Initialize-CFA1Native {
+ $global:AleMockInitialized++
+ try{$writer=[IO.File]::Open($global:AleMockNativePath,[IO.FileMode]::Open,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite);$writer.Dispose()}
+ catch [IO.IOException] {$global:AleMockPinHeld=$true}
+ if(-not $global:AleMockPinHeld){throw 'ALE_TEST_NATIVE_PIN_NOT_HELD'}
+}
+function Unused-CFA1Mock {throw 'ALE_TEST_UNUSED_DEFINITION_MUST_NOT_RUN'}
+'@
+   switch($fault){
+    'parse' {$source='function Initialize-CFA1Native {'}
+    'missing-initializer' {$source="throw 'ALE_TEST_TOP_LEVEL_BODY_MUST_NOT_RUN'; function Other-Mock {}"}
+    'duplicate-initializer' {$source+="`nfunction Initialize-CFA1Native {}"}
+    'initialize-throws' {$source="throw 'ALE_TEST_TOP_LEVEL_BODY_MUST_NOT_RUN'; function Initialize-CFA1Native {throw 'ALE_TEST_INITIALIZE_FAILURE'}"}
+   }
+   [IO.File]::WriteAllText($nativePath,$source);[IO.File]::WriteAllText($guestPath,"throw 'ALE_TEST_GUEST_FILE_MUST_NOT_RUN'")
+   $nativeHash=(Get-FileHash -LiteralPath $nativePath -Algorithm SHA256).Hash;$guestHash=(Get-FileHash -LiteralPath $guestPath -Algorithm SHA256).Hash
+   if($fault -ceq 'hash'){[IO.File]::AppendAllText($nativePath,"`n# modified after pin selection")}
+   if($fault -ceq 'native-missing'){[IO.File]::Delete($nativePath)}
+   $script:AleLaunchReparsePath=$null
+   if($fault -ceq 'reparse-file'){$script:AleLaunchReparsePath=$nativePath};if($fault -ceq 'reparse-parent'){$script:AleLaunchReparsePath=$root}
+   foreach($name in $names){Remove-Variable -Scope Global -Name $name -ErrorAction SilentlyContinue}
+   $global:AleMockNativePath=$nativePath;$global:AleMockInitialized=0;$global:AleMockPinHeld=$false
+   # An old function from policy observation cannot satisfy a missing import.
+   function Initialize-CFA1Native {throw 'ALE_TEST_STALE_INITIALIZER_MUST_NOT_RUN'}
+   $raw=[Text.Encoding]::UTF8.GetBytes('{}');$requestHash=Get-CFA1HostSha256 $raw;if($fault -ceq 'request-hash'){$requestHash='0'*64}
+   $beforeCalls=$script:AleLaunchProcessCalls;$primary=$null
+   try{& $launchBlock $root $nonce 'RestoreRehearsal' ([Convert]::ToBase64String($raw)) $requestHash $guestHash $nativeHash}catch{$primary=$_.Exception.Message}
+   $expected=@{'start-process'='ALE_TEST_START_PROCESS_FAILURE';'hash'='ALE_LAUNCH_NATIVE_HASH';'parse'='ALE_LAUNCH_NATIVE_PARSE';'reparse-file'='ALE_LAUNCH_NATIVE_REPARSE';'reparse-parent'='ALE_LAUNCH_NATIVE_REPARSE';'missing-initializer'='ALE_LAUNCH_NATIVE_INITIALIZER';'duplicate-initializer'='ALE_LAUNCH_NATIVE_INITIALIZER';'initialize-throws'='ALE_TEST_INITIALIZE_FAILURE';'request-hash'='CFA1_LAUNCH_REQUEST_HASH'}
+   if($fault -ceq 'native-missing'){Check-Host (-not [string]::IsNullOrWhiteSpace($primary) -and $primary -notmatch 'cannot be retrieved|not been set') 'missing native preserves IO primary'}else{Check-Host ($primary -ceq $expected[$fault]) ('actual launch primary '+$fault)}
+   Check-Host ($script:AleLaunchProcessCalls-$beforeCalls -eq [int]($fault -ceq 'start-process')) ('real process boundary never crossed '+$fault)
+   Check-Host ($global:AleMockInitialized -eq [int]($fault -ceq 'start-process') -and ($fault -cne 'start-process' -or $global:AleMockPinHeld)) ('only pinned initializer runs '+$fault)
+   foreach($name in $names[0..5]){Check-Host ($null -eq (Get-Variable -Scope Global -Name $name -ErrorAction Stop).Value) ('early held global initialized '+$fault+':'+$name)}
+   $cancel=& $cancelBlock $root $nonce
+   Check-Host (-not $cancel.CoordinatorCompletionVerified -and -not $cancel.WatchdogCompletionVerified -and -not $cancel.NativeCompletionVerified) ('absent or ambiguous process remains unsettled '+$fault)
+   $partial=& (Get-CFA1HostGuestEvidenceScript) $root $nonce
+   Check-Host (-not $partial.CoordinatorExited -and $null -eq $partial.CoordinatorExitCode -and -not $partial.WatchdogExited -and $null -eq $partial.Runtime -and $null -eq $partial.CoordinatorIdentity -and $null -eq $partial.WatchdogIdentity) ('partial original collection has no invented process evidence '+$fault)
+   Check-Host (@($partial.Files).Count -eq [int]($fault -cne 'request-hash')) ('partial collector preserves only written request '+$fault)
+   Check-Host ((Get-ExecutionPolicy -Scope Process) -ceq 'Restricted') ('launch does not change Process policy '+$fault)
+  }
+ }finally{
+  $env:PSExecutionPolicyPreference=$priorPolicy;$env:LOCALAPPDATA=$priorLocal;$env:COMPUTERNAME=$priorComputer
+  foreach($name in $names){if($null -ne $saved[$name]){Set-Variable -Scope Global -Name $name -Value $saved[$name].Value}else{Remove-Variable -Scope Global -Name $name -ErrorAction SilentlyContinue}}
+  if([IO.Directory]::Exists($sandbox)){[IO.Directory]::Delete($sandbox,$true)}
+ }
+ Check-Host ($env:PSExecutionPolicyPreference -ceq $priorPolicy) 'test restores exact Process execution policy environment'
+}
+Test-AleHostPinnedDefinitionLaunch $hostAst
+
 foreach($imageFunction in $imageFunctions){
  . ([scriptblock]::Create($imageFunction.Extent.Text))
  $native=[pscustomobject]@{Pid=3928;CreatedFileTime='134383298213108732';ImagePath='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'}

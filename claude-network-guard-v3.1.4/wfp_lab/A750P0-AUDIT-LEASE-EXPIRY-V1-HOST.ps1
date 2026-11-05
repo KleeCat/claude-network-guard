@@ -364,8 +364,8 @@ function Get-CFA1HostGuestEvidenceScript {
                 $files.Add([pscustomobject]@{Name=$name;Bytes=$raw.Length;Sha256=$hash;ContentBase64=[Convert]::ToBase64String($raw)})
             }finally{$stream.Dispose()}
         }
-        return [pscustomobject]@{Nonce=$Nonce;Files=@($files.ToArray());CoordinatorExited=$global:CFA1HostCoordinator.HasExited;
-            CoordinatorExitCode=$(if($global:CFA1HostCoordinator.HasExited){$global:CFA1HostCoordinator.ExitCode}else{$null});
+        return [pscustomobject]@{Nonce=$Nonce;Files=@($files.ToArray());CoordinatorExited=($null -ne $global:CFA1HostCoordinator -and $global:CFA1HostCoordinator.HasExited);
+            CoordinatorExitCode=$(if($null -ne $global:CFA1HostCoordinator -and $global:CFA1HostCoordinator.HasExited){$global:CFA1HostCoordinator.ExitCode}else{$null});
             WatchdogExited=($null -ne $global:CngAleHostWatchdog -and $global:CngAleHostWatchdog.HasExited);
             WatchdogExitCode=$(if($null -ne $global:CngAleHostWatchdog -and $global:CngAleHostWatchdog.HasExited){$global:CngAleHostWatchdog.ExitCode}else{$null});
             CoordinatorIdentity=$global:CngAleHostCoordinatorIdentity;WatchdogIdentity=$global:CngAleHostWatchdogIdentity;Runtime=$global:CngAleHostRuntime}
@@ -521,6 +521,9 @@ function Invoke-CFA1HostAction {
         $null=Invoke-CFA1HostBoundedCommand -Session $session -PendingJobs $remoteJobs -CleanupErrors $cleanup -TimeoutSeconds 30 -ArgumentList $operation.GuestStageRoot,$operation.Nonce,@($uploads.ToArray()),$operation.ExpectedGuestSid -ScriptBlock {
             param($Root,$Nonce,$Files,$Sid)
             $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+            # Also covers a launch command that never begins in this session.
+            $global:CFA1HostCoordinator=$null;$global:CngAleHostWatchdog=$null;$global:CngAleHostWatchdogIdentity=$null
+            $global:CngAleHostRuntime=$null;$global:CngAleHostCoordinatorIdentity=$null;$global:CngAleHostImageObservation=$null
             function Assert-CngAleUploadName {
                 param($Name)
                 if($Name -isnot [string] -or $Name -cnotmatch '^(?:A750P0-CONNECTION-FAILURE-AUDIT-V1-(?:NATIVE|RUNNER)\.ps1|A750P0-AUDIT-LEASE-EXPIRY-V1-(?:WATCHDOG|GUEST|HOST)\.ps1)$'){throw 'CFA1_UPLOAD_NAME'}
@@ -572,7 +575,10 @@ function Invoke-CFA1HostAction {
         $state.MutationPossible=$true;$state.NativeRequested=$false;$state.CoordinatorLaunchAttempted=$true
         $launch=Invoke-CFA1HostBoundedCommand -Session $session -PendingJobs $remoteJobs -CleanupErrors $cleanup -TimeoutSeconds 20 -ArgumentList $operation.GuestStageRoot,$operation.Nonce,$operation.Mode,([Convert]::ToBase64String($requestBytes)),$requestHash,$request.GuestScriptSha256,$nativeHash -ScriptBlock {
             param($Root,$Nonce,$Mode,$RequestBase64,$RequestHash,$GuestHash,$NativeHash)
-            $ErrorActionPreference='Stop'
+            $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+            # Unknown launch completion stays unverified, including prelaunch errors.
+            $global:CFA1HostCoordinator=$null;$global:CngAleHostWatchdog=$null;$global:CngAleHostWatchdogIdentity=$null
+            $global:CngAleHostRuntime=$null;$global:CngAleHostCoordinatorIdentity=$null;$global:CngAleHostImageObservation=$null
             function Assert-CngAleProcessImageIdentity {
                 param($Reported,$Native,$Expected=$null)
                 foreach($id in @($Reported,$Native,$Expected)){
@@ -597,12 +603,21 @@ function Invoke-CFA1HostAction {
             $nativePin=[IO.File]::Open($nativePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
             try{
                 if((Get-FileHash -LiteralPath $nativePath -Algorithm SHA256).Hash -cne $NativeHash){throw 'ALE_LAUNCH_NATIVE_HASH'}
-                . $nativePath
+                $cursor=$nativePath
+                while($cursor){
+                    if(((Get-Item -LiteralPath $cursor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'ALE_LAUNCH_NATIVE_REPARSE'}
+                    $next=[IO.Path]::GetDirectoryName($cursor);if($next -ceq $cursor){break};$cursor=$next
+                }
+                $tokens=$null;$errors=$null
+                $ast=[Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText($nativePath),[ref]$tokens,[ref]$errors)
+                if(@($errors).Count){throw 'ALE_LAUNCH_NATIVE_PARSE'}
+                $definitions=@($ast.EndBlock.Statements|Where-Object {$_ -is [Management.Automation.Language.FunctionDefinitionAst]})
+                if(@($definitions|Where-Object {$_.Name -ceq 'Initialize-CFA1Native'}).Count -ne 1){throw 'ALE_LAUNCH_NATIVE_INITIALIZER'}
+                foreach($definition in $definitions){. ([scriptblock]::Create($definition.Extent.Text))}
                 Initialize-CFA1Native
             }finally{$nativePin.Dispose()}
             $shell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
             $arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$guest+'" -Mode '+$Mode+' -StageRoot "'+$Root+'" -ExpectedRequestSha256 '+$RequestHash+' -ExecutionNonce '+$Nonce
-            $global:CngAleHostWatchdog=$null;$global:CngAleHostWatchdogIdentity=$null;$global:CngAleHostRuntime=$null;$global:CngAleHostCoordinatorIdentity=$null
             $global:CFA1HostCoordinator=Start-Process -FilePath $shell -ArgumentList $arguments -PassThru -WindowStyle Hidden  -ErrorAction Stop
             $null=$global:CFA1HostCoordinator.Handle
             $coordinatorMain=[pscustomobject]@{Pid=$global:CFA1HostCoordinator.Id;CreatedFileTime=$global:CFA1HostCoordinator.StartTime.ToUniversalTime().ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture);ImagePath=$global:CFA1HostCoordinator.MainModule.FileName}

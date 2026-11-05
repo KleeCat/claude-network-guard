@@ -107,11 +107,11 @@ function Stop-VM {
     $script:fixture.StopCount++
     Check ($script:fixture.VmState -ceq 'Running') 'STOP_ONLY_RUNNING'
     if($script:fixture.LaunchCount -gt 0){
-        if($script:scenario -cne 'writers-unsettled'){Check ($script:fixture.Order.Contains('restore')) 'RESTORE_BEFORE_OFF'}
+        if($script:scenario -cnotin @('writers-unsettled','native-load-fails','start-process-fails')){Check ($script:fixture.Order.Contains('restore')) 'RESTORE_BEFORE_OFF'}
         Check ($script:fixture.Order.Contains('query-final')) 'INDEPENDENT_QUERY_BEFORE_OFF'
         $persist=Get-FixtureArtifact 'recovery-before-off'
         Check ($persist.RecoveryPersisted -eq $false) 'RECOVERY_RECORD_WRITTEN_BEFORE_OFF'
-        if($script:scenario -ceq 'writers-unsettled'){Check (-not $persist.RestoreAttempted -and -not $persist.PolicyRestored) 'UNKNOWN_WRITER_CANNOT_RESTORE_OR_CLAIM'}
+        if($script:scenario -cin @('writers-unsettled','native-load-fails','start-process-fails')){Check (-not $persist.RestoreAttempted -and -not $persist.PolicyRestored) 'UNKNOWN_WRITER_CANNOT_RESTORE_OR_CLAIM'}
     }
     if($script:scenario -ceq 'normal-off-fails' -and -not $TurnOff){throw 'FIXTURE_GRACEFUL_OFF'}
     $script:fixture.VmState='Off'
@@ -169,6 +169,8 @@ function Invoke-ActionRemote {
    $f.Order.Add('launch');$f.LaunchCount++;$f.RequestHash=$ArgumentList[4];$f.Request=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($ArgumentList[3]))|ConvertFrom-CFA1Json
    Check ($f.RequestHash -ceq $f.Data.RequestHash) 'EXACT_REQUEST_10_FIELD_SERIALIZATION'
    if($script:scenario -ceq 'launch-fails'){throw 'FAKE_LAUNCH'}
+   if($script:scenario -ceq 'native-load-fails'){throw 'ALE_LAUNCH_NATIVE_PARSE'}
+   if($script:scenario -ceq 'start-process-fails'){throw 'ALE_TEST_START_PROCESS_FAILURE'}
    return $f.Coordinator
  }
  if($t.Contains('ALE_LAUNCH_IMAGE_OBSERVATION_UNAVAILABLE')){
@@ -179,13 +181,21 @@ function Invoke-ActionRemote {
    if($script:scenario -ceq 'image-observation-path'){$image.CoordinatorMainModuleIdentity.ImagePath='C:\Windows\other.exe'}
    return $image
  }
- if($t.Contains('CFA1_EVIDENCE_STAGE')){$f.Order.Add('evidence');return $f.Data.Envelope}
+ if($t.Contains('CFA1_EVIDENCE_STAGE')){
+   $f.Order.Add('evidence')
+   if($script:scenario -cin @('native-load-fails','start-process-fails')){
+    $partial=Clone-Host $f.Data.Envelope;$partial.Files=@($partial.Files|Where-Object {$_.Name -ceq 'request.json'})
+    $partial.CoordinatorExited=$false;$partial.CoordinatorExitCode=$null;$partial.WatchdogExited=$false;$partial.WatchdogExitCode=$null;$partial.CoordinatorIdentity=$null;$partial.WatchdogIdentity=$null;$partial.Runtime=$null
+    return $partial
+   }
+   return $f.Data.Envelope
+ }
  if($t.Contains('WatchdogFinished=') -and $t.Contains('CoordinatorExited=')){
    $f.Order.Add('status');if($script:scenario -ceq 'writers-unsettled'){throw 'FAKE_STATUS'}
    return [pscustomobject]@{CoordinatorExited=$true;WatchdogFinished=$true;ResultWritten=$false}
  }
  if($t.Contains('cancel.request.json') -and $t.Contains('WatchdogCompletionVerified')){
-   $f.Order.Add('cancel');return [pscustomobject]@{NativeCompletionVerified=$false;CoordinatorCompletionVerified=$true;WatchdogCompletionVerified=($script:scenario -cne 'writers-unsettled')}
+   $f.Order.Add('cancel');return [pscustomobject]@{NativeCompletionVerified=$false;CoordinatorCompletionVerified=($script:scenario -cnotin @('native-load-fails','start-process-fails'));WatchdogCompletionVerified=($script:scenario -cnotin @('writers-unsettled','native-load-fails','start-process-fails'))}
  }
  throw 'FORBIDDEN_UNMOCKED_REMOTE_SCRIPT'
 }
@@ -224,10 +234,20 @@ try{
      if($fault -cin @('missing-export','image-missing')){Check (-not [IO.File]::Exists($path)) 'ORIGINAL_EXPORT_NOT_RECREATED'}
    }finally{[IO.File]::WriteAllBytes($path,$originalBytes)}
  }
- foreach($scenario in @('image-observation-extra','image-observation-source','image-observation-native','image-observation-path','upload-fails','launch-fails','writers-unsettled','fallback-set','restore-throws','query-drift','normal-off-fails','set-memory-partial','start-partial','isolation-connected','memory-readback-Startup','memory-readback-Minimum','memory-readback-Maximum','memory-readback-DynamicMemoryEnabled','memory-readback-Buffer','memory-readback-Priority')){
+ foreach($scenario in @('image-observation-extra','image-observation-source','image-observation-native','image-observation-path','upload-fails','launch-fails','native-load-fails','start-process-fails','writers-unsettled','fallback-set','restore-throws','query-drift','normal-off-fails','set-memory-partial','start-partial','isolation-connected','memory-readback-Startup','memory-readback-Minimum','memory-readback-Maximum','memory-readback-DynamicMemoryEnabled','memory-readback-Buffer','memory-readback-Priority')){
    New-ActionFixture $scenario;$threw=$false;try{$null=Invoke-CFA1HostAction $credential $script:fixture.Root $script:fixture.OperationPath $script:fixture.OperationHash}catch{$threw=$true}
    Check $threw 'FAULT_MUST_REJECT';$finished=Get-FixtureArtifact 'finished';Check (-not $finished.RehearsalAccepted -and -not $finished.SampleAccepted) 'FAULT_NEVER_ACCEPTS'
    if($scenario -ceq 'writers-unsettled'){Check (-not $script:fixture.Order.Contains('restore') -and -not $finished.Recovery.PolicyRestored -and $finished.EmergencyVmOff) 'WRITER_UNKNOWN_PREVENTS_SET_BEFORE_CONTAINMENT'}
+   if($scenario -cin @('native-load-fails','start-process-fails')){
+    $expected=$(if($scenario -ceq 'native-load-fails'){'ALE_LAUNCH_NATIVE_PARSE'}else{'ALE_TEST_START_PROCESS_FAILURE'})
+    Check ($finished.PrimaryError -ceq $expected -and $finished.Recovery.PrimaryError -ceq $expected) 'EARLY_LAUNCH_PRIMARY_PRESERVED'
+    Check (-not $script:fixture.Order.Contains('restore') -and -not $finished.Recovery.RestoreAttempted -and -not $finished.Recovery.PolicyRestored -and -not $finished.Recovery.CoordinatorCompletionVerified -and -not $finished.Recovery.WatchdogCompletionVerified -and $finished.EmergencyVmOff) 'ABSENT_OR_AMBIGUOUS_WRITER_UNVERIFIED_NO_FALLBACK'
+    Check ($finished.Recovery.RecoveryPersisted -and $script:fixture.Order.IndexOf('cancel') -lt $script:fixture.Order.IndexOf('query-final') -and $script:fixture.Order.IndexOf('query-final') -lt $script:fixture.Order.IndexOf('evidence') -and $script:fixture.Order.IndexOf('evidence') -lt $script:fixture.Order.IndexOf('off')) 'EARLY_LAUNCH_RECOVERY_PERSISTED_BEFORE_CONTAINMENT'
+    Check (($finished.Recovery.CleanupErrors -join '|') -notmatch 'cannot be retrieved|not been set|RECOVERY_PERSIST:') 'NO_UNDEFINED_GLOBAL_OR_PERSIST_ERROR_MASKS_PRIMARY'
+    $partial=Get-FixtureArtifact 'recovery-returned'
+    Check (-not $partial.CoordinatorExited -and $null -eq $partial.Runtime -and $null -eq $partial.CoordinatorIdentity -and @($partial.Files).Count -eq 1 -and $partial.Files[0].Name -ceq 'request.json') 'PARTIAL_RAW_REQUEST_SAVED_WITHOUT_INVENTED_IDENTITY'
+    Check (-not [IO.File]::Exists((Join-Path $script:fixture.Root ($script:fixture.Tag+'-returned.json'))) -and -not [IO.File]::Exists((Join-Path $script:fixture.Root ($script:fixture.Tag+'-launch-image-observation.json')))) 'FAILED_LAUNCH_CANNOT_CREATE_ACCEPTED_RETURN_OR_IMAGE_OBSERVATION'
+   }
    if($scenario -like 'memory-readback-*'){Check (-not $finished.Recovery.MemoryRestored) 'ALL_SIX_MEMORY_FIELDS_CHECKED'}
    if($scenario -cnotin @('isolation-connected')){Check ($script:fixture.VmState -ceq 'Off') 'OFF_AFTER_FAILURE'}
  }
