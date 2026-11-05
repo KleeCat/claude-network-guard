@@ -1521,3 +1521,63 @@ jobs:
         run: |
           & git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_AUDIT_TRACKED_SOURCE_CHANGED' }
+
+  audit-lease-expiry-v1-source-contract:
+    needs: static-contracts-and-approval-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify frozen sources and data-only lease expiry contracts
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a750p0_audit_lease_expiry_v1_scope
+          python3 -B a750p0_audit_lease_expiry_v1_scope.py --check-source
+      - name: Confirm tracked sources remain unchanged
+        if: always()
+        shell: bash
+        run: git diff --exit-code
+
+  audit-lease-expiry-v1-windows-pure:
+    needs: audit-lease-expiry-v1-source-contract
+    runs-on: windows-2022
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [powershell.exe, pwsh.exe]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run lease expiry fake-backend checks without VM or policy access
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location 'claude-network-guard-v3.1.4'
+          try {
+            $runner = '${{ matrix.runner }}'
+            foreach ($test in @(
+              'test_a750p0_audit_lease_expiry_v1_watchdog.ps1',
+              'test_a750p0_audit_lease_expiry_v1_guest.ps1',
+              'test_a750p0_audit_lease_expiry_v1_host.ps1',
+              'test_a750p0_audit_lease_expiry_v1_host_action.ps1'
+            )) {
+              $testArgs = @()
+              if ($test -eq 'test_a750p0_audit_lease_expiry_v1_watchdog.ps1') {
+                $testArgs += '-CompileOnlyNative'
+              }
+              & $runner -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $test @testArgs
+              if ($LASTEXITCODE -ne 0) { throw "AUDIT_LEASE_EXPIRY_PURE_CHECK_FAILED:$test" }
+            }
+          } finally { Pop-Location }
+      - name: Confirm tracked sources remain unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'AUDIT_LEASE_EXPIRY_SOURCE_CHANGED' }

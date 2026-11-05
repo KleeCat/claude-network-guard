@@ -1,0 +1,157 @@
+# Pure data-only HOST admission fixtures. Original watchdog core uses FAKE
+# Query/Set/held identity/clock callbacks. No native declarations are compiled.
+[CmdletBinding()]
+param([switch]$FixturesOnly)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$script:HostFixtureOnly=$FixturesOnly
+$script:HostTestOriginalPath=$PSCommandPath
+. (Join-Path $PSScriptRoot 'test_a750p0_audit_lease_expiry_v1_watchdog.ps1') -FixturesOnly
+. (Join-Path $PSScriptRoot 'wfp_lab/A750P0-AUDIT-LEASE-EXPIRY-V1-HOST.ps1')
+$script:HostChecks=0
+function Get-AleHostTestTempRoot {
+    $testSourceRoot=[IO.Path]::GetDirectoryName($script:HostTestOriginalPath)
+    if($testSourceRoot.StartsWith('\\wsl.localhost\',[StringComparison]::OrdinalIgnoreCase) -or $testSourceRoot.StartsWith('\\wsl$\',[StringComparison]::OrdinalIgnoreCase)){
+        $parts=$testSourceRoot.Substring(2).Split([char]92);return ('\\'+$parts[0]+'\'+$parts[1]+'\tmp')
+    }
+    return [IO.Path]::GetTempPath()
+}
+function Check-Host {param([bool]$Value,[string]$Label);$script:HostChecks++;if(-not $Value){throw ('ALE_HOST_ASSERT:'+ $Label)}}
+function Reject-Host {param([scriptblock]$Action,[string]$Label);$script:HostChecks++;try{& $Action}catch{return};throw ('ALE_HOST_EXPECTED_REJECT:'+ $Label)}
+function Clone-Host {param($Value);return $Value|ConvertTo-Json -Depth 64 -Compress|ConvertFrom-CFA1Json}
+function New-AleHostFixture {
+    param([string]$Mode='LeaseExpiryWhileAlive',[string]$Nonce=('a'*32))
+    $op=New-TestOperation;$op.Nonce=$Nonce;$op.StageRoot='C:\Users\Kleecat\AppData\Local\CNG-Audit-Lease-Expiry-V1-'+$Nonce
+    $payload=New-Object 'Collections.Generic.List[object]';$hs=@{}
+    foreach($name in @('A750P0-CONNECTION-FAILURE-AUDIT-V1-NATIVE.ps1','A750P0-CONNECTION-FAILURE-AUDIT-V1-RUNNER.ps1','A750P0-AUDIT-LEASE-EXPIRY-V1-WATCHDOG.ps1','A750P0-AUDIT-LEASE-EXPIRY-V1-GUEST.ps1','A750P0-AUDIT-LEASE-EXPIRY-V1-HOST.ps1')){
+        $bytes=[IO.File]::ReadAllBytes((Join-Path $PSScriptRoot ('wfp_lab/'+$name)));$hash=Get-CFA1HostSha256 $bytes;$hs[$name]=$hash;$payload.Add([pscustomobject]@{Name=$name;Bytes=$bytes.Length;Sha256=$hash})
+    }
+    $binding=New-CngAleSourceBinding $hs $hs['A750P0-AUDIT-LEASE-EXPIRY-V1-HOST.ps1'] @($payload.ToArray())
+    $op.NativeLibrarySha256=$binding.NativeLibrarySha256;$op.RunnerSha256=$binding.RunnerSha256;$op.WatchdogSha256=$binding.WatchdogSha256;$op.GuestScriptSha256=$binding.GuestScriptSha256
+    $oph=Get-CFA1HostSha256 ([Text.Encoding]::UTF8.GetBytes(($op|ConvertTo-Json -Depth 48 -Compress)))
+    $ending='LeaseExpired';if($Mode -ceq 'RestoreRehearsal'){$ending='ParentExited'}
+    $h=New-TestHarness $op $ending;$ob=New-CngAleObservation $op $h.Hash;$backend=New-CngAleObservationBackend $h.Backend $ob
+    $finished=Invoke-CFA1WatchdogCore $op $h.Hash $Nonce $backend
+    Add-CngAleObservationEvent $ob 'ObservationPublicationAttempt' '' $null $null
+    $observation=Complete-CngAleObservation $ob
+    # Rebind the pure seam's arbitrary F*64 operation hash to the exact fixture
+    # serialization. No actual file/evidence is repaired by production code.
+    $finished=($finished|ConvertTo-Json -Depth 48 -Compress).Replace(('F'*64),$oph)|ConvertFrom-CFA1Json
+    $observation=($observation|ConvertTo-Json -Depth 48 -Compress).Replace(('F'*64),$oph)|ConvertFrom-CFA1Json
+    $request=[pscustomobject][ordered]@{Schema='CNG_AUDIT_LEASE_EXPIRY_V1_GUEST_REQUEST';Nonce=$Nonce;Mode=$Mode;ExpectedGuestSid=$op.ExpectedGuestSid;ExpectedBefore=$op.Before;NativeLibrarySha256=$op.NativeLibrarySha256;WatchdogSha256=$op.WatchdogSha256;GuestScriptSha256=$op.GuestScriptSha256;RunnerSha256=$op.RunnerSha256;HostScriptSha256=$binding.HostModuleSha256}
+    $requestHash=Get-CFA1HostSha256 ([Text.Encoding]::UTF8.GetBytes(($request|ConvertTo-Json -Depth 48 -Compress)))
+    $decoded=@{'request.json'=$request;'watchdog-operation.json'=$op;'watchdog-finished.json'=$finished;'watchdog-observation.json'=$observation}
+    foreach($r in $h.State.Records){$name='watchdog-'+$r.Kind+'.json';if($r.Kind -ceq 'cancel'){$name='cancel.request.json'};$decoded[$name]=($r.Value|ConvertTo-Json -Depth 48 -Compress).Replace(('F'*64),$oph)|ConvertFrom-CFA1Json}
+    $decoded['enable.request.json']=[pscustomobject]@{Schema='CNG_CFA1_ENABLE_REQUEST_V1';Nonce=$Nonce;OperationSha256=$oph}
+    $decoded['coordinator-enabled.json']=[pscustomobject]@{Schema='CNG_CFA1_COORDINATOR_ENABLED_V1';Nonce=$Nonce;OperationSha256=$oph;Snapshot=(New-TestSnapshot 2)}
+    $launch=[pscustomobject]@{Pid=$op.ParentPid;CreatedFileTime=$op.ParentCreatedFileTime;ImagePath=$op.ParentImagePath}
+    $ack=[pscustomobject][ordered]@{Schema='CNG_AUDIT_LEASE_EXPIRY_V1_COORDINATOR_AFTER_WATCHDOG';Nonce=$Nonce;OperationSha256=$oph;CoordinatorIdentity=$launch;WatchdogIdentity=$finished.WatchdogIdentity;
+        FinishedSha256=(Get-CFA1HostSha256 ([Text.Encoding]::UTF8.GetBytes(($finished|ConvertTo-Json -Depth 48 -Compress))));ObservationSha256=(Get-CFA1HostSha256 ([Text.Encoding]::UTF8.GetBytes(($observation|ConvertTo-Json -Depth 48 -Compress))));
+        Snapshot=(New-TestSnapshot 0);Utc='2026-11-05T00:00:00.0000000Z';Ticks=[long]($observation.Events[-1].Ticks+1);Frequency=$observation.Frequency;SelfAlive=$true;NativeAttempted=$false;StopSent=$false;CancellationSent=$false}
+    $accepted=($Mode -ceq 'LeaseExpiryWhileAlive');$classification='FINITE_LEASE_EXPIRY_WHILE_ALIVE_SAMPLE_ACCEPTED';if(-not $accepted){$classification='REHEARSAL_INTENTIONAL_COORDINATOR_EXIT'}
+    $result=[pscustomobject][ordered]@{Schema='CNG_AUDIT_LEASE_EXPIRY_V1_COORDINATOR_RESULT';Nonce=$Nonce;Mode=$Mode;Success=$accepted;SampleAccepted=$accepted;LeaseExpiryWhileAliveSampleAccepted=$accepted;Classification=$classification;RequestSha256=$requestHash;OperationSha256=$oph;
+        Before=$op.Before;EnabledSnapshot=(New-TestSnapshot 2);FinalSnapshot=$(if($accepted){New-TestSnapshot 0}else{$null});WatchdogPrepared=$true;WatchdogEnabled=$true;WatchdogFinished=$(if($accepted){$finished}else{$null});WatchdogObservation=$(if($accepted){$observation}else{$null});CoordinatorAfterWatchdog=$(if($accepted){$ack}else{$null});WatchdogExitCode=$(if($accepted){0}else{$null});WatchdogCompletionVerified=$accepted;
+        PolicyObservedOriginal=$accepted;PolicyRestored=$accepted;PacketDropUnchanged=$accepted;AuditPolicyChangedByLease=$true;AuditPolicyMutationMayHaveHappened=$true;NativeAttempted=$false;NativeCompletion='Unverified';CancellationRequested=$false;FallbackRestore=$null;PrimaryError=$null;CleanupErrors=@();UniversalProcessSurvivalProven=$false;OsHardDeadlineProven=$false;ProductionReady=$false}
+    if($accepted){$decoded['coordinator-after-watchdog.json']=$ack;$decoded['result.json']=$result}else{$decoded['rehearsal-exit.json']=$result}
+    $runtime=[pscustomobject]@{WindowsVersion='10.0.26200.7171';PowerShellVersion='5.1.26100.7171';PSEdition='Desktop';ImagePath=$launch.ImagePath;ImageBytes=123456;ImageSha256=('E'*64);ImageFileVersion='10.0.26100.1';CoordinatorIdentity=$launch;WatchdogIdentity=$finished.WatchdogIdentity}
+    $env=[pscustomobject]@{Nonce=$Nonce;Files=@();CoordinatorExited=$true;CoordinatorExitCode=$(if($accepted){0}else{73});WatchdogExited=$true;WatchdogExitCode=0;CoordinatorIdentity=$launch;WatchdogIdentity=$finished.WatchdogIdentity;Runtime=$runtime}
+    foreach($name in @('request.json','watchdog-operation.json','watchdog-prepared.json','watchdog-mutation.json','enable.request.json','watchdog-enabled.json','coordinator-enabled.json','cancel.request.json','watchdog-finished.json','watchdog-observation.json','coordinator-after-watchdog.json','rehearsal-exit.json','result.json')){
+        if(-not $decoded.Contains($name)){continue};$raw=[Text.Encoding]::UTF8.GetBytes(($decoded[$name]|ConvertTo-Json -Depth 64 -Compress));$env.Files+=@([pscustomobject]@{Name=$name;Bytes=$raw.Length;Sha256=(Get-CFA1HostSha256 $raw);ContentBase64=[Convert]::ToBase64String($raw)})
+    }
+    return [pscustomobject]@{Decoded=$decoded;Operation=[pscustomobject]@{Nonce=$Nonce;Mode=$Mode;ExpectedGuestSid=$op.ExpectedGuestSid;GuestStageRoot=$op.StageRoot;Payload=@($payload.ToArray())};Before=$op.Before;Launch=$launch;OpHash=$oph;Envelope=$env;RequestHash=$requestHash;SourceBinding=$binding}
+}
+function Admit-AleHostFixture {param($F);Assert-CFA1HostExperimentEvidence $F.Decoded $F.Operation $F.Before $F.Launch $F.OpHash $F.Envelope.CoordinatorExitCode $F.Envelope $F.RequestHash $F.SourceBinding}
+if($script:HostFixtureOnly){return}
+# Import only the actual nested data validators, never their remote blocks.
+$tok=$null;$err=$null;$hostAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'wfp_lab/A750P0-AUDIT-LEASE-EXPIRY-V1-HOST.ps1'),[ref]$tok,[ref]$err)
+foreach($name in @('Assert-CngAleUploadName','Assert-CngAleStageEntries','Assert-CngAleRecoveryProperties','Assert-CngAleRecoveryIntent','Test-CngAleEvidencePublicationReady')){
+ $node=@($hostAst.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst]},$true)|Where-Object {$_.Name -ceq $name})
+ Check-Host ($node.Count -eq 1) ('single production nested validator '+$name)
+ . ([scriptblock]::Create($node[0].Extent.Text))
+}
+for($mask=0;$mask -lt 16;$mask++){
+ $ready=Test-CngAleEvidencePublicationReady ([bool]($mask -band 1)) ([bool]($mask -band 2)) ([bool]($mask -band 4)) ([bool]($mask -band 8))
+ Check-Host ($ready -eq ($mask -eq 15)) ('publication requires held death and both complete files: '+$mask)
+}
+$f=New-AleHostFixture
+foreach($row in $f.Operation.Payload){Assert-CngAleUploadName $row.Name;Check-Host $true ('upload permits '+$row.Name)}
+foreach($bad in @('A750P0-TCP-TUPLE-DIAGNOSTIC-V1-GUEST.ps1','A750P0-DIAGNOSTIC-SECURITY5157-READ.ps1','tcp-tuple-static-receipt.json','unknown.ps1','A750P0-AUDIT-LEASE-EXPIRY-V1-HOST.ps1.pending')){Reject-Host {Assert-CngAleUploadName $bad} ('upload rejects '+$bad)}
+$stage=@($f.Operation.Payload|ForEach-Object {[pscustomobject]@{Name=$_.Name;PSIsContainer=$false}})
+Assert-CngAleStageEntries $stage;Check-Host $true 'collector exact source set'
+foreach($bad in @('stop.request.json','native-completion.json','unknown.json','result.json.pending')){Reject-Host {Assert-CngAleStageEntries @($stage+[pscustomobject]@{Name=$bad;PSIsContainer=$false})} ('stage rejects '+$bad)}
+Reject-Host {Assert-CngAleStageEntries @([pscustomobject]@{Name='request.json';PSIsContainer=$true})} 'stage refuses directory'
+Assert-CngAleRecoveryIntent $f.Decoded['watchdog-operation.json'] $f.Decoded['watchdog-mutation.json'] $f.OpHash $f.Operation.Nonce $f.Operation.GuestStageRoot $f.Decoded['request.json'] $f.Before $f.Envelope.WatchdogIdentity $f.Launch
+Check-Host $true 'exact held durable intent owns only fixed lease'
+$opWithFreshTime=Clone-Host $f.Decoded['watchdog-operation.json'];$opWithFreshTime.Before.CapturedUtc='2026-11-05T00:00:00.0000001Z'
+Assert-CngAleRecoveryIntent $opWithFreshTime $f.Decoded['watchdog-mutation.json'] $f.OpHash $f.Operation.Nonce $f.Operation.GuestStageRoot $f.Decoded['request.json'] $f.Before $f.Envelope.WatchdogIdentity $f.Launch
+Check-Host $true 'independent Guest baseline timestamp preserved without requiring HOST capture instant'
+foreach($fault in @('WrongIdentity','MissingField','UnknownField','WrongMode','WrongLease','NoHeld')){
+ $f=New-AleHostFixture;$op=Clone-Host $f.Decoded['watchdog-operation.json'];$intent=Clone-Host $f.Decoded['watchdog-mutation.json'];$held=$f.Envelope.WatchdogIdentity
+ switch($fault){
+  'WrongIdentity' {$intent.WatchdogIdentity.Pid++}
+  'MissingField' {$intent.PSObject.Properties.Remove('WatchdogIdentity')}
+  'UnknownField' {$intent|Add-Member NoteProperty Extra $true}
+  'WrongMode' {$op.Mode='Traffic'}
+  'WrongLease' {$op.LeaseMs=5001}
+  'NoHeld' {$held=$null}
+ }
+ Reject-Host {Assert-CngAleRecoveryIntent $op $intent $f.OpHash $f.Operation.Nonce $f.Operation.GuestStageRoot $f.Decoded['request.json'] $f.Before $held $f.Launch} ('fallback ownership '+$fault)
+}
+foreach($mode in @('RestoreRehearsal','LeaseExpiryWhileAlive')){$f=New-AleHostFixture $mode;Admit-AleHostFixture $f;Check-Host $true ($mode+' distinct original disposition accepted')}
+foreach($fault in @('4999','ParentAliveFalse','Reason','Incomplete','MissingIntent','WrongNonce','WrongSource','WrongCreation','UnknownEvent','UnknownField','WrongHash','WrongExit','WrongRuntime','OtherMode','DuplicateReceipt','ExtraQuery','SetFalse','MissingCancel','AckBefore','NoHeldWd','UnknownRaw','CoreWindow','PreparedOrder','BeforeMirrorUtc','EnabledMirrorUtc','FinalMirrorUtc')){
+ $f=New-AleHostFixture;$o=$f.Decoded['watchdog-observation.json']
+ switch($fault){
+ '4999' {$last=@($o.Events|Where-Object {$_.Kind -ceq 'CoreNowMs'})[-1];$last.Data.Value=$o.LeaseStartCoreNowMs+4999;foreach($e in $o.Events){if($e.Ordinal -ge $last.Ordinal){$e.CoreNowMs=$last.Data.Value}}}
+ 'ParentAliveFalse' {@($o.Events|Where-Object {$_.Kind -ceq 'ParentAlive'})[-1].Data.Value=$false}
+ 'Reason' {$f.Decoded['watchdog-finished.json'].Reason='NormalStop'}
+ 'Incomplete' {$o.ObservationComplete=$false}
+ 'MissingIntent' {$f.Decoded.Remove('watchdog-mutation.json')}
+ 'WrongNonce' {$f.Decoded['request.json'].Nonce='b'*32}
+ 'WrongSource' {$f.Decoded['request.json'].HostScriptSha256='0'*64}
+ 'WrongCreation' {$o.ParentIdentity.CreatedFileTime='134000000000000009'}
+ 'UnknownEvent' {$o.Events[0].Kind='Unknown'}
+ 'UnknownField' {$o.Events[0]|Add-Member NoteProperty Extra $true}
+ 'WrongHash' {$f.Envelope.Files[0].Sha256='0'*64}
+ 'WrongExit' {$f.Envelope.WatchdogExitCode=73}
+ 'WrongRuntime' {$f.Envelope.Runtime.ImageSha256='wrong'}
+ 'OtherMode' {$f.Operation.Mode='RestoreRehearsal'}
+ 'DuplicateReceipt' {@($o.Events|Where-Object {$_.Kind -ceq 'ReceiptPersisted' -and $_.Data.Name -ceq 'mutation'})[0].Data.Name='prepared'}
+ 'ExtraQuery' {$o.Events[0].Kind='Query';$o.Events[0].Data.Value=New-TestSnapshot 0}
+ 'SetFalse' {@($o.Events|Where-Object {$_.Kind -ceq 'SetEnd'})[-1].Data.Value=$false}
+ 'MissingCancel' {$f.Decoded.Remove('cancel.request.json')}
+ 'AckBefore' {$f.Decoded['coordinator-after-watchdog.json'].Ticks=0}
+ 'NoHeldWd' {$f.Envelope.WatchdogExited=$false}
+ 'UnknownRaw' {$f.Decoded['stop.request.json']=[pscustomobject]@{}}
+ 'BeforeMirrorUtc' {$f.Decoded['result.json'].Before=Clone-Host $f.Decoded['result.json'].Before;$f.Decoded['result.json'].Before.CapturedUtc='2026-11-05T00:00:00.0000001Z'}
+ 'EnabledMirrorUtc' {$f.Decoded['result.json'].EnabledSnapshot.CapturedUtc='2026-11-05T00:00:00.0000001Z'}
+ 'FinalMirrorUtc' {$f.Decoded['result.json'].FinalSnapshot.CapturedUtc='2026-11-05T00:00:00.0000001Z'}
+ 'CoreWindow' {
+  $events=New-Object 'Collections.Generic.List[object]';foreach($event in $o.Events){$events.Add($event)}
+  $mutation=@($o.Events|Where-Object {$_.Kind -ceq 'ReceiptPersisted' -and $_.Data.Name -ceq 'mutation'})[0]
+  $extra=Clone-Host @($o.Events|Where-Object {$_.Kind -ceq 'CoreNowMs'})[2];$events.Insert([int]$mutation.Ordinal,$extra)
+  $o.Events=$events.ToArray();for($i=0;$i -lt $o.Events.Count;$i++){$o.Events[$i].Ordinal=$i+1;$o.Events[$i].Ticks=100L+$i}
+ }
+ 'PreparedOrder' {
+  $events=New-Object 'Collections.Generic.List[object]';foreach($event in $o.Events){$events.Add($event)}
+  $prepared=@($o.Events|Where-Object {$_.Kind -ceq 'ReceiptPersisted' -and $_.Data.Name -ceq 'prepared'})[0];$events.Remove($prepared)|Out-Null
+  $mutation=@($events|Where-Object {$_.Kind -ceq 'ReceiptPersisted' -and $_.Data.Name -ceq 'mutation'})[0];$events.Insert($events.IndexOf($mutation)+1,$prepared)
+  $o.Events=$events.ToArray();for($i=0;$i -lt $o.Events.Count;$i++){$o.Events[$i].Ordinal=$i+1;$o.Events[$i].Ticks=100L+$i}
+ }
+
+ }
+ Reject-Host {Admit-AleHostFixture $f} $fault
+}
+Reject-Host {Assert-CngAleJsonNoDuplicateKeys '{"x":1,"x":2}'} 'duplicate root key'
+Reject-Host {Assert-CngAleJsonNoDuplicateKeys '{"nested":{"x":1,"\u0078":2}}'} 'duplicate escaped nested key'
+Assert-CngAleJsonNoDuplicateKeys '{"x":"{}[],\"x\":1","nested":{"x":1},"array":[{"x":2}]}'
+Check-Host $true 'JSON structural characters inside strings do not confuse duplicate scan'
+$f=New-AleHostFixture;$root=Join-Path (Get-AleHostTestTempRoot) ('audit-lease-expiry-v1-host-raw-'+[guid]::NewGuid().ToString('N'));[IO.Directory]::CreateDirectory($root)|Out-Null
+try{
+ $d=Save-CFA1HostEvidenceEnvelope $f.Envelope $f.Operation.Nonce $root;Check-Host ($d.Count -eq $f.Decoded.Count) 'raw export exact count'
+ $bad=Clone-Host $f.Envelope;$bad.Files[0].Bytes++;Reject-Host {Save-CFA1HostEvidenceEnvelope $bad $f.Operation.Nonce $root -AllowExisting} 'raw bytes mismatch'
+ $bad=Clone-Host $f.Envelope;$bad.Files[0].Sha256='0'*64;Reject-Host {Save-CFA1HostEvidenceEnvelope $bad $f.Operation.Nonce $root -AllowExisting} 'raw hash mismatch'
+ $bad=Clone-Host $f.Envelope;$bad.Files[0]|Add-Member NoteProperty Extra 1;Reject-Host {Save-CFA1HostEvidenceEnvelope $bad $f.Operation.Nonce $root -AllowExisting} 'raw unknown row field'
+ [IO.File]::Delete((Join-Path $root 'request.json'));Reject-Host {Save-CFA1HostEvidenceEnvelope $f.Envelope $f.Operation.Nonce $root -AllowExisting -RequireExisting} 'prerequisite raw may not be backfilled'
+ Check-Host (-not [IO.File]::Exists((Join-Path $root 'request.json'))) 'missing original remains missing'
+}finally{[IO.Directory]::Delete($root,$true)}
+Write-Output ('ALE1 HOST admission pure tests passed: '+$script:HostChecks+' assertions; PolicyCalls=0;VmCalls=0;NetworkCalls=0')

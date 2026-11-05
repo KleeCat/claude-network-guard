@@ -1,5 +1,7 @@
 ## 当前状态（2026-11-05，UTC+08）：独立TCP十二项行为匹配，5157读取失败，生产仍NO_GO
 
+- 新增[Guest审计租约到期独立入口源码准备](A750P0-AUDIT-LEASE-EXPIRY-V1-SOURCE-PREPARATION-2026-11-05.md)，用于同源父级退出演练后，验证协调器仍存活且未发STOP/CANCEL时的五秒租约恢复。保留原watchdog核心与原LeaseExpired失败字段，以独立SampleAccepted评估有限预期样本；新观察前缀已收紧并经纯后端边界核对。新源码准确CI及实际Guest两模式尚待执行，不能视为已验收。
+
 - [独立TCP tuple诊断](A750P0-TCP-TUPLE-DIAGNOSTIC-V1-SOURCE-PREPARATION-2026-11-05.md)已完成[实际构建、恢复及首次通信](A750P0-TCP-TUPLE-AUDIT-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)。[CI #137](https://github.com/KleeCat/claude-network-guard/actions/runs/41958029583)在准确3ae547c上十五作业全部成功；Tools032、Writer025实际静态审核与同源036父级退出恢复演练通过，准确VM均正常Off并恢复六项内存原值。
 - 037实际baseline / Active / recovered各四项，**12/12行为匹配**；仅Active Target TCP4/6 invocation4/6为10013，其余十次request50/ACK50与唯一listener实际交换及具体tuple一致。两项具体本地端口49674/49676与唯一WFP drop的filter67500/67502、查询layer48/50、准确AppID和自身时窗匹配；WFP事件scope/PID证明仍缺失。
 - 原生exit3、**BEHAVIOR_MATCHED_INCONCLUSIVE**，初始/最终独立六键缺席，Active到缺席328ms；held listener正常exit0/Job空、无LISTEN，即时表仍有9条TIME_WAIT及1条LAST_ACK，released=false、没有drain。Guest审计0→2→0、PacketDrop0，HOST独立确认与正常Off/六项内存恢复完成，无应急关闭或清理错误。

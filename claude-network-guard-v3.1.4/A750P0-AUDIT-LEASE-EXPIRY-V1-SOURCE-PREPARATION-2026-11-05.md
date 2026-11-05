@@ -1,0 +1,39 @@
+# Guest 审计租约到期：独立源码准备
+
+2026-11-05。生产 NO_GO，PR 保持 Draft，main 未合并。此入口验证协调器存活且没有发送 STOP/CANCEL 时，独立 watchdog 是否按自己的租约到期路径恢复 Guest 审计。源码、纯后端检查、实际 Guest 样本分别记录；本文件不预先宣称实际执行成功。
+
+## 固定范围
+
+新入口只携带五项 PowerShell 源码：冻结的 CFA1 NATIVE、被动携带且不导入的冻结 RUNNER，以及新增的 AUDIT-LEASE-EXPIRY-V1 WATCHDOG、GUEST、HOST。不执行 Writer、Probe、listener、WFP 操作或 Security 日志查询，不生成新的 C++ 可执行文件。旧 CFA1 五脚本、TCP 诊断入口、冻结 V4 与 5157 reader/correlator 保持原字节。
+
+NATIVE SHA256 `F98AE1786C4563023DD26CB4959DD1525363ACA535A421B3CCFE22273B696D97`；RUNNER SHA256 `7834BC182E2FDF162566F8223466DC436C7E5B73A9DA2E411D522A9090B3BEF5`。新增 WATCHDOG 内的 `Invoke-CFA1WatchdogCore` 保留原文；原审计恢复函数不变。仅观察层包裹后端，原返回值和异常原样传递；观察失败使样本不完整，不能阻止核心恢复。
+
+## 两个独立模式
+
+`RestoreRehearsal` 使用自身准确源码与新 nonce。协调器持久保存 enabled 后以 73 退出；watchdog 保留原 ParentExited、Success=false、PrimaryError=CFA1_PARENTEXITED 与 RehearsalRestorationVerified 的原义。只有 HOST 检查准确持有进程、完整原件、独立原策略回读、正常 Off 和六项原内存后，才能生成该源码的演练票据。
+
+`LeaseExpiryWhileAlive` 必须使用自身同源码演练票据。协调器保持存活，等待 watchdog 自己到期并完成恢复，不主动发送 STOP/CANCEL，也不调用正常路径的 Restore。watchdog 原结果保持 Reason=LeaseExpired、PrimaryError=CFA1_LEASEEXPIRED、Success=false、NativeCompletion=Unverified、RehearsalRestorationVerified=false。单独的 SampleAccepted 字段只表示这一有限预期样本通过，不能改写原 watchdog 判定。
+
+两个模式均固定原 operation.Mode=Rehearsal、LeaseMs=5000；Connection/effective 原值必须为0，暂时增加 Failure 位为2，再恢复0；PacketDrop只读且必须保持0。GPO、权限、SID、准确 VM、原内存或任何原始证据不符均停止准入。
+
+## 观察记录与真实验收
+
+sidecar逐项记录原核心 NowMs 返回、同轮 ParentAlive、变更意图持久化、SetBegin/SetEnd、Query、取消回执、结束回执及关闭 held parent 前的再次存活检查，同时保留 UTC 和 Stopwatch ticks/frequency。计时基点来自原核心在 mutation 成功持久化时最近一次 NowMs；不以观察器时钟替代。原 finished 先持久化，之后才能发布独立观察记录。
+
+目标验收必须从实际 raw 重建：完整且无丢弃/截断的有界 sidecar；恰好 Set2、Set0；原核心租约差值至少5000ms；到期同轮及关闭 held parent 前均存活；核心取消回执先于恢复 Set；最后查询原策略；协调器在 finished/sidecar 哈希读取后独立确认自己的准确 identity、存活和原策略。原生、停止、协调器主动取消和 fallback Set 均不能在成功目标路径发生。
+
+数据检查器拒绝重复 JSON 键、未知字段、类型漂移、nonce/源码/进程创建身份不符、raw bytes/hash不符、pending发布残留、观察不完整及因果顺序不符。目标模式还逐项核对原核心的完整9项准备前缀、可重复5项等待轮、14项启用序列、可重复4项已启用轮和最后到期恢复序列；准备等待达到15000ms或非终止已启用轮达到5000ms均不能伪装成继续轮询。HOST保留实际 Windows/PowerShell image/version与真实退出码；回传JSON不自动升级为独立 Guest 磁盘身份。
+
+## 失败收尾与实际边界
+
+故障收尾顺序为 CANCEL、等待准确 held coordinator/watchdog 结束、核对持久变更意图，再条件恢复并独立查询。writer未settle时禁止fallback Set。恢复完成后正常关闭准确零网卡 Guest，再恢复 Startup/Minimum/Maximum/DynamicMemoryEnabled/Buffer/Priority 六项内存并严格回读。应急关闭、错误或缺失证据均保留为失败，不覆盖既有动作、不自动重试。
+
+本次五秒租约属于软件计时观察，不证明OS调度硬期限、任意进程存活或持续生产防泄漏。UniversalProcessSurvivalProven、OsHardDeadlineProven、ProductionReady 始终false；既有WFP清理期限样本不代替本入口的审计租约到期证据。宿主机网络、审计与Clash保持不变。
+
+## 验证状态
+
+源码与纯后端验证已完成，尚未执行此新入口的实际 Guest 样本。根代理复跑 Python 源码与证据模块17项检查，以及相邻 CFA1/TCP scope 44项检查，全部通过；17项已含10项 evidence 检查，不能重复累计。Windows PowerShell 5.1 的纯测试分别为 watchdog38项、Guest63项、HOST82项及完整 HOST action1083项/23个FAKE场景；原 C# 仅编译声明，不调用原生 API。数据加载器还使用两种模式的完整FAKE落盘原件验证14项接收与拒绝案例，不能当成实际Guest结果。
+
+源码范围检查通过，46个历史文件的独立SHA256与原watchdog核心保持原字节。源码独立复核包含完整核心回调等价性、不同独立查询UTC、相同对象镜像、stage闭包、持久意图归属、原件缺失及publication readiness边界；纯测试不访问实际VM、审计、网络、broker或凭据。
+
+既有手动工作流增加3个纯检查作业，原15项保留，总计18项执行作业。新源码commit后的准确HEAD必须获得全部18项成功，才可排队同源码、全新nonce的RestoreRehearsal；目标样本还必须重放该演练全套原件并经过独立审核。本文源码准备阶段尚无该准确HEAD的CI或实际结果，不能沿用旧CI137作为通过证据。实际演练、目标结果及原始失败字段应另文归档。
