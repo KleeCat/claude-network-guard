@@ -3,6 +3,20 @@
 [CmdletBinding()]
 param([string]$OperationPath='', [string]$ExpectedOperationSha256='', [string]$ExecutionNonce='')
 Set-StrictMode -Version Latest
+function ConvertFrom-CFA1Json {
+    param([Parameter(Mandatory=$true,ValueFromPipeline=$true)][string]$InputObject)
+    process {
+        # The operation is decoded before importing the pinned native library.
+        $converter=Get-Command Microsoft.PowerShell.Utility\ConvertFrom-Json -CommandType Cmdlet -ErrorAction Stop
+        if($converter.Parameters.ContainsKey('DateKind')){
+            return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -DateKind String -ErrorAction Stop
+        }
+        if($PSVersionTable.PSEdition -ceq 'Desktop' -and $PSVersionTable.PSVersion.Major -eq 5 -and $PSVersionTable.PSVersion.Minor -eq 1){
+            return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -ErrorAction Stop
+        }
+        throw 'CFA1_JSON_RUNTIME_REQUIRES_WINDOWS_POWERSHELL_51_OR_POWERSHELL_75'
+    }
+}
 
 function Get-CFA1Sha256 {
     param([byte[]]$Bytes)
@@ -189,7 +203,7 @@ function Read-CFA1BoundedJson {
     if ($file.PSIsContainer -or $file.Length -lt 2 -or $file.Length -gt $Limit) { throw 'CFA1_JSON_SIZE' }
     $raw=[IO.File]::ReadAllBytes($Path)
     if ($raw.Length -lt 2 -or $raw.Length -gt $Limit) { throw 'CFA1_JSON_SIZE' }
-    return [pscustomobject]@{Bytes=$raw;Value=([Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-Json -ErrorAction Stop)}
+    return [pscustomobject]@{Bytes=$raw;Value=([Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-CFA1Json -ErrorAction Stop)}
 }
 function Write-CFA1AtomicJson {
     param([string]$Path,$Value)

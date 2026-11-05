@@ -17,6 +17,17 @@ function New-TestCFA1Snapshot {
         PacketDropGuid='0CCE9225-69AE-11D9-BED3-505054503030';PacketDropRaw=$Packet;PacketDropSemantic=$Packet
         EffectiveRaw=$Raw;EffectiveSemantic=$Semantic;UserSid='S-1-5-21-123-456-789-1001';CapturedUtc='2026-11-05T00:00:00.0000000Z'}
 }
+$roundtrip=New-TestCFA1Snapshot|ConvertTo-Json -Depth 8 -Compress|ConvertFrom-CFA1Json
+Check-CFA1Guest ($roundtrip.CapturedUtc -is [string] -and $roundtrip.CapturedUtc -ceq '2026-11-05T00:00:00.0000000Z') 'serialized Guest baseline preserves exact UTC string'
+Assert-CFA1GuestSnapshot $roundtrip
+Assert-CFA1Snapshot $roundtrip
+Check-CFA1Guest ($roundtrip.ConnectionRaw -is [ValueType] -and $roundtrip.ConnectionRaw -isnot [bool] -and
+    $roundtrip.UserSid -is [string]) 'JSON parsing retains baseline field types'
+$invalidTime=New-TestCFA1Snapshot;$invalidTime.CapturedUtc='2026-02-30T00:00:00.0000000Z'
+$invalidTime=$invalidTime|ConvertTo-Json -Depth 8 -Compress|ConvertFrom-CFA1Json
+Check-CFA1Guest ($invalidTime.CapturedUtc -ceq '2026-02-30T00:00:00.0000000Z') 'Guest JSON ingress never repairs invalid dates'
+Throws-CFA1Guest {Assert-CFA1GuestSnapshot $invalidTime} 'serialized impossible Guest date rejected'
+
 function New-TestCFA1Native {
     $bytes=[Text.Encoding]::UTF8.GetBytes("A750P0_DIAGNOSTIC_V4_EVENT_WINDOW mode=partial count=10 valid=1 started_filetime=134382708677455926 finished_filetime=134382708743375276`r`n")
     $raw=[pscustomobject]@{Complete=$true;Files=@([pscustomobject]@{Name='candidate.stdout.txt';State='Captured';Partial=$false;Truncated=$false
@@ -193,7 +204,7 @@ foreach($fault in @('Schema','Nonce','OperationSha256','WatchdogPid','WatchdogCr
     $case.Backend.ReadMutationIntent={param($h)
         $mutationState.Events.Add('read-mutation-intent')
         if($mutationFault -ceq 'ReadFailure'){throw 'MUTATION_READ_DENIED'}
-        $value=$mutationState.MutationIntent|ConvertTo-Json -Depth 8|ConvertFrom-Json
+        $value=$mutationState.MutationIntent|ConvertTo-Json -Depth 8|ConvertFrom-CFA1Json
         switch -CaseSensitive ($mutationFault){
             'Schema' {$value.Schema='CNG_CFA1_COORDINATOR_ENABLED_V1'}
             'Nonce' {$value.Nonce='2'*32}

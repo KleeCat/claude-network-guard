@@ -4,6 +4,22 @@
 # into the HOST process. Software waits do not establish an OS hard deadline.
 Set-StrictMode -Version Latest
 
+function ConvertFrom-CFA1Json {
+    param([Parameter(Mandatory=$true,ValueFromPipeline=$true)][string]$InputObject)
+    process {
+        # Timestamp text is evidence. Never repair a DateTime after parsing: that
+        # loses the original spelling and could bypass the strict UTC validator.
+        $converter=Get-Command Microsoft.PowerShell.Utility\ConvertFrom-Json -CommandType Cmdlet -ErrorAction Stop
+        if($converter.Parameters.ContainsKey('DateKind')){
+            return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -DateKind String -ErrorAction Stop
+        }
+        if($PSVersionTable.PSEdition -ceq 'Desktop' -and $PSVersionTable.PSVersion.Major -eq 5 -and $PSVersionTable.PSVersion.Minor -eq 1){
+            return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -ErrorAction Stop
+        }
+        throw 'CFA1_JSON_RUNTIME_REQUIRES_WINDOWS_POWERSHELL_51_OR_POWERSHELL_75'
+    }
+}
+
 function Test-CFA1HostInteger {
     param($Value,[long]$Minimum,[long]$Maximum)
     return (($Value -is [int] -or $Value -is [long] -or $Value -is [uint32]) -and
@@ -193,6 +209,20 @@ function Get-CFA1HostGuestPolicyScript {
             [string]$Action,[string]$ExpectedRequestSha256,[string]$BeforeJson)
         Set-StrictMode -Version Latest
         $ErrorActionPreference='Stop'
+        # PowerShell Direct serializes this block without HOST function scope.
+        function ConvertFrom-CFA1Json {
+            param([Parameter(Mandatory=$true,ValueFromPipeline=$true)][string]$InputObject)
+            process {
+                $converter=Get-Command Microsoft.PowerShell.Utility\ConvertFrom-Json -CommandType Cmdlet -ErrorAction Stop
+                if($converter.Parameters.ContainsKey('DateKind')){
+                    return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -DateKind String -ErrorAction Stop
+                }
+                if($PSVersionTable.PSEdition -ceq 'Desktop' -and $PSVersionTable.PSVersion.Major -eq 5 -and $PSVersionTable.PSVersion.Minor -eq 1){
+                    return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -ErrorAction Stop
+                }
+                throw 'CFA1_JSON_RUNTIME_REQUIRES_WINDOWS_POWERSHELL_51_OR_POWERSHELL_75'
+            }
+        }
         if($Nonce -cnotmatch '^[a-f0-9]{32}$' -or $NativeSha256 -cnotmatch '^[A-F0-9]{64}$' -or
             $Action -cnotin @('Observe','Restore')){throw 'CFA1_GUEST_RECOVERY_ARGUMENTS'}
         $expected=Join-Path $env:LOCALAPPDATA ('CNG-Connection-Failure-Audit-V1-'+$Nonce)
@@ -223,8 +253,8 @@ function Get-CFA1HostGuestPolicyScript {
                 if($opPin.Length -lt 1 -or $opPin.Length -gt 131072){throw 'CFA1_GUEST_RECOVERY_REQUEST_SIZE'}
                 if((Get-FileHash -LiteralPath $operationPath -Algorithm SHA256).Hash -cne $ExpectedRequestSha256){throw 'CFA1_GUEST_RECOVERY_OPERATION_HASH'}
                 if(((Get-Item -LiteralPath $operationPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'CFA1_GUEST_RECOVERY_OPERATION_REPARSE'}
-                $operation=[IO.File]::ReadAllText($operationPath)|ConvertFrom-Json
-                $before=$BeforeJson|ConvertFrom-Json
+                $operation=[IO.File]::ReadAllText($operationPath)|ConvertFrom-CFA1Json
+                $before=$BeforeJson|ConvertFrom-CFA1Json
                 if($operation.Schema -cne 'CNG_CFA1_GUEST_REQUEST_V1' -or $operation.Nonce -cne $Nonce -or
                     $operation.NativeLibrarySha256 -cne $NativeSha256 -or $operation.ExpectedGuestSid -cne $ExpectedGuestSid){throw 'CFA1_GUEST_RECOVERY_OPERATION_BINDING'}
                 foreach($name in @('ConnectionGuid','ConnectionRaw','ConnectionSemantic','PacketDropGuid','PacketDropRaw',
@@ -245,8 +275,8 @@ function Get-CFA1HostGuestPolicyScript {
                     }
                     $opRaw=[IO.File]::ReadAllBytes($watchdogOperation);$sha=[Security.Cryptography.SHA256]::Create()
                     try{$opHash=[BitConverter]::ToString($sha.ComputeHash($opRaw)).Replace('-','')}finally{$sha.Dispose()}
-                    $wdOperation=[Text.Encoding]::UTF8.GetString($opRaw)|ConvertFrom-Json
-                    $mutation=[IO.File]::ReadAllText($mutationPath)|ConvertFrom-Json
+                    $wdOperation=[Text.Encoding]::UTF8.GetString($opRaw)|ConvertFrom-CFA1Json
+                    $mutation=[IO.File]::ReadAllText($mutationPath)|ConvertFrom-CFA1Json
                     if($wdOperation.Schema -cne 'CNG_CFA1_WATCHDOG_OPERATION_V1' -or $wdOperation.Nonce -cne $Nonce -or
                         $wdOperation.StageRoot -cne $StageRoot -or $wdOperation.NativeLibrarySha256 -cne $NativeSha256 -or
                         $wdOperation.WatchdogSha256 -cne $operation.WatchdogSha256 -or
@@ -328,7 +358,7 @@ function Save-CFA1HostEvidenceEnvelope {
             if(($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $item.Length -ne $raw.Length -or
                 (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $row.Sha256){throw 'CFA1_HOST_EXISTING_EVIDENCE_CHANGED'}
         }else{Write-CFA1HostNewBytes $path $raw}
-        if($row.Name.EndsWith('.json',[StringComparison]::Ordinal)){$decoded[$row.Name]=[Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-Json}
+        if($row.Name.EndsWith('.json',[StringComparison]::Ordinal)){$decoded[$row.Name]=[Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-CFA1Json}
     }
     return $decoded
 }
@@ -474,7 +504,7 @@ function Invoke-CFA1HostAction {
         $pins.Add([IO.File]::Open($OperationPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read))
         if($pins[0].Length -lt 1 -or $pins[0].Length -gt 65536 -or
             (Get-FileHash -LiteralPath $OperationPath -Algorithm SHA256).Hash -cne $ExpectedOperationSha256){throw 'CFA1_HOST_OPERATION_HASH'}
-        $operation=[IO.File]::ReadAllText($OperationPath)|ConvertFrom-Json
+        $operation=[IO.File]::ReadAllText($OperationPath)|ConvertFrom-CFA1Json
         if($operation.Schema -cne 'CNG_CFA1_HOST_OPERATION_V1' -or $operation.Nonce -cnotmatch '^[a-f0-9]{32}$' -or
             $operation.Mode -cnotin @('RestoreRehearsal','Execute') -or
             $operation.VmId -cne '4fd64c9b-5e10-401a-a834-d3996200e315' -or
@@ -517,7 +547,7 @@ function Invoke-CFA1HostAction {
                 $operation.RehearsalReceiptSha256 -cnotmatch '^[A-F0-9]{64}$'){throw 'CFA1_HOST_REHEARSAL_PREREQUISITE_PATH'}
             $pins.Add([IO.File]::Open($operation.RehearsalReceiptPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read))
             if((Get-FileHash -LiteralPath $operation.RehearsalReceiptPath -Algorithm SHA256).Hash -cne $operation.RehearsalReceiptSha256){throw 'CFA1_HOST_REHEARSAL_PREREQUISITE_HASH'}
-            $rehearsal=[IO.File]::ReadAllText($operation.RehearsalReceiptPath)|ConvertFrom-Json
+            $rehearsal=[IO.File]::ReadAllText($operation.RehearsalReceiptPath)|ConvertFrom-CFA1Json
             if($rehearsal.Schema -cne 'CNG_CFA1_HOST_FINISHED_V1' -or $rehearsal.Mode -cne 'RestoreRehearsal' -or
                 $rehearsal.RehearsalAccepted -isnot [bool] -or -not $rehearsal.RehearsalAccepted -or
                 $rehearsal.Recovery.PolicyRestored -isnot [bool] -or -not $rehearsal.Recovery.PolicyRestored -or
@@ -646,6 +676,20 @@ function Invoke-CFA1HostAction {
                     return Invoke-CFA1HostBoundedCommand -Session $session -PendingJobs $remoteJobs -CleanupErrors $cleanup -TimeoutSeconds 20 -ArgumentList $operation.GuestStageRoot,$operation.Nonce -ScriptBlock {
                         param($Root,$Nonce)
                         $ErrorActionPreference='Stop'
+                        # This remote cancellation block also has no HOST scope.
+                        function ConvertFrom-CFA1Json {
+                            param([Parameter(Mandatory=$true,ValueFromPipeline=$true)][string]$InputObject)
+                            process {
+                                $converter=Get-Command Microsoft.PowerShell.Utility\ConvertFrom-Json -CommandType Cmdlet -ErrorAction Stop
+                                if($converter.Parameters.ContainsKey('DateKind')){
+                                    return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -DateKind String -ErrorAction Stop
+                                }
+                                if($PSVersionTable.PSEdition -ceq 'Desktop' -and $PSVersionTable.PSVersion.Major -eq 5 -and $PSVersionTable.PSVersion.Minor -eq 1){
+                                    return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -ErrorAction Stop
+                                }
+                                throw 'CFA1_JSON_RUNTIME_REQUIRES_WINDOWS_POWERSHELL_51_OR_POWERSHELL_75'
+                            }
+                        }
                         $hash=$null
                         $opPath=Join-Path $Root 'watchdog-operation.json'
                         if(Test-Path -LiteralPath $opPath){
@@ -670,13 +714,13 @@ function Invoke-CFA1HostAction {
                             $wdPath=Join-Path $Root 'watchdog-finished.json';$wdClock=[Diagnostics.Stopwatch]::StartNew()
                             while(-not (Test-Path -LiteralPath $wdPath -PathType Leaf) -and $wdClock.ElapsedMilliseconds -lt 5000){Start-Sleep -Milliseconds 25}
                             if(Test-Path -LiteralPath $wdPath -PathType Leaf){
-                                $wdFinish=[IO.File]::ReadAllText($wdPath)|ConvertFrom-Json
+                                $wdFinish=[IO.File]::ReadAllText($wdPath)|ConvertFrom-CFA1Json
                                 $watchdogSettled=($wdFinish.Schema -ceq 'CNG_CFA1_WATCHDOG_FINISHED_V1' -and $wdFinish.Nonce -ceq $Nonce -and $wdFinish.OperationSha256 -ceq $hash)
                             }
                         }
                         $completionPath=Join-Path $Root 'native-completion.json'
                         if(Test-Path -LiteralPath $completionPath){
-                            $completion=[IO.File]::ReadAllText($completionPath)|ConvertFrom-Json
+                            $completion=[IO.File]::ReadAllText($completionPath)|ConvertFrom-CFA1Json
                             if($completion.Schema -ceq 'CNG_CFA1_NATIVE_COMPLETION_V1' -and $hash -cmatch '^[A-F0-9]{64}$' -and
                                 $completion.OperationSha256 -ceq $hash -and $completion.Nonce -ceq $Nonce -and
                                 $completion.NativeAttempted -is [bool] -and $completion.NativeAttempted -and

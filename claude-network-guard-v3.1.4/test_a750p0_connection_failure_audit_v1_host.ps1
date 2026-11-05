@@ -14,10 +14,38 @@ function New-FixtureSnapshot {
 }
 $before=New-FixtureSnapshot
 Assert-CFA1HostSnapshot $before
+$roundtrip=$before|ConvertTo-Json -Depth 8 -Compress|ConvertFrom-CFA1Json
+Check ($roundtrip.CapturedUtc -is [string] -and $roundtrip.CapturedUtc -ceq $before.CapturedUtc) 'JSON_UTC_TEXT_PRESERVED'
+Assert-CFA1HostSnapshot $roundtrip
+Check (Test-CFA1HostPolicyRestored $before $roundtrip) 'JSON_ROUNDTRIP_ACCEPTED_BY_STRICT_SNAPSHOT'
+# Parse each negative outside the assertion catch. Invalid JSON or a parser
+# exception cannot masquerade as the strict snapshot time rejection we require.
+foreach($case in @(
+    [pscustomobject]@{Name='NULL';Value=$null},
+    [pscustomobject]@{Name='BOOL';Value=$true},
+    [pscustomobject]@{Name='NUMBER';Value=42},
+    [pscustomobject]@{Name='ARRAY';Value=@($before.CapturedUtc)},
+    [pscustomobject]@{Name='OBJECT';Value=[pscustomobject]@{Utc=$before.CapturedUtc}},
+    [pscustomobject]@{Name='OFFSET';Value='2026-11-05T00:00:00.0000000+00:00'},
+    [pscustomobject]@{Name='LOCAL';Value='2026-11-05T00:00:00.0000000'},
+    [pscustomobject]@{Name='PRECISION';Value='2026-11-05T00:00:00Z'},
+    [pscustomobject]@{Name='INVALID_DAY';Value='2026-02-30T00:00:00.0000000Z'}
+)){
+    $copy=New-FixtureSnapshot;$copy.CapturedUtc=$case.Value
+    $copy=$copy|ConvertTo-Json -Depth 8 -Compress|ConvertFrom-CFA1Json
+    if($case.Value -is [string]){Check ($copy.CapturedUtc -is [string] -and $copy.CapturedUtc -ceq $case.Value) ('JSON_INVALID_TIME_TEXT_NOT_NORMALIZED_'+$case.Name)}
+    $caught=$null;try{Assert-CFA1HostSnapshot $copy}catch{$caught=$_.Exception.Message}
+    Check ($caught -ceq 'CFA1_HOST_SNAPSHOT_TIME') ('JSON_TIME_REJECTED_'+$case.Name)
+}
+foreach($typedTime in @([DateTime]::UtcNow,[DateTimeOffset]::UtcNow)){
+    $copy=New-FixtureSnapshot;$copy.CapturedUtc=$typedTime
+    $caught=$null;try{Assert-CFA1HostSnapshot $copy}catch{$caught=$_.Exception.Message}
+    Check ($caught -ceq 'CFA1_HOST_SNAPSHOT_TIME') 'TYPED_DATETIME_REMAINS_REJECTED'
+}
 Check (Test-CFA1HostPolicyRestored $before (New-FixtureSnapshot 4 0)) 'RAW_NONE_EQUIVALENCE'
 foreach($field in @('ConnectionGuid','ConnectionRaw','ConnectionSemantic','PacketDropGuid','PacketDropRaw',
     'PacketDropSemantic','EffectiveRaw','EffectiveSemantic','UserSid','CapturedUtc')){
-    $copy=$before|ConvertTo-Json|ConvertFrom-Json
+    $copy=$before|ConvertTo-Json|ConvertFrom-CFA1Json
     $copy.PSObject.Properties.Remove($field)
     Reject {Assert-CFA1HostSnapshot $copy} ('MISSING_'+$field)
 }
@@ -80,7 +108,7 @@ foreach($scenario in @('normal','native-unknown','native-throws','restore-throws
         PersistRecovery={
             param($Record)
             $script:order.Add('persist')
-            $script:saved=$Record|ConvertTo-Json -Depth 16|ConvertFrom-Json
+            $script:saved=$Record|ConvertTo-Json -Depth 16|ConvertFrom-CFA1Json
             if($script:scenario -ceq 'persist-throws'){throw 'FIXTURE_PERSIST'}
         }
         StopVm={
@@ -175,7 +203,7 @@ function Restore-CFA1ConnectionPolicy {
             $op=[ordered]@{Schema='CNG_CFA1_WATCHDOG_OPERATION_V1';Nonce=$fixtureNonce;StageRoot=$fixtureStage;
                 NativeLibrarySha256=$nativeHash;WatchdogSha256=$request.WatchdogSha256;
                 GuestScriptSha256=$request.GuestScriptSha256;RunnerSha256=$request.RunnerSha256;
-                ExpectedGuestSid=$baseline.UserSid;LeaseSemantic=2;Before=($baseline|ConvertTo-Json|ConvertFrom-Json)}
+                ExpectedGuestSid=$baseline.UserSid;LeaseSemantic=2;Before=($baseline|ConvertTo-Json|ConvertFrom-CFA1Json)}
             switch($scenario){
                 'wrong-op-nonce'{$op.Nonce='f'*32}
                 'wrong-op-source'{$op.WatchdogSha256='0'*64}

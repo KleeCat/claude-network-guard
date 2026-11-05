@@ -36,6 +36,24 @@ function New-TestOperation {
         ExpectedGuestSid='S-1-5-21-3004590264-1843702673-2202981626-1001'
     }
 }
+# Exercise the serialized operation path: hand-built object mocks cannot expose
+# PowerShell 7's automatic timestamp conversion before the strict native guard.
+$roundtrip=New-TestOperation|ConvertTo-Json -Depth 8 -Compress|ConvertFrom-CFA1Json
+Assert-Test ($roundtrip.Before.CapturedUtc -is [string] -and $roundtrip.Before.CapturedUtc -ceq '2026-11-05T00:00:00.0000000Z') 'serialized operation keeps exact UTC string'
+Assert-CFA1Operation $roundtrip ('F'*64) ('a'*32)
+Assert-Test ($roundtrip.ParentCreatedFileTime -is [string] -and $roundtrip.Before.ConnectionRaw -is [ValueType] -and
+    $roundtrip.Before.ConnectionRaw -isnot [bool]) 'JSON parser retains non-date field types'
+foreach($case in @([pscustomobject]@{Value=$null},[pscustomobject]@{Value=$true},[pscustomobject]@{Value=42},
+    [pscustomobject]@{Value=@('2026-11-05T00:00:00.0000000Z')},[pscustomobject]@{Value=[pscustomobject]@{Utc='2026-11-05T00:00:00.0000000Z'}})){
+    $copy=New-TestSnapshot;$copy.CapturedUtc=$case.Value
+    $copy=$copy|ConvertTo-Json -Depth 8 -Compress|ConvertFrom-CFA1Json
+    Assert-TestThrows {Assert-CFA1Snapshot $copy} 'CFA1_SNAPSHOT_STRING_TYPE' 'serialized non-string time remains rejected'
+}
+$copy=New-TestSnapshot;$copy.CapturedUtc='2026-02-30T00:00:00.0000000Z'
+$copy=$copy|ConvertTo-Json -Depth 8 -Compress|ConvertFrom-CFA1Json
+Assert-Test ($copy.CapturedUtc -ceq '2026-02-30T00:00:00.0000000Z') 'invalid timestamp is never repaired during JSON parse'
+Assert-TestThrows {Assert-CFA1Snapshot $copy} 'CFA1_SNAPSHOT_TIME' 'serialized impossible date remains rejected'
+
 function New-TestHarness {
     param($Operation,[string]$Ending='NormalStop',[hashtable]$Faults=@{})
     $hash='F'*64

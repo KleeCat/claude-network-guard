@@ -23,7 +23,7 @@ function Check {
     if(-not $Condition){throw ('HOST_ACTION_ASSERT:'+ $script:scenario+':'+$Label)}
     $script:checks++
 }
-function Copy-FixtureObject {param($Value);return $Value|ConvertTo-Json -Depth 64 -Compress|ConvertFrom-Json}
+function Copy-FixtureObject {param($Value);return $Value|ConvertTo-Json -Depth 64 -Compress|ConvertFrom-CFA1Json}
 function New-FixtureSnapshot {
     param([int]$Raw=0,[int]$Semantic=0,[int]$Effective=0)
     return [pscustomobject]@{ConnectionGuid='0CCE9226-69AE-11D9-BED3-505054503030';ConnectionRaw=$Raw;
@@ -89,7 +89,7 @@ function Get-FixtureArtifact {
     param([string]$Suffix)
     $path=Join-Path $script:fixture.Root ($script:fixture.Tag+'-'+$Suffix+'.json')
     Check ([IO.File]::Exists($path)) ('ARTIFACT_'+$Suffix)
-    return [IO.File]::ReadAllText($path)|ConvertFrom-Json
+    return [IO.File]::ReadAllText($path)|ConvertFrom-CFA1Json
 }
 
 # Explicitly shadow all production side-effect boundaries. An unexpected call
@@ -246,6 +246,10 @@ function New-FixtureEvidence {
         'operation-parent-image' {$op.ParentImagePath='C:\Windows\inert-other-shell.exe'}
         'operation-source' {$op.WatchdogSha256='A'*64}
         'operation-before' {$op.Before=New-FixtureSnapshot 1 1 1}
+        'operation-before-time-null' {$op.Before=Copy-FixtureObject $f.Before;$op.Before.CapturedUtc=$null}
+        'operation-before-time-number' {$op.Before=Copy-FixtureObject $f.Before;$op.Before.CapturedUtc=42}
+        'operation-before-time-offset' {$op.Before=Copy-FixtureObject $f.Before;$op.Before.CapturedUtc='2026-11-05T00:00:00.0000000+00:00'}
+        'operation-before-time-precision' {$op.Before=Copy-FixtureObject $f.Before;$op.Before.CapturedUtc='2026-11-05T00:00:00Z'}
         'operation-stage' {$op.StageRoot+='-wrong'}
         'operation-lease' {$op.LeaseMs=5001}
         'operation-mode' {$op.Mode='Traffic'}
@@ -338,7 +342,7 @@ function Invoke-FixtureRemote {
         if($ArgumentList[4] -ceq 'Restore'){
             $f.Order.Add('restore')
             Check ($ArgumentList[5] -ceq $f.RequestHash) 'RECOVERY_SAME_PRELAUNCH_REQUEST_HASH'
-            $recoveryBefore=$ArgumentList[6]|ConvertFrom-Json
+            $recoveryBefore=$ArgumentList[6]|ConvertFrom-CFA1Json
             Check ($recoveryBefore.ConnectionRaw -eq $f.Before.ConnectionRaw -and $recoveryBefore.UserSid -ceq $f.Before.UserSid) 'RECOVERY_EXPORTED_BEFORE'
             if($script:scenario -cin @('restore-throws','primary-and-cleanup')){throw 'FIXTURE_RESTORE_FAILURE'}
             return [pscustomobject]@{PolicyRestored=$true;Success=$true;PrimaryError=$null;CleanupErrors=@()}
@@ -361,7 +365,7 @@ function Invoke-FixtureRemote {
     }
     if($text.Contains('CFA1_LAUNCH_REQUEST_HASH')){
         $f.Order.Add('launch');$f.LaunchCount++
-        $raw=[Convert]::FromBase64String($ArgumentList[3]);$f.Request=[Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-Json
+        $raw=[Convert]::FromBase64String($ArgumentList[3]);$f.Request=[Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-CFA1Json
         $f.RequestHash=$ArgumentList[4]
         Check ((Get-CFA1HostSha256 $raw) -ceq $f.RequestHash) 'LAUNCH_REQUEST_REAL_SHA256'
         $savedBefore=Get-FixtureArtifact 'policy-before';$savedRequest=Get-FixtureArtifact 'request'
@@ -414,6 +418,7 @@ try{
         'missing-prepared','missing-enabled','missing-final','missing-rehearsal','rehearsal-native-attempted','rehearsal-native-object',
         'rehearsal-wrong-schema','rehearsal-wrong-classification','unexpected-native','unexpected-result','operation-parent',
         'operation-parent-created','operation-parent-image','operation-source','operation-before','operation-stage','operation-lease',
+        'operation-before-time-null','operation-before-time-number','operation-before-time-offset','operation-before-time-precision',
         'operation-mode','evidence-hash','evidence-size','evidence-duplicate','evidence-name','evidence-bytes-string','envelope-nonce',
         'envelope-exited-string','execute-exit-other','execute-native-incomplete',
         'execute-native-errors','cancel-throws','cancel-unknown','rehearsal-preenable-timeout','coordinator-cancel-unknown','watchdog-cancel-unknown','memory-readback-Startup','memory-readback-Minimum',
@@ -429,9 +434,15 @@ try{
         Check ($finishedJson -cnotmatch 'HOST_ACTION_ASSERT|FORBIDDEN_') ('FIXTURE_BOUNDARIES_NOT_SWALLOWED '+$finishedJson)
         $expectedSuccess=($case -cin @('normal-rehearsal','normal-execute'))
         Check ($threw -ne $expectedSuccess) ('ENTRYPOINT_SUCCESS_OR_FAILURE '+($finished|ConvertTo-Json -Depth 16 -Compress))
+        if($case.StartsWith('operation-before-time-',[StringComparison]::Ordinal)){
+            Check ($finished.PrimaryError -ceq 'CFA1_HOST_SNAPSHOT_TIME') 'SERIALIZED_EVIDENCE_TIME_REJECTED_BY_STRICT_VALIDATOR'
+        }
         Check (-not $finished.ProductionAuthorized -and -not $finished.HardDeadlineProved -and
             -not $finished.HostImagesExecuted -and -not $finished.HostAuditChanged -and -not $finished.AutomaticRetry) 'BROAD_PROOFS_FALSE'
         if($expectedSuccess){
+            Check ($f.Request.ExpectedBefore.CapturedUtc -is [string] -and $f.Request.ExpectedBefore.CapturedUtc -ceq $f.Before.CapturedUtc -and
+                $finished.Recovery.IndependentFinalSnapshot.CapturedUtc -is [string] -and
+                $finished.Recovery.IndependentFinalSnapshot.CapturedUtc -ceq $f.Before.CapturedUtc) 'REQUEST_AND_SAVED_RECOVERY_PRESERVE_UTC_TEXT'
             Check ($null -ne $result -and $finished.Recovery.Success -and $finished.Recovery.PolicyRestored) 'ACTUAL_ENTRYPOINT_ACCEPTED_RESTORED'
             Check ($finished.RehearsalAccepted -eq ($mode -ceq 'RestoreRehearsal')) 'REHEARSAL_ACCEPTANCE_EXPLICIT'
             Check ($f.LaunchCount -eq 1 -and $f.GuardCount -ge 6) 'SINGLE_LAUNCH_AND_REAL_GUARDS_USED'

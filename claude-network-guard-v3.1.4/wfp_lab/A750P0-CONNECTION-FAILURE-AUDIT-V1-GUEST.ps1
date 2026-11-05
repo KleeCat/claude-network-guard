@@ -7,6 +7,21 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $script:CFA1GuestScriptPath=$PSCommandPath
 
+function ConvertFrom-CFA1Json {
+    param([Parameter(Mandatory=$true,ValueFromPipeline=$true)][string]$InputObject)
+    process {
+        # Defined here because the request is parsed before pinned native imports.
+        $converter=Get-Command Microsoft.PowerShell.Utility\ConvertFrom-Json -CommandType Cmdlet -ErrorAction Stop
+        if($converter.Parameters.ContainsKey('DateKind')){
+            return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -DateKind String -ErrorAction Stop
+        }
+        if($PSVersionTable.PSEdition -ceq 'Desktop' -and $PSVersionTable.PSVersion.Major -eq 5 -and $PSVersionTable.PSVersion.Minor -eq 1){
+            return Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -ErrorAction Stop
+        }
+        throw 'CFA1_JSON_RUNTIME_REQUIRES_WINDOWS_POWERSHELL_51_OR_POWERSHELL_75'
+    }
+}
+
 function Get-CFA1GuestSha256 {
     param([byte[]]$Bytes)
     $sha=[Security.Cryptography.SHA256]::Create()
@@ -305,7 +320,7 @@ function Test-CFA1FrozenV4Preflight {
     $buildRoot=Join-Path $env:LOCALAPPDATA 'CNG-A750P0-Diagnostic-V4-Build-769cc1466dc44723b3f12b690139240e'
     $buildResult=Join-Path $buildRoot 'result.json'
     Add-CFA1GuestFilePin $buildResult $v.BuildResultSha256 $Pins 4194304
-    $prior=[IO.File]::ReadAllText($buildResult)|ConvertFrom-Json
+    $prior=[IO.File]::ReadAllText($buildResult)|ConvertFrom-CFA1Json
     if($prior.Schema -cne 'CNG_A750P0_DIAGNOSTIC_V4_GUEST_OPERATION_RESULT_V1' -or $prior.Mode -cne 'BuildOnly' -or
        $prior.BuildOnlyCompleted -ne $true -or $prior.BuildNonce -cne $old.BuildNonce -or $prior.RequestSha256 -cne $v.RequestSha256 -or
        $null -ne $prior.PrimaryError -or @($prior.CleanupErrors).Count -or $prior.RawTextEvidence.Complete -ne $true -or
@@ -351,7 +366,7 @@ function Read-CFA1GuestReceipt {
     try{
         if($stream.Length -lt 1 -or $stream.Length -gt 2097152){throw 'CFA1_RECEIPT_SIZE'}
         $reader=New-Object IO.StreamReader($stream,[Text.Encoding]::UTF8,$true,4096,$true)
-        try{$value=$reader.ReadToEnd()|ConvertFrom-Json}finally{$reader.Dispose()}
+        try{$value=$reader.ReadToEnd()|ConvertFrom-CFA1Json}finally{$reader.Dispose()}
     }finally{$stream.Dispose()}
     Assert-CFA1CoordinatorReceiptBinding $value $Kind $Held
     return $value
@@ -380,7 +395,7 @@ function Write-CFA1GuestControl {
     }
     if($Kind -ceq 'CANCEL' -and (Test-Path -LiteralPath $path -PathType Leaf)){
         $null=Assert-CFA1GuestPath $path
-        $prior=[IO.File]::ReadAllText($path)|ConvertFrom-Json
+        $prior=[IO.File]::ReadAllText($path)|ConvertFrom-CFA1Json
         Assert-CFA1GuestProperties $prior @('Schema','Nonce','OperationSha256')
         foreach($key in $value.Keys){if($prior.$key -cne $value[$key]){throw 'CFA1_EXISTING_CANCEL_BINDING'}}
         return
@@ -393,7 +408,7 @@ function Write-CFA1GuestControl {
         while(-not (Test-Path -LiteralPath $path -PathType Leaf) -and $clock.ElapsedMilliseconds -lt 1000){Start-Sleep -Milliseconds 20}
         if(-not (Test-Path -LiteralPath $path -PathType Leaf)){throw}
         $null=Assert-CFA1GuestPath $path
-        $prior=[IO.File]::ReadAllText($path)|ConvertFrom-Json
+        $prior=[IO.File]::ReadAllText($path)|ConvertFrom-CFA1Json
         Assert-CFA1GuestProperties $prior @('Schema','Nonce','OperationSha256')
         foreach($key in $value.Keys){if($prior.$key -cne $value[$key]){throw 'CFA1_CONCURRENT_CANCEL_BINDING'}}
     }
@@ -498,7 +513,7 @@ function Invoke-CFA1Guest {
     $pins=New-Object 'Collections.Generic.List[object]';$result=$null
     try{
         $path=Join-Path $Root 'request.json';Add-CFA1GuestFilePin $path $RequestHash $pins 131072
-        $request=[IO.File]::ReadAllText($path)|ConvertFrom-Json
+        $request=[IO.File]::ReadAllText($path)|ConvertFrom-CFA1Json
         Assert-CFA1GuestRequest $request $Operation $Nonce
         $stagePins=@(
             @('A750P0-CONNECTION-FAILURE-AUDIT-V1-NATIVE.ps1',$request.NativeLibrarySha256),

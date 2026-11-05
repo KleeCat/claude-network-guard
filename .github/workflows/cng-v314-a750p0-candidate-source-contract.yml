@@ -1323,6 +1323,7 @@ jobs:
             & pwsh -NoProfile -NonInteractive -File $test @extra
             if ($LASTEXITCODE -ne 0) { throw ('CFA1_PS7_PURE_FAILED: ' + $name) }
           }
+          Write-Host ('CFA1_PS7_RUNTIME=' + $PSVersionTable.PSVersion.ToString())
           Write-Host 'CFA1_REAL_AUDIT_VM_TRAFFIC_ACCESS=False'
       - name: Confirm tracked source unchanged
         if: always()
