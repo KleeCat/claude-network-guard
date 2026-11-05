@@ -149,12 +149,24 @@ function Get-CFA1NativeActiveWindow {
     if($rows.Count -ne 1 -or $rows[0].State -cne 'Captured' -or $rows[0].Partial -ne $false -or $rows[0].Truncated -ne $false){throw 'CFA1_NATIVE_STDOUT_INCOMPLETE'}
     $bytes=[Convert]::FromBase64String($rows[0].ContentBase64)
     if($bytes.Length -ne $rows[0].CapturedBytes -or (Get-CFA1GuestSha256 $bytes) -cne $rows[0].CapturedSha256){throw 'CFA1_NATIVE_STDOUT_HASH'}
-    $matches=[regex]::Matches([Text.Encoding]::UTF8.GetString($bytes),'(?m)^A750P0_DIAGNOSTIC_V4_EVENT_WINDOW mode=(complete|partial) count=([0-9]+) valid=1 started_filetime=([1-9][0-9]{0,18}) finished_filetime=([1-9][0-9]{0,18})\r?$')
-    if($matches.Count -ne 1){throw 'CFA1_ACTUAL_ACTIVE_WINDOW_MISSING'}
-    $start=[long]::Parse($matches[0].Groups[3].Value,[Globalization.CultureInfo]::InvariantCulture)
-    $end=[long]::Parse($matches[0].Groups[4].Value,[Globalization.CultureInfo]::InvariantCulture)
+    # The frozen native PrintEventEvidence summary retains the actual Active
+    # FILETIMEs after existing-event observation. The earlier EVENT_WINDOW trace
+    # can share a cmd prompt prefix; it is not the canonical summary contract.
+    $text=[Text.Encoding]::UTF8.GetString($bytes)
+    if([regex]::Matches($text,'\bA750P0_DIAGNOSTIC_V4_EVENT_OBSERVATION\b').Count -ne 1){throw 'CFA1_ACTUAL_ACTIVE_WINDOW_MISSING'}
+    $match=[regex]::Match($text,'(?m)^A750P0_DIAGNOSTIC_V4_EVENT_OBSERVATION count=([0-9]{1,2}) complete=1 truncated=0 timed_out=0 malformed=0 collection_enabled=1 keyword_mask=([0-9]{1,10}) options_typed=1 options_unchanged=1 window_start=([1-9][0-9]{0,18}) window_end=([1-9][0-9]{0,18})\r?$')
+    [uint32]$keywords=0
+    if(-not $match.Success -or [int]$match.Groups[1].Value -gt 64 -or
+        -not [uint32]::TryParse($match.Groups[2].Value,[Globalization.NumberStyles]::None,[Globalization.CultureInfo]::InvariantCulture,[ref]$keywords)){
+        throw 'CFA1_ACTUAL_ACTIVE_WINDOW_SOURCE_INVALID'
+    }
+    $start=0L;$end=0L
+    if(-not [long]::TryParse($match.Groups[3].Value,[Globalization.NumberStyles]::None,[Globalization.CultureInfo]::InvariantCulture,[ref]$start) -or
+        -not [long]::TryParse($match.Groups[4].Value,[Globalization.NumberStyles]::None,[Globalization.CultureInfo]::InvariantCulture,[ref]$end)){
+        throw 'CFA1_ACTUAL_ACTIVE_WINDOW_RANGE'
+    }
     if($end -lt $start -or $end-$start -gt 600000000L){throw 'CFA1_ACTUAL_ACTIVE_WINDOW_RANGE'}
-    return [pscustomobject]@{StartFileTime=[string]$start;EndFileTime=[string]$end;Source='FrozenV4NativeActiveFILETIME';Mode=$matches[0].Groups[1].Value}
+    return [pscustomobject]@{StartFileTime=[string]$start;EndFileTime=[string]$end;Source='FrozenV4NativeEventObservationFILETIME';Mode='EventObservationComplete'}
 }
 function Invoke-CFA1CoordinatorCore {
     param($Request,$Backend)

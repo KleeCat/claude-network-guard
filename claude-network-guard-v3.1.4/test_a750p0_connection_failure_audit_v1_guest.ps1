@@ -29,7 +29,11 @@ Check-CFA1Guest ($invalidTime.CapturedUtc -ceq '2026-02-30T00:00:00.0000000Z') '
 Throws-CFA1Guest {Assert-CFA1GuestSnapshot $invalidTime} 'serialized impossible Guest date rejected'
 
 function New-TestCFA1Native {
-    $bytes=[Text.Encoding]::UTF8.GetBytes("A750P0_DIAGNOSTIC_V4_EVENT_WINDOW mode=partial count=10 valid=1 started_filetime=134382708677455926 finished_filetime=134382708743375276`r`n")
+    # Literal lines retained from actual021 stdout, not a parser-generated
+    # fixture. PrintEventEvidence emits the unprefixed canonical summary.
+    param([string]$Text=("> A750P0_DIAGNOSTIC_V4_EVENT_WINDOW mode=partial count=10 valid=1 started_filetime=134383148538565202 finished_filetime=134383148604968455`r`n"+
+        "A750P0_DIAGNOSTIC_V4_EVENT_OBSERVATION count=4 complete=1 truncated=0 timed_out=0 malformed=0 collection_enabled=1 keyword_mask=0 options_typed=1 options_unchanged=1 window_start=134383148538565202 window_end=134383148604968455`r`n"))
+    $bytes=[Text.Encoding]::UTF8.GetBytes($Text)
     $raw=[pscustomobject]@{Complete=$true;Files=@([pscustomobject]@{Name='candidate.stdout.txt';State='Captured';Partial=$false;Truncated=$false
         CapturedBytes=$bytes.Length;CapturedSha256=(Get-CFA1GuestSha256 $bytes);ContentBase64=[Convert]::ToBase64String($bytes)})}
     return [pscustomobject]@{
@@ -255,12 +259,41 @@ Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} 'NONE4 is semantic disabled'
 $value=New-TestCFA1Snapshot;$value.UserSid='other';Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} 'require SID'
 $value=New-TestCFA1Snapshot;$value.ConnectionGuid='0CCE9225-69AE-11D9-BED3-505054503030';Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} 'GUID binding'
 $value=New-TestCFA1Native;$window=Get-CFA1NativeActiveWindow $value.V4
-Check-CFA1Guest ($window.StartFileTime -ceq '134382708677455926' -and $window.EndFileTime -ceq '134382708743375276') 'reader window uses actual native Active FILETIME'
+Check-CFA1Guest ($window.StartFileTime -ceq '134383148538565202' -and $window.EndFileTime -ceq '134383148604968455') 'reader window uses actual021 observation Active FILETIME despite prefixed trace'
+Check-CFA1Guest ($window.Source -ceq 'FrozenV4NativeEventObservationFILETIME' -and $window.Mode -ceq 'EventObservationComplete') 'window provenance describes complete event observation rather than phase verdict'
 $value.V4.RawTextEvidence.Files[0].CapturedSha256='D'*64
 Throws-CFA1Guest {Get-CFA1NativeActiveWindow $value.V4} 'raw window evidence hash required'
 $value=New-TestCFA1Native;$bytes=[Convert]::FromBase64String($value.V4.RawTextEvidence.Files[0].ContentBase64);$double=$bytes+$bytes
 $value.V4.RawTextEvidence.Files[0].ContentBase64=[Convert]::ToBase64String($double);$value.V4.RawTextEvidence.Files[0].CapturedBytes=$double.Length;$value.V4.RawTextEvidence.Files[0].CapturedSha256=Get-CFA1GuestSha256 $double
 Throws-CFA1Guest {Get-CFA1NativeActiveWindow $value.V4} 'duplicate actual window rejected'
+$actualObservation='A750P0_DIAGNOSTIC_V4_EVENT_OBSERVATION count=4 complete=1 truncated=0 timed_out=0 malformed=0 collection_enabled=1 keyword_mask=0 options_typed=1 options_unchanged=1 window_start=134383148538565202 window_end=134383148604968455'
+foreach($text in @($actualObservation,($actualObservation+"`n"),($actualObservation+"`r`n"))){
+    $fixture=New-TestCFA1Native $text;$parsed=Get-CFA1NativeActiveWindow $fixture.V4
+    Check-CFA1Guest ($parsed.StartFileTime -ceq '134383148538565202' -and $parsed.EndFileTime -ceq '134383148604968455') 'canonical observation accepts native EOF LF or CRLF'
+}
+$emptyObservation=New-TestCFA1Native ($actualObservation.Replace('count=4','count=0'))
+Check-CFA1Guest ((Get-CFA1NativeActiveWindow $emptyObservation.V4).StartFileTime -ceq '134383148538565202') 'complete empty event observation still has an actual query window'
+foreach($mutation in @(
+    @('complete=1','complete=0'),@('truncated=0','truncated=1'),@('timed_out=0','timed_out=1'),@('malformed=0','malformed=1'),
+    @('collection_enabled=1','collection_enabled=0'),@('options_typed=1','options_typed=0'),@('options_unchanged=1','options_unchanged=0'),
+    @('count=4','count=65'),@('count=4','count=-1'),@('keyword_mask=0','keyword_mask=4294967296'),
+    @('window_start=134383148538565202','window_start=0'),@('window_start=134383148538565202','window_start=-1'),
+    @('window_start=134383148538565202','window_start=not-a-time'),@('window_end=134383148604968455','window_end=0'),
+    @('window_end=134383148604968455','window_end=134383148538565201'),
+    @('window_end=134383148604968455','window_end=134383149138565203'),
+    @('window_end=134383148604968455','window_end=9223372036854775808'))){
+    $fixture=New-TestCFA1Native ($actualObservation.Replace($mutation[0],$mutation[1]))
+    Throws-CFA1Guest {Get-CFA1NativeActiveWindow $fixture.V4} ('reject unsafe observation '+$mutation[1])
+}
+foreach($text in @('',('> '+$actualObservation),($actualObservation+' extra=1'),
+    ($actualObservation+"`r`n"+$actualObservation.Replace('complete=1','complete=0')),
+    'A750P0_DIAGNOSTIC_V4_EVENT_WINDOW mode=partial count=10 valid=1 started_filetime=134383148538565202 finished_filetime=134383148604968455')){
+    $fixture=New-TestCFA1Native $text
+    Throws-CFA1Guest {Get-CFA1NativeActiveWindow $fixture.V4} 'reject missing malformed duplicate or trace-only observation'
+}
+$frozenNativeText=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'wfp_lab/CNG-WfpLab-A750P0-Diagnostic-V4.cpp'))
+Check-CFA1Guest ($frozenNativeText.Contains('A750P0_DIAGNOSTIC_V4_EVENT_OBSERVATION count=') -and
+    $frozenNativeText.Contains('<< " window_start=" << report.window_start << " window_end=" << report.window_end')) 'fixture vocabulary remains bound to frozen native PrintEventEvidence source'
 foreach($tuple in @(@('Execute','','',''),@('Execute','C:\bad',('a'*64),('1'*32)),@('RestoreRehearsal','C:\bad',('A'*64),'../bad'))){Throws-CFA1Guest {Invoke-CFA1Guest $tuple[0] $tuple[1] $tuple[2] $tuple[3]} 'typed entry rejects malformed inputs before IO'}
 
 # The real request validator freezes the old artifact rather than accepting
