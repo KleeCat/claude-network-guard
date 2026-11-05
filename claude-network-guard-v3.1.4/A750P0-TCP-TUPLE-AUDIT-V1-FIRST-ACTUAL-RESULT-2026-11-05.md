@@ -1,5 +1,7 @@
 # 独立 TCP tuple 诊断：真实构建、恢复演练与执行记录
 
+后续独立057在原037窗口完整读出两条Security5157，另行取得与原invocation4/6及WFP0/1的唯一可用字段对应，见[057历史读取及有限离线元数据记录](A750P0-SECURITY5157-READER-DIAGNOSTIC-V2-RECORDED-RESULT-2026-11-05.md)。本文件保留原037/038失败及冻结相关器Unavailable；较晚观察不接受旧运行或证明创建身份/scope。
+
 2026-11-05。生产 NO_GO，PR 保持 Draft，main 未合并。已完成的实际结论：Tools032、Writer025及036恢复演练通过；037已完成十二项TCP原生诊断，随后5157读取首调用抛超时异常，整个动作保持FAILED_CLOSED。038已对同一原窗口单次只读补读，首次ReadEvent仍抛超时异常，保持FAILED且未重跑Native；026及034的预检失败原件继续保留。
 
 ## 准确源码与真实构建

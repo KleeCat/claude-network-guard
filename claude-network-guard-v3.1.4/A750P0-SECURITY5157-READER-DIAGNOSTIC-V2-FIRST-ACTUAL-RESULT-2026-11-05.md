@@ -1,5 +1,7 @@
 # Security5157 V2：首次实际入口失败与原件保留
 
+后续修复后的新动作057已完整读取两条历史事件，见[独立057结果](A750P0-SECURITY5157-READER-DIAGNOSTIC-V2-RECORDED-RESULT-2026-11-05.md)。下文保留056及其修复准备时点的失败记录。
+
 2026-11-05。056只读诊断在Guest源码暂存阶段失败，未进入Security5157 reader。最终状态为REJECTED，没有已接受的V2诊断或完整读取结果。VM正常关闭、零网卡、六项内存恢复，HOST清理错误为空。037/038原失败、旧相关器判定、生产NO_GO及PR Draft均保持。
 
 ## 准入与准确来源
@@ -59,4 +61,4 @@ HOST GuardBefore与GuardAfter均为准确VM `4fd64c9b-5e10-401a-a834-d3996200e31
 
 Root重跑31项scope与26项evidence，共57个不同方法，56项通过、1项可选保存fixture校验未设置而skip；未将两种PowerShell重复执行相加为不同场景。scope实际检查findings为空。旧BA5 inspector继续保留供056原件复核；新增`work/inspect-security5157-reader-v2-stage-parent-fixed.py`36574 bytes / `B85F53CC45F32F596AAA61900EB0BB57D0D0E97D52A6C4ADC578943C104FC6EA`，只替换HOST及scope两个已审SHA256字面量，原校验算法逐字不变。
 
-独立源码/集成复核已通过`PASS_STAGE_PARENT_SOURCE_FIX_REVIEW`：44源码比对仅HOST、testHOST和scope改变，35冻结来源及workflow逐字不变，scope两处pin与新inspector两处pin差异独立重算一致。审核者另在两种PowerShell各完成相同七个真实临时目录场景；junction仅审查源码及实现者日志，没有声称独立重跑。报告`\\wsl.localhost\Ubuntu-24.04\tmp\security5157-v2-stage-parent-independent-source-phase.md`5465 bytes / `28F76F2EA7544BD2E2CF76F77DE0340F81093DE2A8FE0BAF0AE6BA0EFE7BED22`，机读6791 bytes / `A57B392A6FA895B808EDE325979C2094A6A923EFB1D591D9EA817D2E940CBB02`。新提交21项CI及新编号具体包/实际读取仍是后续门槛。当前仍无修复后实际Guest成功证据，禁止重试056或用纯测试接受旧样本。
+独立源码/集成复核已通过`PASS_STAGE_PARENT_SOURCE_FIX_REVIEW`：44源码比对仅HOST、testHOST和scope改变，35冻结来源及workflow逐字不变，scope两处pin与新inspector两处pin差异独立重算一致。审核者另在两种PowerShell各完成相同七个真实临时目录场景；junction仅审查源码及实现者日志，没有声称独立重跑。报告`\\wsl.localhost\Ubuntu-24.04\tmp\security5157-v2-stage-parent-independent-source-phase.md`5465 bytes / `28F76F2EA7544BD2E2CF76F77DE0340F81093DE2A8FE0BAF0AE6BA0EFE7BED22`，机读6791 bytes / `A57B392A6FA895B808EDE325979C2094A6A923EFB1D591D9EA817D2E940CBB02`。新提交21项CI及新编号具体包/实际读取仍是后续门槛。在该修复源码归档时尚无修复后实际Guest成功证据；之后057结果单独记录，禁止重试056或用纯测试接受旧样本。
