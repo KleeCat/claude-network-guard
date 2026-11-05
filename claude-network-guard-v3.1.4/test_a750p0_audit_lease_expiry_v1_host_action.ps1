@@ -171,6 +171,14 @@ function Invoke-ActionRemote {
    if($script:scenario -ceq 'launch-fails'){throw 'FAKE_LAUNCH'}
    return $f.Coordinator
  }
+ if($t.Contains('ALE_LAUNCH_IMAGE_OBSERVATION_UNAVAILABLE')){
+   $f.Order.Add('image-observation');$image=New-AleHostImageObservation $f.Data
+   if($script:scenario -ceq 'image-observation-extra'){$image|Add-Member NoteProperty Unknown 1}
+   if($script:scenario -ceq 'image-observation-source'){$image.NativeLibrarySha256='0'*64}
+   if($script:scenario -ceq 'image-observation-native'){$image.CoordinatorNativeIdentity.Pid++}
+   if($script:scenario -ceq 'image-observation-path'){$image.CoordinatorMainModuleIdentity.ImagePath='C:\Windows\other.exe'}
+   return $image
+ }
  if($t.Contains('CFA1_EVIDENCE_STAGE')){$f.Order.Add('evidence');return $f.Data.Envelope}
  if($t.Contains('WatchdogFinished=') -and $t.Contains('CoordinatorExited=')){
    $f.Order.Add('status');if($script:scenario -ceq 'writers-unsettled'){throw 'FAKE_STATUS'}
@@ -196,26 +204,27 @@ try{
  New-ActionFixture 'good-expiry' 'LeaseExpiryWhileAlive';$r=Invoke-CFA1HostAction $credential $script:fixture.Root $script:fixture.OperationPath $script:fixture.OperationHash
  Check ($r.SampleAccepted -and -not $r.RehearsalAccepted -and $r.Recovery.PolicyRestored -and $r.Recovery.VmOffConfirmed -and $r.Recovery.MemoryRestored) 'SAME_SOURCE_TARGET_ACCEPTED'
  $prior=Read-CngAleHostOriginalJson $script:acceptedRehearsalPath;$priorTag='audit-lease-expiry-v1-'+$prior.Nonce
- foreach($fault in @('missing-export','memory-original','recovery-original','vm-original','ticket-scope')){
+ foreach($fault in @('missing-export','memory-original','recovery-original','vm-original','ticket-scope','image-original','image-missing')){
    $path=$script:acceptedRehearsalPath
    if($fault -ceq 'missing-export'){$path=Join-Path (Join-Path $script:ActionSandbox ($priorTag+'-evidence')) 'watchdog-mutation.json'}
    if($fault -ceq 'memory-original'){$path=Join-Path $script:ActionSandbox ($priorTag+'-memory-restored.json')}
    if($fault -ceq 'recovery-original'){$path=Join-Path $script:ActionSandbox ($priorTag+'-recovery-before-off.json')}
    if($fault -ceq 'vm-original'){$path=Join-Path $script:ActionSandbox ($priorTag+'-after.json')}
+   if($fault -cin @('image-original','image-missing')){$path=Join-Path $script:ActionSandbox ($priorTag+'-launch-image-observation.json')}
    $originalBytes=[IO.File]::ReadAllBytes($path)
    try{
-     if($fault -ceq 'missing-export'){[IO.File]::Delete($path)}else{
+     if($fault -cin @('missing-export','image-missing')){[IO.File]::Delete($path)}else{
        $value=[Text.Encoding]::UTF8.GetString($originalBytes)|ConvertFrom-CFA1Json
-       switch($fault){'memory-original' {$value.Memory.Priority++};'recovery-original' {$value.IndependentFinalSnapshot=New-TestSnapshot 2};'vm-original' {$value.Adapters=1};'ticket-scope' {$value.ProductionAuthorized=$true}}
+       switch($fault){'memory-original' {$value.Memory.Priority++};'recovery-original' {$value.IndependentFinalSnapshot=New-TestSnapshot 2};'vm-original' {$value.Adapters=1};'ticket-scope' {$value.ProductionAuthorized=$true};'image-original' {$value.CoordinatorMainModuleIdentity.ImagePath='C:\Windows\other.exe'}}
        [IO.File]::WriteAllBytes($path,[Text.Encoding]::UTF8.GetBytes(($value|ConvertTo-Json -Depth 64 -Compress)))
      }
      New-ActionFixture ('prerequisite-'+$fault) 'LeaseExpiryWhileAlive';$threw=$false
      try{$null=Invoke-CFA1HostAction $credential $script:fixture.Root $script:fixture.OperationPath $script:fixture.OperationHash}catch{$threw=$true}
      Check ($threw -and $script:fixture.LaunchCount -eq 0 -and -not $script:fixture.Order.Contains('start')) 'PREREQUISITE_ORIGINAL_REJECTS_BEFORE_VM_START'
-     if($fault -ceq 'missing-export'){Check (-not [IO.File]::Exists($path)) 'ORIGINAL_EXPORT_NOT_RECREATED'}
+     if($fault -cin @('missing-export','image-missing')){Check (-not [IO.File]::Exists($path)) 'ORIGINAL_EXPORT_NOT_RECREATED'}
    }finally{[IO.File]::WriteAllBytes($path,$originalBytes)}
  }
- foreach($scenario in @('upload-fails','launch-fails','writers-unsettled','fallback-set','restore-throws','query-drift','normal-off-fails','set-memory-partial','start-partial','isolation-connected','memory-readback-Startup','memory-readback-Minimum','memory-readback-Maximum','memory-readback-DynamicMemoryEnabled','memory-readback-Buffer','memory-readback-Priority')){
+ foreach($scenario in @('image-observation-extra','image-observation-source','image-observation-native','image-observation-path','upload-fails','launch-fails','writers-unsettled','fallback-set','restore-throws','query-drift','normal-off-fails','set-memory-partial','start-partial','isolation-connected','memory-readback-Startup','memory-readback-Minimum','memory-readback-Maximum','memory-readback-DynamicMemoryEnabled','memory-readback-Buffer','memory-readback-Priority')){
    New-ActionFixture $scenario;$threw=$false;try{$null=Invoke-CFA1HostAction $credential $script:fixture.Root $script:fixture.OperationPath $script:fixture.OperationHash}catch{$threw=$true}
    Check $threw 'FAULT_MUST_REJECT';$finished=Get-FixtureArtifact 'finished';Check (-not $finished.RehearsalAccepted -and -not $finished.SampleAccepted) 'FAULT_NEVER_ACCEPTS'
    if($scenario -ceq 'writers-unsettled'){Check (-not $script:fixture.Order.Contains('restore') -and -not $finished.Recovery.PolicyRestored -and $finished.EmergencyVmOff) 'WRITER_UNKNOWN_PREVENTS_SET_BEFORE_CONTAINMENT'}

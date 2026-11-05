@@ -32,7 +32,7 @@ sidecar逐项记录原核心 NowMs 返回、同轮 ParentAlive、变更意图持
 
 ## 验证状态
 
-源码与纯后端验证已完成，尚未执行此新入口的实际 Guest 样本。根代理复跑 Python 源码与证据模块17项检查，以及相邻 CFA1/TCP scope 44项检查，全部通过；17项已含10项 evidence 检查，不能重复累计。Windows PowerShell 5.1 的纯测试分别为 watchdog38项、Guest63项、HOST82项及完整 HOST action1083项/23个FAKE场景；原 C# 仅编译声明，不调用原生 API。数据加载器还使用两种模式的完整FAKE落盘原件验证14项接收与拒绝案例，不能当成实际Guest结果。
+首次源码提交时，源码与纯后端验证已完成，实际Guest样本尚未执行；后续041失败结果见文末。根代理复跑 Python 源码与证据模块17项检查，以及相邻 CFA1/TCP scope 44项检查，全部通过；17项已含10项 evidence 检查，不能重复累计。Windows PowerShell 5.1 的纯测试分别为 watchdog38项、Guest63项、HOST82项及完整 HOST action1083项/23个FAKE场景；原 C# 仅编译声明，不调用原生 API。数据加载器还使用两种模式的完整FAKE落盘原件验证14项接收与拒绝案例，不能当成实际Guest结果。
 
 源码范围检查通过，46个历史文件的独立SHA256与原watchdog核心保持原字节。源码独立复核包含完整核心回调等价性、不同独立查询UTC、相同对象镜像、stage闭包、持久意图归属、原件缺失及publication readiness边界；纯测试不访问实际VM、审计、网络、broker或凭据。
 
@@ -46,3 +46,17 @@ sidecar逐项记录原核心 NowMs 返回、同轮 ParentAlive、变更意图持
 独立复现确认测试的JSON深拷贝在PowerShell7将原`System.Int32` ParentPid变为`System.Int64`，而WinPS5.1仍保留Int32；PID值、创建身份与image均相同。生产恢复入口继续要求准确类型，不放宽guard。测试副本改为保留原.NET类型的序列化深拷贝，并显式验证错误PID、创建身份、image与整数类型仍被拒绝；修正后的HOST88项与HOST action1083项/23个FAKE场景已在本机WinPS5.1和官方校验的便携PowerShell7.6.9分别通过，RemoteBlocksExecuted与真实API计数均为0。新增六项断言覆盖类型保留正例及五项错误身份负例。新准确HEAD的完整十八项CI仍须另行成功。
 
 039已为原源码生成完整包并通过具体包只读复核，但没有排队或启动Guest。该包和原始失败CI保留原样。修正提交必须使用新动作及新nonce，并获得自己的全部十八项CI成功后，才可继续实际演练；不能将未执行039写成失败Guest样本或同源演练票据。
+
+
+## 首次实际结果
+
+修正测试副本后的准确源码`fe6dcfae7187c5483c0734eddf35948efe22b017`已通过[CI #139](https://github.com/KleeCat/claude-network-guard/actions/runs/41973086028)全部十八项，但[实际041恢复演练被拒绝](A750P0-AUDIT-LEASE-EXPIRY-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)。HOST身份核对失败后取消watchdog，原核心仅242ms、Set2后Set0；应急Off与六项原内存回读保留。它不能生成同源接受票据，五秒目标模式尚未执行。身份读取修正必须另行验证并使用全新演练。
+
+
+## 原生身份读取修正的源码验证
+
+新HOST在既有Guest PSDirect启动块内加载并hash固定原生库，使用冻结`CngCfa1.Native.OpenHeld`读取协调器和watchdog的原始PID/创建时间/image；参数均显式提供，临时native handle在finally关闭，原managed held process继续持有。不在宿主机对Guest PID执行原生进程查询，不修改GUEST、WATCHDOG、原生库或离线evidence schema。
+
+原MainModule路径和native路径分别保留在HOST侧`launch-image-observation.json`中，不放入Guest stage原件allowlist。仅允许固定ASCII WinPS路径的MainModule大小写变体与原生tuple连接；native路径和预期完整tuple仍严格一致，错误PID、创建时间、路径别名、Unicode、类型及未知字段均拒绝。同源前置演练必须重读这份原件，缺失或改变不能准入。
+
+修正后HOST为128977 bytes，SHA256 `89742EE01EAB9C2F634E7FFCEC8A9FBAFC5AF1FE31B26300A204E71193AAD028`，仍低于131072限额。WinPS5.1与便携PowerShell7.6.9分别完成HOST143项、HOST action1434项/29个FAKE场景；Python17项、46个冻结文件/原core及Parser7通过。实际Native/VM/策略/网络调用计数为0，原041未改写。新源码准确HEAD十八项CI、全新同源演练和五秒目标仍需另行完成，不能以这些纯检查代替实际验收。

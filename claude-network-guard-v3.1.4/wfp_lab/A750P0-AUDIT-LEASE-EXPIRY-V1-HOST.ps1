@@ -570,9 +570,22 @@ function Invoke-CFA1HostAction {
         $requestBytes=[Text.Encoding]::UTF8.GetBytes(($request|ConvertTo-Json -Depth 24 -Compress));$requestHash=Get-CFA1HostSha256 $requestBytes
         Write-CFA1HostNewBytes (Join-Path $ControlRoot ($tag+'-request.json')) $requestBytes
         $state.MutationPossible=$true;$state.NativeRequested=$false;$state.CoordinatorLaunchAttempted=$true
-        $launch=Invoke-CFA1HostBoundedCommand -Session $session -PendingJobs $remoteJobs -CleanupErrors $cleanup -TimeoutSeconds 20 -ArgumentList $operation.GuestStageRoot,$operation.Nonce,$operation.Mode,([Convert]::ToBase64String($requestBytes)),$requestHash,$request.GuestScriptSha256 -ScriptBlock {
-            param($Root,$Nonce,$Mode,$RequestBase64,$RequestHash,$GuestHash)
+        $launch=Invoke-CFA1HostBoundedCommand -Session $session -PendingJobs $remoteJobs -CleanupErrors $cleanup -TimeoutSeconds 20 -ArgumentList $operation.GuestStageRoot,$operation.Nonce,$operation.Mode,([Convert]::ToBase64String($requestBytes)),$requestHash,$request.GuestScriptSha256,$nativeHash -ScriptBlock {
+            param($Root,$Nonce,$Mode,$RequestBase64,$RequestHash,$GuestHash,$NativeHash)
             $ErrorActionPreference='Stop'
+            function Assert-CngAleProcessImageIdentity {
+                param($Reported,$Native,$Expected=$null)
+                foreach($id in @($Reported,$Native,$Expected)){
+                    if($null -eq $id){if($null -eq $Expected -and $null -ne $Reported -and $null -ne $Native){continue};throw 'ALE_IMAGE_IDENTITY_SHAPE'}
+                    if(@($id.PSObject.Properties).Count -ne 3){throw 'ALE_IMAGE_IDENTITY_SHAPE'}
+                    foreach($name in @('Pid','CreatedFileTime','ImagePath')){if(@($id.PSObject.Properties.Name) -cnotcontains $name){throw 'ALE_IMAGE_IDENTITY_SHAPE'}}
+                    if(($id.Pid -isnot [int] -and $id.Pid -isnot [long]) -or $id.Pid -lt 1 -or $id.Pid -gt [int]::MaxValue -or $id.CreatedFileTime -isnot [string] -or $id.CreatedFileTime -cnotmatch '^[1-9][0-9]{0,19}$' -or $id.ImagePath -isnot [string]){throw 'ALE_IMAGE_IDENTITY_TYPE'}
+                }
+                $fixed='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+                if($Native.ImagePath -cne $fixed -or $Reported.ImagePath -cnotmatch '^[\x20-\x7e]+$' -or -not [string]::Equals($Reported.ImagePath,$fixed,[StringComparison]::OrdinalIgnoreCase)){throw 'ALE_IMAGE_PATH'}
+                if($Reported.Pid -cne $Native.Pid -or $Reported.CreatedFileTime -cne $Native.CreatedFileTime){throw 'ALE_IMAGE_PROCESS_BINDING'}
+                if($null -ne $Expected){foreach($name in @('Pid','CreatedFileTime','ImagePath')){if($Native.$name -cne $Expected.$name){throw 'ALE_IMAGE_EXPECTED_IDENTITY'}}}
+            }
             $raw=[Convert]::FromBase64String($RequestBase64);$sha=[Security.Cryptography.SHA256]::Create()
             try{$hash=[BitConverter]::ToString($sha.ComputeHash($raw)).Replace('-','')}finally{$sha.Dispose()}
             if($hash -cne $RequestHash){throw 'CFA1_LAUNCH_REQUEST_HASH'}
@@ -580,14 +593,27 @@ function Invoke-CFA1HostAction {
             try{$stream.Write($raw,0,$raw.Length);$stream.Flush($true)}finally{$stream.Dispose()}
             $guest=Join-Path $Root 'A750P0-AUDIT-LEASE-EXPIRY-V1-GUEST.ps1'
             if((Get-FileHash -LiteralPath $guest -Algorithm SHA256).Hash -cne $GuestHash){throw 'CFA1_LAUNCH_GUEST_HASH'}
+            $nativePath=Join-Path $Root 'A750P0-CONNECTION-FAILURE-AUDIT-V1-NATIVE.ps1'
+            $nativePin=[IO.File]::Open($nativePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+            try{
+                if((Get-FileHash -LiteralPath $nativePath -Algorithm SHA256).Hash -cne $NativeHash){throw 'ALE_LAUNCH_NATIVE_HASH'}
+                . $nativePath
+                Initialize-CFA1Native
+            }finally{$nativePin.Dispose()}
             $shell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
             $arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$guest+'" -Mode '+$Mode+' -StageRoot "'+$Root+'" -ExpectedRequestSha256 '+$RequestHash+' -ExecutionNonce '+$Nonce
             $global:CngAleHostWatchdog=$null;$global:CngAleHostWatchdogIdentity=$null;$global:CngAleHostRuntime=$null;$global:CngAleHostCoordinatorIdentity=$null
             $global:CFA1HostCoordinator=Start-Process -FilePath $shell -ArgumentList $arguments -PassThru -WindowStyle Hidden  -ErrorAction Stop
             $null=$global:CFA1HostCoordinator.Handle
-            $actualImage=$global:CFA1HostCoordinator.MainModule.FileName
-            if($actualImage -cne $shell){throw 'ALE_LAUNCH_ACTUAL_IMAGE'}
-            $global:CngAleHostCoordinatorIdentity=[pscustomobject]@{Pid=$global:CFA1HostCoordinator.Id;CreatedFileTime=$global:CFA1HostCoordinator.StartTime.ToUniversalTime().ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture);ImagePath=$actualImage}
+            $coordinatorMain=[pscustomobject]@{Pid=$global:CFA1HostCoordinator.Id;CreatedFileTime=$global:CFA1HostCoordinator.StartTime.ToUniversalTime().ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture);ImagePath=$global:CFA1HostCoordinator.MainModule.FileName}
+            $coordinatorNative=$null
+            try{
+                $coordinatorNative=[CngCfa1.Native]::OpenHeld($coordinatorMain.Pid,$coordinatorMain.CreatedFileTime,$shell)
+                $nativeIdentity=[pscustomobject]@{Pid=$coordinatorNative.Pid;CreatedFileTime=$coordinatorNative.CreatedFileTime;ImagePath=$coordinatorNative.ImagePath}
+                Assert-CngAleProcessImageIdentity $coordinatorMain $nativeIdentity
+                $global:CngAleHostCoordinatorIdentity=$nativeIdentity
+            }finally{if($null -ne $coordinatorNative){$coordinatorNative.Dispose()}}
+            $actualImage=$global:CngAleHostCoordinatorIdentity.ImagePath
             $image=Get-Item -LiteralPath $actualImage -Force -ErrorAction Stop
             $global:CngAleHostRuntime=[pscustomobject]@{WindowsVersion=[Environment]::OSVersion.Version.ToString();PowerShellVersion=$PSVersionTable.PSVersion.ToString();PSEdition=$PSVersionTable.PSEdition;
                 ImagePath=$actualImage;ImageBytes=[long]$image.Length;ImageSha256=(Get-FileHash -LiteralPath $actualImage -Algorithm SHA256).Hash;ImageFileVersion=$image.VersionInfo.FileVersion;
@@ -598,15 +624,31 @@ function Invoke-CFA1HostAction {
             while(-not (Test-Path -LiteralPath $prepared -PathType Leaf) -and $holdClock.ElapsedMilliseconds -lt 15000 -and -not $global:CFA1HostCoordinator.HasExited){Start-Sleep -Milliseconds 5}
             if(-not (Test-Path -LiteralPath $prepared -PathType Leaf)){throw 'ALE_HOST_WATCHDOG_HOLD_NOT_PREPARED'}
             $identity=([IO.File]::ReadAllText($prepared)|Microsoft.PowerShell.Utility\ConvertFrom-Json -ErrorAction Stop).WatchdogIdentity
-            $wd=[Diagnostics.Process]::GetProcessById([int]$identity.Pid);$null=$wd.Handle
-            if($wd.StartTime.ToUniversalTime().ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture) -cne $identity.CreatedFileTime -or $wd.MainModule.FileName -cne $identity.ImagePath -or $identity.ImagePath -cne $actualImage){$wd.Dispose();throw 'ALE_HOST_WATCHDOG_HOLD_IDENTITY'}
-            $global:CngAleHostWatchdog=$wd;$global:CngAleHostWatchdogIdentity=[pscustomobject]@{Pid=[int]$identity.Pid;CreatedFileTime=[string]$identity.CreatedFileTime;ImagePath=[string]$identity.ImagePath}
+            if($identity.Pid -isnot [int] -or $identity.Pid -lt 1 -or $identity.CreatedFileTime -isnot [string] -or $identity.CreatedFileTime -cnotmatch '^[1-9][0-9]{0,19}$' -or $identity.ImagePath -isnot [string] -or $identity.ImagePath -cne $actualImage){throw 'ALE_HOST_WATCHDOG_HOLD_IDENTITY'}
+            $wd=$null;$wdNative=$null
+            try{
+                $wd=[Diagnostics.Process]::GetProcessById($identity.Pid);$null=$wd.Handle
+                $wdMain=[pscustomobject]@{Pid=$wd.Id;CreatedFileTime=$wd.StartTime.ToUniversalTime().ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture);ImagePath=$wd.MainModule.FileName}
+                $wdNative=[CngCfa1.Native]::OpenHeld($identity.Pid,$identity.CreatedFileTime,$identity.ImagePath)
+                $wdIdentity=[pscustomobject]@{Pid=$wdNative.Pid;CreatedFileTime=$wdNative.CreatedFileTime;ImagePath=$wdNative.ImagePath}
+                Assert-CngAleProcessImageIdentity $wdMain $wdIdentity $identity
+                $global:CngAleHostWatchdog=$wd;$wd=$null;$global:CngAleHostWatchdogIdentity=$wdIdentity
+            }finally{if($null -ne $wdNative){$wdNative.Dispose()};if($null -ne $wd){$wd.Dispose()}}
             $global:CngAleHostRuntime.WatchdogIdentity=$global:CngAleHostWatchdogIdentity
+            $global:CngAleHostImageObservation=[pscustomobject]@{Schema='CNG_AUDIT_LEASE_EXPIRY_V1_LAUNCH_IMAGE_OBSERVATION';Nonce=$Nonce;NativeLibrarySha256=$NativeHash;CoordinatorMainModuleIdentity=$coordinatorMain;CoordinatorNativeIdentity=$global:CngAleHostCoordinatorIdentity;WatchdogMainModuleIdentity=$wdMain;WatchdogNativeIdentity=$global:CngAleHostWatchdogIdentity}
             return $global:CngAleHostCoordinatorIdentity
 
         } -ErrorAction Stop
         $launch=[pscustomobject]@{Pid=$launch.Pid;CreatedFileTime=$launch.CreatedFileTime;ImagePath=$launch.ImagePath}
         Write-CFA1HostNewJson (Join-Path $ControlRoot ($tag+'-coordinator.json')) $launch
+        $imageObservation=Invoke-CFA1HostBoundedCommand -Session $session -PendingJobs $remoteJobs -CleanupErrors $cleanup -TimeoutSeconds 5 -ArgumentList $operation.Nonce -ScriptBlock {
+            param($Nonce)
+            if($null -eq $global:CngAleHostImageObservation -or $global:CngAleHostImageObservation.Nonce -cne $Nonce){throw 'ALE_LAUNCH_IMAGE_OBSERVATION_UNAVAILABLE'}
+            return $global:CngAleHostImageObservation
+        } -ErrorAction Stop
+        Assert-CngAleLaunchImageObservation $imageObservation $operation.Nonce $nativeHash $launch $imageObservation.WatchdogNativeIdentity
+        Write-CFA1HostNewJson (Join-Path $ControlRoot ($tag+'-launch-image-observation.json')) $imageObservation
+
         $clock=[Diagnostics.Stopwatch]::StartNew();$budget=45000L
         $done=$false;$earlyCoordinatorFailure=$false
         while($clock.ElapsedMilliseconds -lt $budget){
@@ -648,6 +690,7 @@ function Invoke-CFA1HostAction {
             throw $guestResult.PrimaryError
         }
         $opRaw=[IO.File]::ReadAllBytes((Join-Path $outputRoot 'watchdog-operation.json'));$opHash=Get-CFA1HostSha256 $opRaw
+        Assert-CngAleLaunchImageObservation $imageObservation $operation.Nonce $nativeHash $launch $evidence.WatchdogIdentity
         Assert-CFA1HostExperimentEvidence $decoded $operation $before $launch $opHash $evidence.CoordinatorExitCode $evidence $requestHash $sourceBinding
         $state.WatchdogCompletionVerified=$evidence.WatchdogExited
         if($operation.Mode -ceq 'LeaseExpiryWhileAlive'){
@@ -995,6 +1038,35 @@ function Assert-CngAleJsonNoDuplicateKeys {
         }
     }
 }
+function Assert-CngAleProcessImageIdentity {
+    param($Reported,$Native,$Expected=$null)
+    foreach($id in @($Reported,$Native,$Expected)){
+        if($null -eq $id){if($null -eq $Expected -and $null -ne $Reported -and $null -ne $Native){continue};throw 'ALE_IMAGE_IDENTITY_SHAPE'}
+        if(@($id.PSObject.Properties).Count -ne 3){throw 'ALE_IMAGE_IDENTITY_SHAPE'}
+        foreach($name in @('Pid','CreatedFileTime','ImagePath')){if(@($id.PSObject.Properties.Name) -cnotcontains $name){throw 'ALE_IMAGE_IDENTITY_SHAPE'}}
+        if(($id.Pid -isnot [int] -and $id.Pid -isnot [long]) -or $id.Pid -lt 1 -or $id.Pid -gt [int]::MaxValue -or $id.CreatedFileTime -isnot [string] -or $id.CreatedFileTime -cnotmatch '^[1-9][0-9]{0,19}$' -or $id.ImagePath -isnot [string]){throw 'ALE_IMAGE_IDENTITY_TYPE'}
+    }
+    $fixed='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+    if($Native.ImagePath -cne $fixed -or $Reported.ImagePath -cnotmatch '^[\x20-\x7e]+$' -or -not [string]::Equals($Reported.ImagePath,$fixed,[StringComparison]::OrdinalIgnoreCase)){throw 'ALE_IMAGE_PATH'}
+    if($Reported.Pid -cne $Native.Pid -or $Reported.CreatedFileTime -cne $Native.CreatedFileTime){throw 'ALE_IMAGE_PROCESS_BINDING'}
+    if($null -ne $Expected){foreach($name in @('Pid','CreatedFileTime','ImagePath')){if($Native.$name -cne $Expected.$name){throw 'ALE_IMAGE_EXPECTED_IDENTITY'}}}
+}
+
+function Assert-CngAleLaunchImageObservation {
+    param($Value,[string]$Nonce,[string]$NativeSha256,$Coordinator,$Watchdog)
+    $fields=@('Schema','Nonce','NativeLibrarySha256','CoordinatorMainModuleIdentity','CoordinatorNativeIdentity','WatchdogMainModuleIdentity','WatchdogNativeIdentity');$transport=@('PSComputerName','RunspaceId','PSShowComputerName')
+    foreach($name in @($Value.PSObject.Properties.Name)){if($name -cnotin ($fields+$transport)){throw 'ALE_IMAGE_OBSERVATION_FIELD'}}
+    foreach($name in $fields){if(@($Value.PSObject.Properties.Name) -cnotcontains $name){throw 'ALE_IMAGE_OBSERVATION_FIELD'}}
+    if(@($Value.PSObject.Properties.Name|Where-Object {$_ -cin $transport}).Count){
+        foreach($name in $transport){if(@($Value.PSObject.Properties.Name) -cnotcontains $name){throw 'ALE_IMAGE_TRANSPORT'}}
+        $runspace=[guid]::Empty
+        if($Value.PSComputerName -isnot [string] -or $Value.PSComputerName -cne 'CNG-A7-Disposable-Offline-20261028' -or ($Value.RunspaceId -isnot [guid] -and $Value.RunspaceId -isnot [string]) -or -not [guid]::TryParse([string]$Value.RunspaceId,[ref]$runspace) -or $runspace -eq [guid]::Empty -or $Value.PSShowComputerName -isnot [bool] -or -not $Value.PSShowComputerName){throw 'ALE_IMAGE_TRANSPORT'}
+    }
+    if($Value.Schema -isnot [string] -or $Value.Schema -cne 'CNG_AUDIT_LEASE_EXPIRY_V1_LAUNCH_IMAGE_OBSERVATION' -or $Value.Nonce -isnot [string] -or $Value.Nonce -cne $Nonce -or $Value.NativeLibrarySha256 -isnot [string] -or $Value.NativeLibrarySha256 -cnotmatch '^[A-F0-9]{64}$' -or $Value.NativeLibrarySha256 -cne $NativeSha256){throw 'ALE_IMAGE_OBSERVATION_BINDING'}
+    Assert-CngAleProcessImageIdentity $Value.CoordinatorMainModuleIdentity $Value.CoordinatorNativeIdentity $Coordinator
+    Assert-CngAleProcessImageIdentity $Value.WatchdogMainModuleIdentity $Value.WatchdogNativeIdentity $Watchdog
+}
+
 function Assert-CngAleRuntime {
     param($Runtime,$Coordinator,$Watchdog)
     Assert-CngAleProperties $Runtime @('WindowsVersion','PowerShellVersion','PSEdition','ImagePath','ImageBytes','ImageSha256','ImageFileVersion','CoordinatorIdentity','WatchdogIdentity') 'RUNTIME'
@@ -1212,6 +1284,9 @@ function Assert-CngAleRehearsalHostOriginals {
     }
     $binding=New-CngAleSourceBinding $hashes $Receipt.SourceBinding.HostModuleSha256 $prior.Payload
     if(($binding|ConvertTo-Json -Compress) -cne ($Receipt.SourceBinding|ConvertTo-Json -Compress)){throw 'ALE_REHEARSAL_CLOSURE_DIGEST'}
+    $imageObservation=Read-CngAleHostOriginalJson (Join-Path $Root ($Tag+'-launch-image-observation.json')) 8192
+    $parent=$Decoded['watchdog-operation.json'];$parent=[pscustomobject]@{Pid=$parent.ParentPid;CreatedFileTime=$parent.ParentCreatedFileTime;ImagePath=$parent.ParentImagePath}
+    Assert-CngAleLaunchImageObservation $imageObservation $Receipt.Nonce $Receipt.SourceBinding.NativeLibrarySha256 $parent $Decoded['watchdog-finished.json'].WatchdogIdentity
     $before=$Decoded['request.json'].ExpectedBefore
     $exportedBefore=Read-CngAleHostOriginalJson (Join-Path $Root ($Tag+'-policy-before.json')) 8192
     Assert-CFA1SameGuestBefore $exportedBefore $before

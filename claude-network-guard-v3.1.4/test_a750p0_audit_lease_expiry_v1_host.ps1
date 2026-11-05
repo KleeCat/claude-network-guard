@@ -64,6 +64,15 @@ function New-AleHostFixture {
     return [pscustomobject]@{Decoded=$decoded;Operation=[pscustomobject]@{Nonce=$Nonce;Mode=$Mode;ExpectedGuestSid=$op.ExpectedGuestSid;GuestStageRoot=$op.StageRoot;Payload=@($payload.ToArray())};Before=$op.Before;Launch=$launch;OpHash=$oph;Envelope=$env;RequestHash=$requestHash;SourceBinding=$binding}
 }
 function Admit-AleHostFixture {param($F);Assert-CFA1HostExperimentEvidence $F.Decoded $F.Operation $F.Before $F.Launch $F.OpHash $F.Envelope.CoordinatorExitCode $F.Envelope $F.RequestHash $F.SourceBinding}
+
+function New-AleHostImageObservation {
+    param($F)
+    $coordinator=Clone-Host $F.Launch;$watchdog=Clone-Host $F.Envelope.WatchdogIdentity
+    $coordinatorMain=Clone-Host $coordinator;$coordinatorMain.ImagePath='C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe'
+    $watchdogMain=Clone-Host $watchdog;$watchdogMain.ImagePath='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+    return [pscustomobject]@{Schema='CNG_AUDIT_LEASE_EXPIRY_V1_LAUNCH_IMAGE_OBSERVATION';Nonce=$F.Operation.Nonce;NativeLibrarySha256=$F.SourceBinding.NativeLibrarySha256;CoordinatorMainModuleIdentity=$coordinatorMain;CoordinatorNativeIdentity=$coordinator;WatchdogMainModuleIdentity=$watchdogMain;WatchdogNativeIdentity=$watchdog}
+}
+
 if($script:HostFixtureOnly){return}
 # Import only the actual nested data validators, never their remote blocks.
 $tok=$null;$err=$null;$hostAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'wfp_lab/A750P0-AUDIT-LEASE-EXPIRY-V1-HOST.ps1'),[ref]$tok,[ref]$err)
@@ -75,6 +84,46 @@ foreach($name in @('Assert-CngAleUploadName','Assert-CngAleStageEntries','Assert
 for($mask=0;$mask -lt 16;$mask++){
  $ready=Test-CngAleEvidencePublicationReady ([bool]($mask -band 1)) ([bool]($mask -band 2)) ([bool]($mask -band 4)) ([bool]($mask -band 8))
  Check-Host ($ready -eq ($mask -eq 15)) ('publication requires held death and both complete files: '+$mask)
+}
+$imageFunctions=@($hostAst.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Assert-CngAleProcessImageIdentity'},$true))
+Check-Host ($imageFunctions.Count -eq 2) 'both actual Guest and HOST image-binding definitions retained'
+foreach($imageFunction in $imageFunctions){
+ . ([scriptblock]::Create($imageFunction.Extent.Text))
+ $native=[pscustomobject]@{Pid=3928;CreatedFileTime='134383298213108732';ImagePath='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'}
+ $reported=Clone-Host $native;$reported.ImagePath='C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe'
+ Assert-CngAleProcessImageIdentity $reported $native $native;Check-Host $true '041 MainModule case variant joins strict native tuple'
+ Check-Host ($reported.ImagePath -cne $native.ImagePath) 'reported MainModule and native strings remain distinct raw values'
+ foreach($fault in @('Pid','Created','NativePid','NativeCreated','ExpectedPid','ExpectedCreated','ExpectedImage','Alias','Unc','Dot','Slash','WrongExe','TrailingDot','NativeCase','Unicode','Bool','String','Extra','Null')){
+  $r=Clone-Host $reported;$n=Clone-Host $native;$e=Clone-Host $native
+  switch($fault){
+   'Pid' {$r.Pid++};'Created' {$r.CreatedFileTime='134383298213108733'};'NativePid' {$n.Pid++};'NativeCreated' {$n.CreatedFileTime='134383298213108733'}
+   'ExpectedPid' {$e.Pid++};'ExpectedCreated' {$e.CreatedFileTime='134383298213108733'};'ExpectedImage' {$e.ImagePath='C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe'}
+   'Alias' {$r.ImagePath='C:\Windows\Sysnative\WindowsPowerShell\v1.0\powershell.exe'};'Unc' {$r.ImagePath='\\localhost\c$\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'}
+   'Dot' {$r.ImagePath='C:\Windows\System32\..\System32\WindowsPowerShell\v1.0\powershell.exe'};'Slash' {$r.ImagePath='C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'}
+   'WrongExe' {$r.ImagePath='C:\Windows\System32\WindowsPowerShell\v1.0\other.exe'};'TrailingDot' {$r.ImagePath+='.'};'NativeCase' {$n.ImagePath=$r.ImagePath}
+   'Unicode' {$r.ImagePath=$r.ImagePath.Replace('System32',([string][char]0x17f)+'ystem32')};'Bool' {$r.Pid=$true};'String' {$r.Pid=[string]$r.Pid};'Extra' {$r|Add-Member NoteProperty Extra 1};'Null' {$r=$null}
+  }
+  Reject-Host {Assert-CngAleProcessImageIdentity $r $n $e} ('image-binding rejects '+$fault)
+ }
+}
+$f=New-AleHostFixture;$image=New-AleHostImageObservation $f
+Assert-CngAleLaunchImageObservation $image $f.Operation.Nonce $f.SourceBinding.NativeLibrarySha256 $f.Launch $f.Envelope.WatchdogIdentity
+Check-Host $true 'immutable HOST image observation binds both native identities and source'
+
+$transportImage=Clone-Host $image
+$transportImage|Add-Member NoteProperty PSComputerName 'CNG-A7-Disposable-Offline-20261028';$transportImage|Add-Member NoteProperty RunspaceId ([guid]'12345678-1234-1234-1234-123456789abc');$transportImage|Add-Member NoteProperty PSShowComputerName $true
+Assert-CngAleLaunchImageObservation $transportImage $f.Operation.Nonce $f.SourceBinding.NativeLibrarySha256 $f.Launch $f.Envelope.WatchdogIdentity
+Check-Host $true 'raw remoting metadata retained after closed validation'
+foreach($fault in @('Computer','Runspace','Boolean','Missing')){
+ $bad=Clone-Host $transportImage
+ switch($fault){'Computer' {$bad.PSComputerName='OTHER'};'Runspace' {$bad.RunspaceId=[guid]::Empty};'Boolean' {$bad.PSShowComputerName=1};'Missing' {$bad.PSObject.Properties.Remove('RunspaceId')}}
+ Reject-Host {Assert-CngAleLaunchImageObservation $bad $f.Operation.Nonce $f.SourceBinding.NativeLibrarySha256 $f.Launch $f.Envelope.WatchdogIdentity} ('image transport '+$fault)
+}
+
+foreach($fault in @('Nonce','Source','Extra','Coordinator','Watchdog','MainModule')){
+ $bad=Clone-Host $image
+ switch($fault){'Nonce' {$bad.Nonce='f'*32};'Source' {$bad.NativeLibrarySha256='0'*64};'Extra' {$bad|Add-Member NoteProperty Extra 1};'Coordinator' {$bad.CoordinatorNativeIdentity.Pid++};'Watchdog' {$bad.WatchdogNativeIdentity.CreatedFileTime='134383298213108733'};'MainModule' {$bad.CoordinatorMainModuleIdentity.ImagePath='C:\Windows\other.exe'}}
+ Reject-Host {Assert-CngAleLaunchImageObservation $bad $f.Operation.Nonce $f.SourceBinding.NativeLibrarySha256 $f.Launch $f.Envelope.WatchdogIdentity} ('image observation '+$fault)
 }
 $f=New-AleHostFixture
 foreach($row in $f.Operation.Payload){Assert-CngAleUploadName $row.Name;Check-Host $true ('upload permits '+$row.Name)}
