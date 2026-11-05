@@ -1,0 +1,382 @@
+# Pure production-function and injected coordinator tests. Never query/write audit,
+# start a process, run the candidate, access a VM, or call a native process API.
+[CmdletBinding()]
+param([switch]$CompileOnlyRunner)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'wfp_lab/A750P0-CONNECTION-FAILURE-AUDIT-V1-GUEST.ps1')
+. (Join-Path $PSScriptRoot 'wfp_lab/A750P0-CONNECTION-FAILURE-AUDIT-V1-RUNNER.ps1')
+. (Join-Path $PSScriptRoot 'wfp_lab/A750P0-CONNECTION-FAILURE-AUDIT-V1-NATIVE.ps1')
+$script:Checks=0
+function Check-CFA1Guest {param([bool]$Value,[string]$Label);$script:Checks++;if(-not $Value){throw ('CHECK_FAILED:'+ $Label)}}
+function Throws-CFA1Guest {param([scriptblock]$Action,[string]$Label);$threw=$false;try{& $Action|Out-Null}catch{$threw=$true};Check-CFA1Guest $threw $Label}
+function New-TestCFA1Snapshot {
+    param([int]$Semantic=0,[int]$Raw=-1,[int]$Packet=1)
+    if($Raw -eq -1){$Raw=$Semantic}
+    return [pscustomobject][ordered]@{ConnectionGuid='0CCE9226-69AE-11D9-BED3-505054503030';ConnectionRaw=$Raw;ConnectionSemantic=$Semantic
+        PacketDropGuid='0CCE9225-69AE-11D9-BED3-505054503030';PacketDropRaw=$Packet;PacketDropSemantic=$Packet
+        EffectiveRaw=$Raw;EffectiveSemantic=$Semantic;UserSid='S-1-5-21-123-456-789-1001';CapturedUtc='2026-11-05T00:00:00.0000000Z'}
+}
+function New-TestCFA1Native {
+    $bytes=[Text.Encoding]::UTF8.GetBytes("A750P0_DIAGNOSTIC_V4_EVENT_WINDOW mode=partial count=10 valid=1 started_filetime=134382708677455926 finished_filetime=134382708743375276`r`n")
+    $raw=[pscustomobject]@{Complete=$true;Files=@([pscustomobject]@{Name='candidate.stdout.txt';State='Captured';Partial=$false;Truncated=$false
+        CapturedBytes=$bytes.Length;CapturedSha256=(Get-CFA1GuestSha256 $bytes);ContentBase64=[Convert]::ToBase64String($bytes)})}
+    return [pscustomobject]@{
+        V4=[pscustomobject]@{Command=[pscustomobject]@{ContainmentVerified=$true};PrimaryError=$null;CleanupErrors=@();RawTextEvidence=$raw;AuditPolicyChanged=$false}
+        Runner=[pscustomobject]@{Started=$true;ContainmentVerified=$true;WatchdogIdentityHeld=$true;WatchdogOutsideJobBeforeResume=$true
+            WatchdogOutsideJobAfterEmpty=$true;PrimaryError=$null;CleanupErrors=@();TimedOut=$false}
+    }
+}
+function New-TestCFA1Backend {
+    param([string]$Fault='', [int]$Original=0,[int]$Raw=-1)
+    $before=New-TestCFA1Snapshot $Original $Raw
+    $identity=[pscustomobject]@{Pid=120;CreatedFileTime='134382708666470393';ImagePath='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'}
+    $held=[pscustomobject]@{Nonce=('1'*32);OperationSha256=('A'*64);Identity=$identity}
+    $state=[pscustomobject]@{Fault=$Fault;Before=$before;Current=$before;Lease=($Original-bor 2);Events=(New-Object 'Collections.Generic.List[string]')
+        Queries=0;NativeCalls=0;NormalStop=$false;Cancel=$false;Held=$held;EnabledPersisted=$false;Restores=0
+        MutationIntent=$null;RestoreAllowSet=$null;SetCalls=0}
+    $backend=@{
+        Preflight={param($r);$state.Events.Add('preflight-compile');if($state.Fault -ceq 'Permission'){throw 'PRIVILEGE_DENIED'}}.GetNewClosure()
+        Query={
+            $state.Queries++;$state.Events.Add('query'+$state.Queries)
+            if($state.Fault -ceq 'BeforeChanged' -and $state.Queries -eq 1){return New-TestCFA1Snapshot 1}
+            if($state.Fault -ceq 'IndependentReadback' -and $state.Queries -eq 2){return New-TestCFA1Snapshot $state.Before.ConnectionSemantic}
+            if($state.Fault -ceq 'FinalQueryFailure' -and $state.Queries -ge 3){throw 'FINAL_QUERY_DENIED'}
+            return $state.Current
+        }.GetNewClosure()
+        StartWatchdog={param($r,$b,$lease);$state.Events.Add('watchdog-start');return $state.Held}.GetNewClosure()
+        WaitReceipt={param($kind,$h)
+            $state.Events.Add('receipt-'+$kind)
+            $receipt=[ordered]@{Schema=('CNG_CFA1_WATCHDOG_'+$kind+'_V1');Nonce=$h.Nonce;OperationSha256=$h.OperationSha256;WatchdogIdentity=$h.Identity}
+            if($kind -ceq 'PREPARED'){
+                if($state.Fault -ceq 'PreparedFailure'){throw 'WATCHDOG_PREPARE_FAILED'}
+                $receipt.Prepared=$true;$receipt.Before=$state.Before;$receipt.LeaseSemantic=$state.Lease
+                if($state.Fault -ceq 'PreparedBefore'){$receipt.Before=New-TestCFA1Snapshot 1}
+                if($state.Fault -ceq 'NonceMismatch'){$receipt.Nonce='2'*32}
+                if($state.Fault -ceq 'OperationMismatch'){$receipt.OperationSha256='B'*64}
+                if($state.Fault -ceq 'WatchdogIdentityMismatch'){$receipt.WatchdogIdentity=[pscustomobject]@{Pid=121;CreatedFileTime=$h.Identity.CreatedFileTime;ImagePath=$h.Identity.ImagePath}}
+            }elseif($kind -ceq 'ENABLED'){
+                if($state.Fault -ceq 'SetFalseChanged'){throw 'AUDIT_SET_FALSE_AFTER_CHANGE'}
+                if($state.Fault -ceq 'EnableReadbackFailure'){throw 'ENABLED_READBACK_FAILED'}
+                $receipt.Enabled=$true;$receipt.Changed=($state.Before.ConnectionSemantic -ne $state.Lease);$receipt.Snapshot=$state.Current
+                if($state.Fault -ceq 'EffectiveFailure'){$receipt.Snapshot=New-TestCFA1Snapshot $state.Lease;$receipt.Snapshot.EffectiveRaw=0;$receipt.Snapshot.EffectiveSemantic=0}
+                if($state.Fault -ceq 'EffectiveSuccessLost'){$receipt.Snapshot=New-TestCFA1Snapshot $state.Lease;$receipt.Snapshot.EffectiveRaw=2;$receipt.Snapshot.EffectiveSemantic=2}
+                if($state.Fault -ceq 'PacketDrift'){$receipt.Snapshot=New-TestCFA1Snapshot $state.Lease -Packet 3}
+            }else{
+                if($state.Fault -ceq 'WatchdogLoss'){throw 'WATCHDOG_DIED'}
+                if($state.Fault -ceq 'LeaseExpiry'){throw 'LEASE_EXPIRED_NATIVE_COMPLETION_UNVERIFIED'}
+                if($state.NormalStop -and $state.Fault -cnotin @('RestoreSetFailure','RestoreReadbackFailure','ExternalDrift')){$state.Current=$state.Before}
+                $receipt.Success=$state.NormalStop;$receipt.PolicyRestored=$state.NormalStop;$receipt.PacketDropUnchanged=$true
+                $receipt.NativeCompletion=$(if($state.NormalStop){'Verified'}else{'Unverified'});$receipt.PrimaryError=$null;$receipt.CleanupErrors=@();$receipt.FinalSnapshot=$state.Current
+                if($state.Fault -ceq 'RestoreQueryFailure'){$receipt.Success=$false;$receipt.PolicyRestored=$false;$receipt.PrimaryError='WATCHDOG_RESTORE_QUERY_DENIED'}
+                if($state.Fault -ceq 'FinishedIdentityMismatch'){$receipt.OperationSha256='B'*64}
+            }
+            return [pscustomobject]$receipt
+        }.GetNewClosure()
+        ReadMutationIntent={param($h);$state.Events.Add('read-mutation-intent');return $state.MutationIntent}.GetNewClosure()
+        WriteControl={param($kind,$h,$e)
+            $state.Events.Add('control-'+$kind)
+            if($kind -ceq 'ENABLE'){
+                if($state.Fault -ceq 'EnablePublicationFailureExternalLease'){
+                    $state.Current=New-TestCFA1Snapshot $state.Lease
+                    throw 'ENABLE_PUBLICATION_FAILED_BEFORE_WATCHDOG_INTENT'
+                }
+                if($state.Before.ConnectionSemantic -ne $state.Lease){
+                    $state.MutationIntent=[pscustomobject][ordered]@{Schema='CNG_CFA1_WATCHDOG_MUTATION_V1';Nonce=$h.Nonce
+                        OperationSha256=$h.OperationSha256;WatchdogIdentity=$h.Identity;MutationMayHaveHappened=$true;LeaseSemantic=$state.Lease}
+                }
+                $state.Current=New-TestCFA1Snapshot $state.Lease
+            }
+            if($kind -ceq 'STOP'){$state.NormalStop=$true}
+            if($kind -ceq 'CANCEL'){$state.Cancel=$true}
+        }.GetNewClosure()
+        WatchdogAlive={param($h);$state.Events.Add('watchdog-alive');return ($state.Fault -cne 'WatchdogLossBeforeNative')}.GetNewClosure()
+        PersistEnabled={param($s,$h);$state.Events.Add('persist-enabled');$state.EnabledPersisted=$true}.GetNewClosure()
+        AbruptExit={param($r,$h);$state.Events.Add('abrupt-exit');if(-not $state.EnabledPersisted){throw 'EXIT_BEFORE_DURABLE_SNAPSHOT'};throw 'SIMULATED_COORDINATOR_EXIT'}.GetNewClosure()
+        RunNative={param($h)
+            $state.Events.Add('native-run');$state.NativeCalls++
+            if($state.Fault -ceq 'NativeStartFailure'){throw 'NATIVE_CREATE_FAILED'}
+            $native=New-TestCFA1Native
+            if($state.Fault -ceq 'NativeHang'){$native.Runner.TimedOut=$true;$native.Runner.PrimaryError='CFA1_NATIVE_180000MS_TIMEOUT'}
+            if($state.Fault -ceq 'WatchdogLoss'){$native.Runner.PrimaryError='CFA1_WATCHDOG_LOST';$native.Runner.WatchdogOutsideJobAfterEmpty=$false}
+            if($state.Fault -ceq 'LeaseExpiry'){$native.Runner.PrimaryError='CFA1_CANCELLATION_OBSERVED';$native.Runner.TimedOut=$true}
+            if($state.Fault -ceq 'NativeOutsideFailure'){$native.Runner.WatchdogOutsideJobBeforeResume=$false}
+            if($state.Fault -ceq 'NativePrimaryAndCleanup'){$native.Runner.PrimaryError='NATIVE_PRIMARY';$native.Runner.CleanupErrors=@('NATIVE_CLEANUP')}
+            if($state.Fault -ceq 'NativeNotContained'){$native.Runner.ContainmentVerified=$false}
+            if($state.Fault -ceq 'RawMissing'){$native.V4.RawTextEvidence.Complete=$false}
+            return $native
+        }.GetNewClosure()
+        StopNative={param($h);$state.Events.Add('native-stop-reap');return ($state.Fault -cne 'NativeNotContained')}.GetNewClosure()
+        PersistNativeCompletion={param($h,$n);$state.Events.Add('persist-completion');return ('C'*64)}.GetNewClosure()
+        Restore={param($b,$lease,[bool]$allowSet)
+            $state.Events.Add('fallback-restore');$state.Restores++;$state.RestoreAllowSet=$allowSet
+            if(-not $state.Cancel){throw 'RESTORE_BEFORE_CANCEL'}
+            if($state.Events.IndexOf('native-stop-reap') -lt 0){throw 'RESTORE_BEFORE_NATIVE_STOP'}
+            if($lease -ne ($b.ConnectionSemantic-bor 2)){throw 'RESTORE_LEASE_WRONG'}
+            if($state.Fault -ceq 'RestoreQueryFailure'){throw 'FALLBACK_QUERY_DENIED'}
+            if($state.Fault -ceq 'RestoreSetFailure'){return [pscustomobject]@{PolicyRestored=$false;PacketDropUnchanged=$true;PrimaryError='RESTORE_SET_DENIED';CleanupErrors=@('RESTORE_CONFIRM_DENIED')}}
+            if($state.Fault -ceq 'RestorePrimaryAndCleanup'){return [pscustomobject]@{PolicyRestored=$false;PacketDropUnchanged=$true;PrimaryError='RESTORE_PRIMARY';CleanupErrors=@('RESTORE_CLEANUP')}}
+            if($state.Fault -ceq 'RestoreReadbackFailure'){return [pscustomobject]@{PolicyRestored=$false;PacketDropUnchanged=$true;PrimaryError='RESTORE_READBACK_FAILED';CleanupErrors=@()}}
+            if($state.Fault -ceq 'ExternalDrift'){$state.Current=New-TestCFA1Snapshot 3;return [pscustomobject]@{PolicyRestored=$false;PacketDropUnchanged=$true;PrimaryError='EXTERNAL_DRIFT';CleanupErrors=@()}}
+            $restoreState=$state
+            $query={return $restoreState.Current}.GetNewClosure()
+            $set={param($value);$restoreState.SetCalls++;$restoreState.Current=$restoreState.Before;return $true}.GetNewClosure()
+            return Restore-CFA1ConnectionPolicy -Before $b -LeaseSemantic $lease -AllowSet:$allowSet -Query $query -Set $set
+        }.GetNewClosure()
+        CloseWatchdog={param($h);$state.Events.Add('watchdog-close')}.GetNewClosure()
+        DeliveryWait={$state.Events.Add('delivery-wait')}.GetNewClosure()
+        ReadSecurity={param($w);$state.Events.Add('readonly-security');return [pscustomobject]@{Complete=($state.Fault -cne 'ReaderFailure');Records=@();NoBlockProved=$false;AuditPolicyChanged=$false}}.GetNewClosure()
+    }
+    $request=[pscustomobject]@{Nonce=('1'*32);Mode='Execute';ExpectedBefore=$before}
+    return [pscustomobject]@{State=$state;Backend=$backend;Request=$request}
+}
+function Invoke-TestCFA1Case {param([string]$Fault='',[int]$Original=0,[int]$Raw=-1);$case=New-TestCFA1Backend $Fault $Original $Raw;$r=Invoke-CFA1CoordinatorCore $case.Request $case.Backend;return [pscustomobject]@{Case=$case;Result=$r}}
+
+$ok=Invoke-TestCFA1Case
+Check-CFA1Guest $ok.Result.Success 'normal completion accepted as diagnostic only'
+Check-CFA1Guest $ok.Result.PolicyRestored 'normal policy independently restored'
+Check-CFA1Guest $ok.Result.PacketDropUnchanged 'PacketDrop preserved'
+Check-CFA1Guest ($ok.Case.State.NativeCalls -eq 1) 'frozen V4 invoked exactly once'
+Check-CFA1Guest ($ok.Result.Native.AuditPolicyChanged -eq $false) 'child audit claim retained false'
+Check-CFA1Guest ($ok.Result.AuditPolicyChangedByLease -eq $true) 'outer lease claim separate'
+Check-CFA1Guest (-not $ok.Result.ProcessIdentityProved -and -not $ok.Result.HardDeadlineProved -and -not $ok.Result.ProductionAuthorized) 'unsupported claims false'
+$events=$ok.Case.State.Events
+foreach($pair in @(@('preflight-compile','watchdog-start'),@('receipt-PREPARED','control-ENABLE'),@('receipt-ENABLED','query2'),@('query2','persist-enabled'),@('persist-enabled','native-run'),@('native-stop-reap','control-STOP'),@('receipt-FINISHED','delivery-wait'),@('delivery-wait','readonly-security'))){Check-CFA1Guest ($events.IndexOf($pair[0]) -lt $events.IndexOf($pair[1])) ('order '+($pair-join ' -> '))}
+Check-CFA1Guest ($ok.Result.Security5157.Records.Count -eq 0 -and -not $ok.Result.Security5157.NoBlockProved) 'zero records remain missing/inconclusive'
+foreach($semantic in 0..3){
+    $r=Invoke-TestCFA1Case '' $semantic
+    Check-CFA1Guest $r.Result.Success ('original semantic '+$semantic+' success')
+    Check-CFA1Guest ($r.Result.FinalSnapshot.ConnectionSemantic -eq $semantic) ('original semantic '+$semantic+' restored')
+    Check-CFA1Guest ($r.Result.EnabledSnapshot.ConnectionSemantic -eq ($semantic-bor 2)) ('preserve Success '+$semantic)
+    Check-CFA1Guest ($r.Result.AuditPolicyChangedByLease -eq (($semantic-band 2)-eq 0)) ('already Failure explicit '+$semantic)
+}
+$none=Invoke-TestCFA1Case '' 0 4
+Check-CFA1Guest $none.Result.Success 'raw NONE4 before accepted'
+Check-CFA1Guest ($none.Result.FinalSnapshot.ConnectionRaw -eq 4 -and $none.Result.FinalSnapshot.ConnectionSemantic -eq 0) 'raw and semantic distinct'
+$changed=New-TestCFA1Snapshot 0 0
+Assert-CFA1GuestRestoredSnapshot $changed (New-TestCFA1Snapshot 0 4)
+Check-CFA1Guest $true 'restored disabled raw representation can differ'
+foreach($fault in @('Permission','BeforeChanged','PreparedFailure','PreparedBefore','NonceMismatch','OperationMismatch','WatchdogIdentityMismatch')){
+    $r=Invoke-TestCFA1Case $fault
+    Check-CFA1Guest (-not $r.Result.Success) ($fault+' fails closed')
+    Check-CFA1Guest ($r.Case.State.NativeCalls -eq 0) ($fault+' no native')
+    Check-CFA1Guest (-not $r.Case.State.Events.Contains('control-ENABLE')) ($fault+' no enable before ready')
+}
+foreach($fault in @('SetFalseChanged','EnableReadbackFailure','IndependentReadback','EffectiveFailure','EffectiveSuccessLost','PacketDrift','WatchdogLossBeforeNative')){
+    $original=0;if($fault -ceq 'EffectiveSuccessLost'){$original=1}
+    $r=Invoke-TestCFA1Case $fault $original
+    Check-CFA1Guest (-not $r.Result.Success) ($fault+' fails closed')
+    Check-CFA1Guest ($r.Case.State.NativeCalls -eq 0) ($fault+' no V4 before independent readback')
+    Check-CFA1Guest $r.Result.PolicyRestored ($fault+' narrow fallback restoration')
+    Check-CFA1Guest ($r.Case.State.Events.IndexOf('control-CANCEL') -lt $r.Case.State.Events.IndexOf('fallback-restore')) ($fault+' cancel before restore')
+}
+foreach($fault in @('NativeStartFailure','NativeHang','WatchdogLoss','LeaseExpiry','NativeOutsideFailure','NativeNotContained','NativePrimaryAndCleanup','RawMissing','ReaderFailure','FinalQueryFailure','FinishedIdentityMismatch')){
+    $r=Invoke-TestCFA1Case $fault
+    Check-CFA1Guest (-not $r.Result.Success) ($fault+' diagnostic rejected')
+    Check-CFA1Guest ($r.Case.State.NativeCalls -eq 1) ($fault+' no native retry')
+    Check-CFA1Guest ($null -ne $r.Result.PrimaryError) ($fault+' primary retained')
+}
+$uncertain=Invoke-TestCFA1Case 'SetFalseChanged'
+Check-CFA1Guest ($uncertain.Result.AuditPolicyMutationMayHaveHappened -and $null -eq $uncertain.Result.AuditPolicyChangedByLease) 'failed Set cannot claim audit was unchanged'
+Check-CFA1Guest ($uncertain.Case.State.RestoreAllowSet -eq $true -and $uncertain.Case.State.SetCalls -eq 1 -and $uncertain.Result.PolicyRestored) 'durable own intent permits restoration after FALSE-but-changed enable'
+Check-CFA1Guest ($uncertain.Case.State.Events.IndexOf('read-mutation-intent') -lt $uncertain.Case.State.Events.IndexOf('fallback-restore')) 'fallback ownership checked before restoration'
+$unpublished=Invoke-TestCFA1Case 'EnablePublicationFailureExternalLease'
+Check-CFA1Guest ($unpublished.Result.PrimaryError -ceq 'ENABLE_PUBLICATION_FAILED_BEFORE_WATCHDOG_INTENT') 'ENABLE publication failure retained'
+Check-CFA1Guest (-not $unpublished.Result.Success -and -not $unpublished.Result.PolicyRestored) 'external matching lease cannot claim restoration after failed ENABLE publication'
+Check-CFA1Guest ($unpublished.Case.State.RestoreAllowSet -eq $false -and $unpublished.Case.State.SetCalls -eq 0) 'absent durable own intent forbids fallback Set'
+Check-CFA1Guest ($unpublished.Case.State.Current.ConnectionSemantic -eq 2 -and $unpublished.Case.State.NativeCalls -eq 0) 'external Failure policy preserved and no native launch'
+Check-CFA1Guest (($unpublished.Result.CleanupErrors -join '|').Contains('CFA1_RESTORE_LEASE_NOT_OWNED')) 'unowned matching lease retains restoration failure evidence'
+$already=Invoke-TestCFA1Case 'SetFalseChanged' 2
+Check-CFA1Guest ($already.Result.PolicyRestored -and $already.Case.State.RestoreAllowSet -eq $false -and $already.Case.State.SetCalls -eq 0) 'already original Failure policy verifies without intent or Set'
+foreach($fault in @('Schema','Nonce','OperationSha256','WatchdogPid','WatchdogCreated','WatchdogImage','IntentFalse','IntentString','LeaseWrong','LeaseString','LeaseBoolean','LeaseFraction','ExtraField','ReadFailure')){
+    $case=New-TestCFA1Backend 'SetFalseChanged';$mutationState=$case.State;$mutationFault=$fault
+    $case.Backend.ReadMutationIntent={param($h)
+        $mutationState.Events.Add('read-mutation-intent')
+        if($mutationFault -ceq 'ReadFailure'){throw 'MUTATION_READ_DENIED'}
+        $value=$mutationState.MutationIntent|ConvertTo-Json -Depth 8|ConvertFrom-Json
+        switch -CaseSensitive ($mutationFault){
+            'Schema' {$value.Schema='CNG_CFA1_COORDINATOR_ENABLED_V1'}
+            'Nonce' {$value.Nonce='2'*32}
+            'OperationSha256' {$value.OperationSha256='B'*64}
+            'WatchdogPid' {$value.WatchdogIdentity.Pid++}
+            'WatchdogCreated' {$value.WatchdogIdentity.CreatedFileTime='134382708666470394'}
+            'WatchdogImage' {$value.WatchdogIdentity.ImagePath='C:\Other.exe'}
+            'IntentFalse' {$value.MutationMayHaveHappened=$false}
+            'IntentString' {$value.MutationMayHaveHappened='true'}
+            'LeaseWrong' {$value.LeaseSemantic=3}
+            'LeaseString' {$value.LeaseSemantic='2'}
+            'LeaseBoolean' {$value.LeaseSemantic=$true}
+            'LeaseFraction' {$value.LeaseSemantic=2.5}
+            'ExtraField' {$value|Add-Member NoteProperty Unexpected 'drift'}
+        }
+        return $value
+    }.GetNewClosure()
+    $r=Invoke-CFA1CoordinatorCore $case.Request $case.Backend
+    Check-CFA1Guest (-not $r.Success -and -not $r.PolicyRestored) ('invalid mutation '+$fault+' remains failure')
+    Check-CFA1Guest ($case.State.RestoreAllowSet -eq $false -and $case.State.SetCalls -eq 0 -and $case.State.Current.ConnectionSemantic -eq 2) ('invalid mutation '+$fault+' cannot authorize Set')
+    Check-CFA1Guest (($r.CleanupErrors -join '|').Contains('MUTATION_INTENT:')) ('invalid mutation '+$fault+' diagnostic retained')
+}
+$dual=Invoke-TestCFA1Case 'NativePrimaryAndCleanup'
+Check-CFA1Guest ($dual.Result.PrimaryError -ceq 'NATIVE_PRIMARY') 'native primary preserved'
+Check-CFA1Guest (($dual.Result.CleanupErrors-join '|').Contains('NATIVE_CLEANUP')) 'native cleanup preserved with primary'
+foreach($fault in @('RestoreQueryFailure','RestoreSetFailure','RestoreReadbackFailure','ExternalDrift')){
+    $r=Invoke-TestCFA1Case $fault
+    Check-CFA1Guest (-not $r.Result.Success -and -not $r.Result.PolicyRestored) ($fault+' restoration unknown is failure')
+    Check-CFA1Guest ($r.Result.CleanupErrors.Count -gt 0) ($fault+' cleanup diagnostics retained')
+    Check-CFA1Guest ($r.Case.State.Events.IndexOf('native-stop-reap') -lt $r.Case.State.Events.IndexOf('fallback-restore')) ($fault+' stop/reap before fallback')
+}
+$dual=New-TestCFA1Backend 'RestorePrimaryAndCleanup'
+$dual.Backend.RunNative={param($h);throw 'NATIVE_PRIMARY'}
+$r=Invoke-CFA1CoordinatorCore $dual.Request $dual.Backend
+Check-CFA1Guest ($r.PrimaryError -ceq 'NATIVE_PRIMARY') 'primary survives restore primary and cleanup'
+Check-CFA1Guest (($r.CleanupErrors-join '|').Contains('RESTORE_PRIMARY') -and ($r.CleanupErrors-join '|').Contains('RESTORE_CLEANUP')) 'restore primary and cleanup separately retained'
+$rehearsal=New-TestCFA1Backend;$rehearsal.Request.Mode='RestoreRehearsal'
+$r=Invoke-CFA1CoordinatorCore $rehearsal.Request $rehearsal.Backend
+Check-CFA1Guest ($rehearsal.State.NativeCalls -eq 0) 'rehearsal no traffic or WFP'
+Check-CFA1Guest ($rehearsal.State.Events.IndexOf('persist-enabled') -lt $rehearsal.State.Events.IndexOf('abrupt-exit')) 'abrupt rehearsal exit after snapshot persisted'
+Check-CFA1Guest (-not $r.Success -and $r.PrimaryError -ceq 'SIMULATED_COORDINATOR_EXIT') 'mock exit return cannot claim rehearsal proof'
+
+# Actual parser and identity gates, independent of the injected protocol backend.
+$snapshot=New-TestCFA1Snapshot
+foreach($bad in @(-1,5,6,7,8)){$value=New-TestCFA1Snapshot;$value.ConnectionRaw=$bad;Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} ('reject unknown raw '+$bad)}
+$value=New-TestCFA1Snapshot;$value.ConnectionRaw=4;$value.ConnectionSemantic=2
+Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} 'NONE4 is semantic disabled'
+$value=New-TestCFA1Snapshot;$value.UserSid='other';Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} 'require SID'
+$value=New-TestCFA1Snapshot;$value.ConnectionGuid='0CCE9225-69AE-11D9-BED3-505054503030';Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} 'GUID binding'
+$value=New-TestCFA1Native;$window=Get-CFA1NativeActiveWindow $value.V4
+Check-CFA1Guest ($window.StartFileTime -ceq '134382708677455926' -and $window.EndFileTime -ceq '134382708743375276') 'reader window uses actual native Active FILETIME'
+$value.V4.RawTextEvidence.Files[0].CapturedSha256='D'*64
+Throws-CFA1Guest {Get-CFA1NativeActiveWindow $value.V4} 'raw window evidence hash required'
+$value=New-TestCFA1Native;$bytes=[Convert]::FromBase64String($value.V4.RawTextEvidence.Files[0].ContentBase64);$double=$bytes+$bytes
+$value.V4.RawTextEvidence.Files[0].ContentBase64=[Convert]::ToBase64String($double);$value.V4.RawTextEvidence.Files[0].CapturedBytes=$double.Length;$value.V4.RawTextEvidence.Files[0].CapturedSha256=Get-CFA1GuestSha256 $double
+Throws-CFA1Guest {Get-CFA1NativeActiveWindow $value.V4} 'duplicate actual window rejected'
+foreach($tuple in @(@('Execute','','',''),@('Execute','C:\bad',('a'*64),('1'*32)),@('RestoreRehearsal','C:\bad',('A'*64),'../bad'))){Throws-CFA1Guest {Invoke-CFA1Guest $tuple[0] $tuple[1] $tuple[2] $tuple[3]} 'typed entry rejects malformed inputs before IO'}
+
+# The real request validator freezes the old artifact rather than accepting
+# caller-selected source, binary, receipt or build identities.
+$frozen=[pscustomobject][ordered]@{
+    RequestRoot=(Join-Path $env:LOCALAPPDATA 'CNG-A750P0-Diagnostic-V4-Package-769cc1466dc44723b3f12b690139240e')
+    RequestSha256='6D8FE959CA4DCBE4A40ED7910F466114D777A9E32EF73544AEA2BD0D024053A1'
+    DriverSha256='D3C0CC9C4844EE6A52D9AB89EEA50991276E809CB983D3019808F46C3263F643'
+    BuildResultSha256='57E436ABC921D671411C4C43D34992B4DAB35D5797FDBDC185D2A58C975983F3'
+    ExeSha256='D15B4C64A36FA0AA02D78C3416471A88C37A34178750D37323C561310E72751C'
+    ReaderSha256='CE39C36D19855F9D85665CCBA215C6E04EBA1DBD3AC876F7C6891532E32DF79C'
+    StaticReceiptSha256='F9ECE5B2439D4F7834486E42669A0386BBE481CB27761634CE00C9D85BFC5892'
+}
+$request=[pscustomobject][ordered]@{Schema='CNG_CFA1_GUEST_REQUEST_V1';Nonce=('1'*32);Mode='Execute'
+    ExpectedGuestSid=$snapshot.UserSid;ExpectedBefore=$snapshot;NativeLibrarySha256=('A'*64);WatchdogSha256=('B'*64)
+    GuestScriptSha256=('C'*64);RunnerSha256=('D'*64);FrozenV4=$frozen}
+Assert-CFA1GuestRequest $request 'Execute' ('1'*32)
+Check-CFA1Guest $true 'exact frozen V4 request accepted without IO'
+foreach($field in @('RequestSha256','DriverSha256','BuildResultSha256','ExeSha256','ReaderSha256','StaticReceiptSha256')){
+    $saved=$frozen.$field;$frozen.$field='E'*64
+    Throws-CFA1Guest {Assert-CFA1GuestRequest $request 'Execute' ('1'*32)} ('reject changed frozen '+$field)
+    $frozen.$field=$saved
+}
+Throws-CFA1Guest {Assert-CFA1GuestRequest $request 'Execute' ('2'*32)} 'request nonce exactly bound'
+Throws-CFA1Guest {Assert-CFA1GuestRequest $request 'RestoreRehearsal' ('1'*32)} 'request mode exactly bound'
+$request.ExpectedGuestSid='S-1-5-21-999-1001';Throws-CFA1Guest {Assert-CFA1GuestRequest $request 'Execute' ('1'*32)} 'request before SID exactly bound';$request.ExpectedGuestSid=$snapshot.UserSid
+$request|Add-Member NoteProperty Unexpected 'command';Throws-CFA1Guest {Assert-CFA1GuestRequest $request 'Execute' ('1'*32)} 'request rejects arbitrary added command';$request.PSObject.Properties.Remove('Unexpected')
+$value=New-TestCFA1Snapshot;$value.CapturedUtc='not-a-time';Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} 'snapshot timestamp validated'
+$value=New-TestCFA1Snapshot;$value|Add-Member NoteProperty Unexpected 'drift';Throws-CFA1Guest {Assert-CFA1GuestSnapshot $value} 'snapshot rejects unknown fields'
+# Import from a nested function and then use the actual exported pure function
+# after that importer returns. This catches accidental function-local imports.
+function Test-CFA1NestedDefinitionImport {
+    $native=Join-Path $PSScriptRoot 'wfp_lab/A750P0-CONNECTION-FAILURE-AUDIT-V1-NATIVE.ps1'
+    Import-CFA1PinnedFunctions $native (Get-CFA1GuestSha256 ([IO.File]::ReadAllBytes($native)))
+}
+Test-CFA1NestedDefinitionImport
+Check-CFA1Guest ((Get-CFA1RestoreDecision -CurrentSemantic 2 -OriginalSemantic 0 -LeaseSemantic 2) -ceq 'RestoreLease') 'pinned nested import exports definitions to script scope'
+$driver=Join-Path $PSScriptRoot 'wfp_lab/A750P0-DIAGNOSTIC-V4-GUEST.ps1'
+Import-CFA1PinnedFunctions $driver $frozen.DriverSha256 -RenameV4Import
+Check-CFA1Guest ($null -ne (Get-Command Import-CFA1FrozenBuildLibrary -CommandType Function)) 'frozen import renamed without evaluating entry body'
+Check-CFA1Guest ((Get-Command Import-V4BuildLibrary -CommandType Function).Definition.Contains('Invoke-CFA1NativeRunner')) 'new runner dispatch preserved across frozen import'
+
+# Atomic publication and strict receipt parsing use a disposable local directory.
+$temp=Join-Path ([IO.Path]::GetTempPath()) ('cng-cfa1-pure-'+[Guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($temp)|Out-Null
+try{
+    $path=Join-Path $temp 'test.json';$hash=Write-CFA1GuestNewJson $path ([ordered]@{Value='complete'})
+    Check-CFA1Guest ((Get-CFA1GuestSha256 ([IO.File]::ReadAllBytes($path))) -ceq $hash) 'atomic JSON hash of published bytes'
+    Check-CFA1Guest (-not (Test-Path -LiteralPath ($path+'.pending'))) 'atomic pending removed after publish'
+    Throws-CFA1Guest {Write-CFA1GuestNewJson $path ([ordered]@{Value='overwrite'})} 'publication cannot overwrite existing identity'
+    $held=[pscustomobject]@{StageRoot=$temp;Nonce=('1'*32);OperationSha256=('A'*64);Identity=[pscustomobject]@{Pid=44;CreatedFileTime='123';ImagePath='C:\PowerShell.exe'}}
+    $receipt=[ordered]@{Schema='CNG_CFA1_WATCHDOG_PREPARED_V1';Nonce=$held.Nonce;OperationSha256=$held.OperationSha256;WatchdogIdentity=$held.Identity;Prepared=$true}
+    $null=Write-CFA1GuestNewJson (Join-Path $temp 'watchdog-prepared.json') $receipt
+    $read=Read-CFA1GuestReceipt 'PREPARED' $held;Check-CFA1Guest $read.Prepared 'actual bound receipt parser'
+    $held.OperationSha256='B'*64;Throws-CFA1Guest {Read-CFA1GuestReceipt 'PREPARED' $held} 'actual op hash mismatch rejected'
+    $held.OperationSha256='A'*64
+    Check-CFA1Guest ($null -eq (Read-CFA1GuestReceipt 'MUTATION' $held)) 'missing durable mutation returns no ownership evidence'
+    $mutation=[ordered]@{Schema='CNG_CFA1_WATCHDOG_MUTATION_V1';Nonce=$held.Nonce;OperationSha256=$held.OperationSha256
+        WatchdogIdentity=$held.Identity;MutationMayHaveHappened=$true;LeaseSemantic=2}
+    $null=Write-CFA1GuestNewJson (Join-Path $temp 'watchdog-mutation.json') $mutation
+    $read=Read-CFA1GuestReceipt 'MUTATION' $held
+    Assert-CFA1GuestMutationIntent $read $held (New-TestCFA1Snapshot)
+    Check-CFA1Guest $read.MutationMayHaveHappened 'actual durable mutation receipt binds held process and planned lease'
+    $held.Nonce='2'*32;Throws-CFA1Guest {Read-CFA1GuestReceipt 'MUTATION' $held} 'actual mutation receipt nonce mismatch rejected'
+}finally{[IO.Directory]::Delete($temp,$true)}
+
+# A delayed watchdog can still Set after its last parent/cancel observation.
+# Seeing original policy alone cannot establish recovery while that exact writer
+# is alive/unknown. This runs the real coordinator and shared restoration core.
+foreach($liveness in @('Alive','Dead','Unknown')){
+    $case=New-TestCFA1Backend
+    $caseState=$case.State;$savedWait=$case.Backend.WaitReceipt
+    $case.Backend.WaitReceipt={param($Kind,$Held)
+        if($Kind -ceq 'PREPARED'){return & $savedWait $Kind $Held}
+        throw ('SIMULATED_DELAYED_WATCHDOG:'+ $Kind)
+    }.GetNewClosure()
+    $case.Backend.WriteControl={param($Kind,$Held,$Evidence)
+        $caseState.Events.Add('control-'+$Kind)
+        if($Kind -ceq 'CANCEL'){$caseState.Cancel=$true}
+    }.GetNewClosure()
+    $case.Backend.ReadMutationIntent={param($Held);return $null}
+    $case.Backend.WatchdogAlive={param($Held)
+        if($liveness -ceq 'Unknown'){throw 'SIMULATED_HELD_QUERY_ERROR'}
+        return ($liveness -ceq 'Alive')
+    }.GetNewClosure()
+    $result=Invoke-CFA1CoordinatorCore $case.Request $case.Backend
+    Check-CFA1Guest (-not $result.Success -and $caseState.NativeCalls -eq 0 -and $caseState.SetCalls -eq 0) 'delayed watchdog never admits traffic or unowned writes'
+    Check-CFA1Guest $result.PolicyObservedOriginal 'query-only recovery retains exact original observation'
+    Check-CFA1Guest ($result.WatchdogCompletionVerified -eq ($liveness -ceq 'Dead')) ('held watchdog completion '+$liveness)
+    Check-CFA1Guest ($result.PolicyRestored -eq ($liveness -ceq 'Dead')) ('future writer excludes restored claim '+$liveness)
+}
+
+# Exercise the actual production callback factory and frozen-library dispatch
+# with safe mocks; this catches GetNewClosure/script-scope binding regressions.
+$script:FactoryTrace=New-Object 'Collections.Generic.List[string]'
+$script:FactoryNative=New-TestCFA1Native
+$script:CFA1ActiveRequest=[pscustomobject]@{FrozenV4=$frozen}
+$script:CFA1V4InvocationAttempted=$false;$script:CFA1NativeInvocationAttempted=$false;$script:CFA1LastRunner=$null
+function Assert-CFA1GuestGuard {param([string]$ExpectedGuestSid);$script:FactoryTrace.Add('guard')}
+function Test-CFA1RestoreCapability {$script:FactoryTrace.Add('restore-capability')}
+function Test-CFA1FrozenV4Preflight {param($r,[string]$root,$pins);$script:FactoryTrace.Add('preflight:'+ $root)}
+function Start-CFA1GuestWatchdog {param($r,$b,[int]$lease,[string]$root,$pins);$script:CFA1RunnerContext=[pscustomobject]@{Nonce=$r.Nonce;StageRoot=$root};$script:FactoryTrace.Add('start:'+ $root);return [pscustomobject]@{Nonce=$r.Nonce}}
+function Import-CFA1FrozenBuildLibrary {param([string]$Path);$script:FactoryTrace.Add('import-original')}
+function Invoke-CFA1NativeRunner {param($plan,[string]$cmd,[string]$environment,[int]$budget,$context);if($context.StageRoot -cne 'C:\PureFactory'){throw 'FACTORY_CONTEXT_SCOPE'};$script:FactoryTrace.Add('new-native-runner');return $script:FactoryNative.Runner}
+function Invoke-DiagnosticV4Guest {param($operation,$root,$hash,$nonce,$exe,$build);Import-V4BuildLibrary 'C:\PureFrozenLibrary.ps1';$null=Invoke-DiagnosticChildJob $null 'C:\PureCmd.exe' '' 180000;return $script:FactoryNative.V4}
+function Read-CFA1GuestReceipt {param([string]$Kind,$Held);$script:FactoryTrace.Add('read-receipt:'+ $Kind);return [pscustomobject]@{Kind=$Kind;Nonce=$Held.Nonce}}
+function Restore-CFA1ConnectionPolicy {param($Before,[int]$LeaseSemantic,[Parameter(Mandatory=$true)][bool]$AllowSet);return [pscustomobject]@{AllowSet=$AllowSet;LeaseSemantic=$LeaseSemantic}}
+$factory=New-CFA1GuestBackend 'C:\PureFactory' (New-Object 'Collections.Generic.List[object]')
+& $factory.Preflight $request
+$factoryHeld=& $factory.StartWatchdog $request $snapshot 2
+$factoryResult=& $factory.RunNative $factoryHeld
+Check-CFA1Guest ($script:FactoryTrace[0] -ceq 'guard' -and $script:FactoryTrace[1] -ceq 'restore-capability') 'production preflight callback resolves guarded functions'
+Check-CFA1Guest ($script:FactoryTrace.Contains('preflight:C:\PureFactory') -and $script:FactoryTrace.Contains('start:C:\PureFactory')) 'factory captures canonical root without local-scope loss'
+Check-CFA1Guest ($script:FactoryTrace.Contains('import-original') -and $script:FactoryTrace.Contains('new-native-runner')) 'frozen import dispatch calls new runner'
+Check-CFA1Guest ($factoryResult.Runner.ContainmentVerified -and $script:CFA1NativeInvocationAttempted) 'new runner result survives actual script-scope wrapper'
+Check-CFA1Guest ((& $factory.StopNative $factoryHeld) -eq $true) 'actual stop callback confirms synchronous reap result'
+Check-CFA1Guest ((& $factory.ReadMutationIntent $factoryHeld).Kind -ceq 'MUTATION' -and $script:FactoryTrace.Contains('read-receipt:MUTATION')) 'production mutation callback reads durable held receipt'
+Check-CFA1Guest ((& $factory.Restore $snapshot 2 $false).AllowSet -eq $false) 'production restore explicitly forwards denied ownership'
+Check-CFA1Guest ((& $factory.Restore $snapshot 2 $true).AllowSet -eq $true) 'production restore explicitly forwards validated ownership'
+Throws-CFA1Guest {& $factory.RunNative $factoryHeld} 'production V4 dispatch once-only latch'
+Throws-CFA1Guest {Invoke-DiagnosticChildJob $null 'C:\PureCmd.exe' '' 180000} 'production native dispatch once-only latch'
+
+if($CompileOnlyRunner){
+    # Compiles P/Invoke declarations only. None of the declared APIs are invoked.
+    Initialize-CFA1NativeRunner
+    Check-CFA1Guest ($null -ne ('Cng.ConnectionFailureAuditV1.NativeJob' -as [type])) 'new C# runner compiles without native execution'
+    $methods=@([Cng.ConnectionFailureAuditV1.NativeJob].GetMethods()|Where-Object {$_.Name -ceq 'Run'})
+    Check-CFA1Guest ($methods.Count -eq 1 -and $methods[0].GetParameters().Count -eq 14) 'typed runner binds held identity and operation'
+}
+Write-Output ('Connection Failure Audit V1 Guest pure checks: '+$script:Checks)

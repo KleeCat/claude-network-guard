@@ -11,6 +11,8 @@
 - [Supervisor异常退出首次实际样本](A750P0-COMMITTED-SUPERVISOR-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)已取得：一次终止准确held Supervisor97，保留Shared原始Pending0/worker元数据259和held Worker实际退出0；正常Job0、新final六键缺席，独立private Job哨兵在故障前、Job空时及final后存活，再private stop一次、exit0/own Job0。538数值字段及384 GUID字节完整重建通过；[CI #122](https://github.com/KleeCat/claude-network-guard/actions/runs/41858945292)十一个作业成功、WinPS5.1/7各347项、纯fixture2382项。准确构建013/运行014各单次正常完成，Off/0NIC/原内存恢复，有限样本与生产边界保留。
 - 地址入口实际exit3、**BEHAVIOR_MATCHED_INCONCLUSIVE**；上述三个故障入口各自取得有限清理样本，新增父级死亡结果见后。准确VM正常Off、0NIC，临时2GiB已逐项恢复原4GiB及其余设置，无应急断电或HOST网络/审计变更。[父级死亡首次实际样本](A750P0-COMMITTED-PARENT-DEATH-V1-FIRST-EXECUTION-RESULT-2026-11-05.md)已取得：held Parent96/Supervisor0/Worker0、不同observer Job0、新Outer final六键缺席及独立Sentinel存活收尾；tested Job明确不可查询，独占因果false。673数值字段及384 GUID字节完整重建，19项突变拒绝；[CI #128](https://github.com/KleeCat/claude-network-guard/actions/runs/41874092544)全12项通过，准确017构建/018实跑各单次正常完成；其他故障时序、任意无关进程安全、PID/OS硬期限及生产防泄漏仍需各自证据。生产**NO_GO**，PR **Draft**，main未合并。下方保留各历史时点。
 
+- 新增[仅来宾 Connection Failure 临时审计租约](A750P0-CONNECTION-FAILURE-AUDIT-V1-SCOPE-2026-11-05.md)源码准备：仅单个0CCE9226子类别Failure位、保留Success，Packet Drop只读；独立watchdog先准备再启用，持久化变更意图、条件恢复和HOST独立回读均已实现。WinPS5.1纯测试与Linux静态检查通过，完整HOST入口71个伪造场景/7836检查；仍待PS7源码门禁、无流量父级退出恢复演练及其后的单次旧V4实跑，不能据此声称实际恢复或新增5157归因。
+
 ## 历史状态（2026-11-04，第九次执行）：V4取得准确UDP事件tuple与停止后的空表样本
 
 - [第九次实际结果](A750P0-DIAGNOSTIC-V4-NINTH-EXECUTION-RESULT-2026-11-04.md)完成baseline / Active / recovered各十项，30条正常协议和诊断完整，严格匹配保持**28/30**。Active Target UDP4/UDP6仍recv10060失败，分别3015/3016ms；recovered十项成功，整体exit2、DIAGNOSTIC_FAILED_CONTAINED。
