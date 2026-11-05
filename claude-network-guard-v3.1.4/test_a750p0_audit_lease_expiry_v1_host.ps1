@@ -17,8 +17,11 @@ function Get-AleHostTestTempRoot {
     return [IO.Path]::GetTempPath()
 }
 function Check-Host {param([bool]$Value,[string]$Label);$script:HostChecks++;if(-not $Value){throw ('ALE_HOST_ASSERT:'+ $Label)}}
-function Reject-Host {param([scriptblock]$Action,[string]$Label);$script:HostChecks++;try{& $Action}catch{return};throw ('ALE_HOST_EXPECTED_REJECT:'+ $Label)}
-function Clone-Host {param($Value);return $Value|ConvertTo-Json -Depth 64 -Compress|ConvertFrom-CFA1Json}
+function Reject-Host {param([scriptblock]$Action,[string]$Label,[string]$Expected='');$script:HostChecks++;try{& $Action}catch{if($Expected -and $_.Exception.Message -cne $Expected){throw};return};throw ('ALE_HOST_EXPECTED_REJECT:'+ $Label)}
+# Clone typed fixture objects without changing their numeric widths. PS7 JSON
+# parsing turns even a small Int32 PID into Int64; the real WinPS5.1 recovery
+# operation deliberately requires the original Int32 coordinator PID.
+function Clone-Host {param($Value);return [Management.Automation.PSSerializer]::Deserialize([Management.Automation.PSSerializer]::Serialize($Value,64))}
 function New-AleHostFixture {
     param([string]$Mode='LeaseExpiryWhileAlive',[string]$Nonce=('a'*32))
     $op=New-TestOperation;$op.Nonce=$Nonce;$op.StageRoot='C:\Users\Kleecat\AppData\Local\CNG-Audit-Lease-Expiry-V1-'+$Nonce
@@ -83,10 +86,11 @@ Reject-Host {Assert-CngAleStageEntries @([pscustomobject]@{Name='request.json';P
 Assert-CngAleRecoveryIntent $f.Decoded['watchdog-operation.json'] $f.Decoded['watchdog-mutation.json'] $f.OpHash $f.Operation.Nonce $f.Operation.GuestStageRoot $f.Decoded['request.json'] $f.Before $f.Envelope.WatchdogIdentity $f.Launch
 Check-Host $true 'exact held durable intent owns only fixed lease'
 $opWithFreshTime=Clone-Host $f.Decoded['watchdog-operation.json'];$opWithFreshTime.Before.CapturedUtc='2026-11-05T00:00:00.0000001Z'
+Check-Host ($opWithFreshTime.ParentPid -is [int]) 'typed fixture clone retains Int32 coordinator PID on each test runtime'
 Assert-CngAleRecoveryIntent $opWithFreshTime $f.Decoded['watchdog-mutation.json'] $f.OpHash $f.Operation.Nonce $f.Operation.GuestStageRoot $f.Decoded['request.json'] $f.Before $f.Envelope.WatchdogIdentity $f.Launch
 Check-Host $true 'independent Guest baseline timestamp preserved without requiring HOST capture instant'
-foreach($fault in @('WrongIdentity','MissingField','UnknownField','WrongMode','WrongLease','NoHeld')){
- $f=New-AleHostFixture;$op=Clone-Host $f.Decoded['watchdog-operation.json'];$intent=Clone-Host $f.Decoded['watchdog-mutation.json'];$held=$f.Envelope.WatchdogIdentity
+foreach($fault in @('WrongIdentity','MissingField','UnknownField','WrongMode','WrongLease','NoHeld','WrongCoordinatorPid','WrongCoordinatorCreation','WrongCoordinatorImage','ParentPidLong','ParentPidBoolean')){
+ $f=New-AleHostFixture;$op=Clone-Host $f.Decoded['watchdog-operation.json'];$intent=Clone-Host $f.Decoded['watchdog-mutation.json'];$held=$f.Envelope.WatchdogIdentity;$expected=''
  switch($fault){
   'WrongIdentity' {$intent.WatchdogIdentity.Pid++}
   'MissingField' {$intent.PSObject.Properties.Remove('WatchdogIdentity')}
@@ -94,8 +98,14 @@ foreach($fault in @('WrongIdentity','MissingField','UnknownField','WrongMode','W
   'WrongMode' {$op.Mode='Traffic'}
   'WrongLease' {$op.LeaseMs=5001}
   'NoHeld' {$held=$null}
+  'WrongCoordinatorPid' {$op.ParentPid++}
+  'WrongCoordinatorCreation' {$op.ParentCreatedFileTime='134000000000000009'}
+  'WrongCoordinatorImage' {$op.ParentImagePath='C:\Windows\System32\WindowsPowerShell\v1.0\other.exe'}
+  'ParentPidLong' {$op.ParentPid=[long]$op.ParentPid}
+  'ParentPidBoolean' {$op.ParentPid=$true}
  }
- Reject-Host {Assert-CngAleRecoveryIntent $op $intent $f.OpHash $f.Operation.Nonce $f.Operation.GuestStageRoot $f.Decoded['request.json'] $f.Before $held $f.Launch} ('fallback ownership '+$fault)
+ if($fault -in @('WrongCoordinatorPid','WrongCoordinatorCreation','WrongCoordinatorImage','ParentPidLong','ParentPidBoolean')){$expected='ALE_RECOVERY_COORDINATOR_IDENTITY'}
+ Reject-Host {Assert-CngAleRecoveryIntent $op $intent $f.OpHash $f.Operation.Nonce $f.Operation.GuestStageRoot $f.Decoded['request.json'] $f.Before $held $f.Launch} ('fallback ownership '+$fault) $expected
 }
 foreach($mode in @('RestoreRehearsal','LeaseExpiryWhileAlive')){$f=New-AleHostFixture $mode;Admit-AleHostFixture $f;Check-Host $true ($mode+' distinct original disposition accepted')}
 foreach($fault in @('4999','ParentAliveFalse','Reason','Incomplete','MissingIntent','WrongNonce','WrongSource','WrongCreation','UnknownEvent','UnknownField','WrongHash','WrongExit','WrongRuntime','OtherMode','DuplicateReceipt','ExtraQuery','SetFalse','MissingCancel','AckBefore','NoHeldWd','UnknownRaw','CoreWindow','PreparedOrder','BeforeMirrorUtc','EnabledMirrorUtc','FinalMirrorUtc')){

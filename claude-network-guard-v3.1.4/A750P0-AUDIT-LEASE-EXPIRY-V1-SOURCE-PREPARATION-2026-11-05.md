@@ -36,4 +36,13 @@ sidecar逐项记录原核心 NowMs 返回、同轮 ParentAlive、变更意图持
 
 源码范围检查通过，46个历史文件的独立SHA256与原watchdog核心保持原字节。源码独立复核包含完整核心回调等价性、不同独立查询UTC、相同对象镜像、stage闭包、持久意图归属、原件缺失及publication readiness边界；纯测试不访问实际VM、审计、网络、broker或凭据。
 
-既有手动工作流增加3个纯检查作业，原15项保留，总计18项执行作业。新源码commit后的准确HEAD必须获得全部18项成功，才可排队同源码、全新nonce的RestoreRehearsal；目标样本还必须重放该演练全套原件并经过独立审核。本文源码准备阶段尚无该准确HEAD的CI或实际结果，不能沿用旧CI137作为通过证据。实际演练、目标结果及原始失败字段应另文归档。
+既有手动工作流增加3个纯检查作业，原15项保留，总计18项执行作业。新源码commit后的准确HEAD必须获得全部18项成功，才可排队同源码、全新nonce的RestoreRehearsal；目标样本还必须重放该演练全套原件并经过独立审核。首次准确HEAD的CI结果见下；旧CI137不能作为本入口通过证据。实际演练、目标结果及原始失败字段应另文归档。
+
+
+## 首次准确CI与PowerShell测试副本修正
+
+源码提交`711da064435ce702053f9a1818418b04bdfbafe2`对应[CI #138](https://github.com/KleeCat/claude-network-guard/actions/runs/41971808158)，十八作业中十七成功，只有新增PowerShell7纯检查失败。该作业watchdog38项、Guest63项通过，随后HOST模拟测试在`ALE_RECOVERY_COORDINATOR_IDENTITY`停止；Windows PowerShell5.1的完整新检查成功。
+
+独立复现确认测试的JSON深拷贝在PowerShell7将原`System.Int32` ParentPid变为`System.Int64`，而WinPS5.1仍保留Int32；PID值、创建身份与image均相同。生产恢复入口继续要求准确类型，不放宽guard。测试副本改为保留原.NET类型的序列化深拷贝，并显式验证错误PID、创建身份、image与整数类型仍被拒绝；修正后的HOST88项与HOST action1083项/23个FAKE场景已在本机WinPS5.1和官方校验的便携PowerShell7.6.9分别通过，RemoteBlocksExecuted与真实API计数均为0。新增六项断言覆盖类型保留正例及五项错误身份负例。新准确HEAD的完整十八项CI仍须另行成功。
+
+039已为原源码生成完整包并通过具体包只读复核，但没有排队或启动Guest。该包和原始失败CI保留原样。修正提交必须使用新动作及新nonce，并获得自己的全部十八项CI成功后，才可继续实际演练；不能将未执行039写成失败Guest样本或同源演练票据。
