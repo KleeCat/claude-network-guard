@@ -1581,3 +1581,58 @@ jobs:
         run: |
           git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'AUDIT_LEASE_EXPIRY_SOURCE_CHANGED' }
+
+  security5157-reader-diagnostic-v2-source-contract:
+    needs: static-contracts-and-approval-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify frozen sources and data-only reader export contracts
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a750p0_security5157_reader_diagnostic_v2_scope test_a750p0_security5157_reader_diagnostic_v2_evidence
+          python3 -B a750p0_security5157_reader_diagnostic_v2_scope.py --check-source
+      - name: Confirm tracked sources remain unchanged
+        if: always()
+        shell: bash
+        run: git diff --exit-code
+
+  security5157-reader-diagnostic-v2-windows-pure:
+    needs: security5157-reader-diagnostic-v2-source-contract
+    runs-on: windows-2022
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [powershell.exe, pwsh.exe]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run reader fake-backend checks without event VM or policy access
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location 'claude-network-guard-v3.1.4'
+          try {
+            $runner = '${{ matrix.runner }}'
+            foreach ($test in @(
+              'test_a750p0_security5157_reader_diagnostic_v2_guest.ps1',
+              'test_a750p0_security5157_reader_diagnostic_v2_host.ps1',
+              'test_a750p0_security5157_reader_diagnostic_v2_host_action.ps1'
+            )) {
+              & $runner -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $test
+              if ($LASTEXITCODE -ne 0) { throw "SECURITY5157_READER_V2_PURE_CHECK_FAILED:$test" }
+            }
+          } finally { Pop-Location }
+      - name: Confirm tracked sources remain unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'SECURITY5157_READER_V2_SOURCE_CHANGED' }

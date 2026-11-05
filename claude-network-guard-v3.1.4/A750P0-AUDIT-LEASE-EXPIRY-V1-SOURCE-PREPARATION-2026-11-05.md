@@ -78,3 +78,17 @@ Guest启动块不再dot-source磁盘Native脚本。它在保持文件pin期间�
 最终字节在WinPS5.1.26100.9711和便携PowerShell7.6.9分别通过HOST285项与HOST action1576项/31个FAKE场景。新增回归执行实际提取的上传、启动、取消和collector块，使用受限Process策略与惰性模拟声明验证：哈希/解析/reparse/缺失与重复initializer、initializer抛错、请求失败及Start-Process失败均保留主错误；文件pin保持，顶层语句和真实进程边界不执行，早期partial原件保留但不能接受。测试finally还原本进程策略环境；产品代码没有策略写入。
 
 根代理完整复核四文件差异，并完成17项不同的Python源码/证据检查与源码范围复核；重复导入的10项evidence测试不重复累计。两运行时三个改动PowerShell文件的AST均零错误。上述均为纯后端和定义边界验证，原043失败不改写；准确新提交仍需全部十八项CI成功及全新同源恢复演练、独立原件审核，随后才能准入五秒目标。
+
+
+## CI141与047启动超时
+
+准确源码`4d48128f0e99c833992cab0c826a47364060fa77`已通过[CI #141](https://github.com/KleeCat/claude-network-guard/actions/runs/41978431707)全部十八项。045仅在排队前RAM门槛被拒绝，未发布request或访问Guest；用户释放内存后使用全新047，仍在启动就绪阶段超时，未产生Guest策略快照、协调器或watchdog证据。[实际记录](A750P0-AUDIT-LEASE-EXPIRY-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)保留`PolicyObservedOriginal=false`、最终RecoverySuccess=false、正常Off及六项原内存恢复；150项独立边界核对结论为SAMPLE REJECTED。源码与约64.767秒耗时支持心跳等待阶段的推断，底层原因须由固定VM的只读日志诊断确认。047不生成同源票据，048未准备；之后取得的051/054是独立新样本，见下节。
+
+049有限HOST只读诊断确认heartbeat集成服务启用，固定时窗四个Hyper-V日志查询完成且0条，不能确定047原因。随后050独立启动诊断在10秒观察NoContact、30/60/90/120秒Ok，单次PSDirect只读查询成功，正常Off及六项内存恢复；两次缩略图均因字节长度检查失败，未获得图片。150项独立核对通过仅覆盖该次有限就绪与收尾。051此后按准确4d48128源码、全新nonce和独立具体包核对执行恢复演练，Root与独立原件重放均通过；050不作为审计演练接受票据。
+
+
+## 051恢复演练及054五秒目标的实际边界
+
+051为准确4d48128的同源ParentExited恢复演练：核心观察2410ms、coordinator exit73/watchdog exit0，原watchdog预期失败字段保留；Root完整重放和56项独立核对及六绑定summary核对通过。没有把该2410ms演练写成五秒自然到期。
+
+052仅发布前RAM门槛拒绝，没有request/Guest动作，不重试。用户释放内存后，全新054通过具体包审核、准确18项CI141和4977812 KiB即时RAM，单次执行LeaseExpiryWhileAlive；Root严格重放接受样本，核心58160→63187ms、观察5027ms。Coordinator仍活、没有STOP/CANCEL，策略0→2→0且PacketDrop0，HOST独立回读原策略；正常Off、六项内存还原、无cleanup或fallback Set。独立054基础59项及94项闭包核对、完整冻结validator/current+prior原件重放均通过；具体原件、接受字段及有限证明见[实际记录](A750P0-AUDIT-LEASE-EXPIRY-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)。没有运行Native实验入口、Probe、WFP操作或Security读取；冻结Native库中的审计及身份API确实在Guest使用，不提供OS硬期限或生产许可。
