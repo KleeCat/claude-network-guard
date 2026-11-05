@@ -1,6 +1,9 @@
-## 当前状态（2026-11-05，UTC+08）：取得审计恢复与UDP 5157样本，独立TCP工具构建受阻，生产仍NO_GO
+## 当前状态（2026-11-05，UTC+08）：独立TCP十二项行为匹配，5157读取失败，生产仍NO_GO
 
-- [独立TCP tuple诊断](A750P0-TCP-TUPLE-DIAGNOSTIC-V1-SOURCE-PREPARATION-2026-11-05.md)新增十二项TCP4/6计划，要求具体本地tuple及十项真实请求/ACK正控。[首轮实际构建记录](A750P0-TCP-TUPLE-DIAGNOSTIC-V1-FIRST-BUILD-RESULT-2026-11-05.md)：CI #136十五作业全部通过；Tools029已在准确零网卡Guest编译导出，但完整准入被内存收尾及传输格式检查阻止，尚无获准静态回执。030已单独恢复4GiB及全部六项内存原值，VM Off、零网卡；新Writer、恢复演练和十二项通信未执行。旧V4/CFA1保持冻结，进程身份、硬期限及生产证明仍false。
+- [独立TCP tuple诊断](A750P0-TCP-TUPLE-DIAGNOSTIC-V1-SOURCE-PREPARATION-2026-11-05.md)已完成[实际构建、恢复及首次通信](A750P0-TCP-TUPLE-AUDIT-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)。[CI #137](https://github.com/KleeCat/claude-network-guard/actions/runs/41958029583)在准确3ae547c上十五作业全部成功；Tools032、Writer025实际静态审核与同源036父级退出恢复演练通过，准确VM均正常Off并恢复六项内存原值。
+- 037实际baseline / Active / recovered各四项，**12/12行为匹配**；仅Active Target TCP4/6 invocation4/6为10013，其余十次request50/ACK50与唯一listener实际交换及具体tuple一致。两项具体本地端口49674/49676与唯一WFP drop的filter67500/67502、查询layer48/50、准确AppID和自身时窗匹配；WFP事件scope/PID证明仍缺失。
+- 原生exit3、**BEHAVIOR_MATCHED_INCONCLUSIVE**，初始/最终独立六键缺席，Active到缺席328ms；held listener正常exit0/Job空、无LISTEN，即时表仍有9条TIME_WAIT及1条LAST_ACK，released=false、没有drain。Guest审计0→2→0、PacketDrop0，HOST独立确认与正常Off/六项内存恢复完成，无应急关闭或清理错误。
+- 037整体仍为**FAILED_CLOSED**：恢复后首次Security5157 ReadEvent在447ms抛超时异常，Complete/Exhausted=false、Records=[]；冻结相关器对两项均为Unavailable/READER_UNAVAILABLE，不能写成完整零事件或Missing。038已对同一原窗口单次只读补读，首个ReadEvent仍在420ms抛超时异常，Complete/Exhausted=false；两项关联仍Unavailable，未重跑Native。Guest临时Process执行策略与六项原内存恢复，准确VM正常Off，无清理错误。026隔离预检失败原因UNKNOWN、034内存预检失败及[首轮构建失败](A750P0-TCP-TUPLE-DIAGNOSTIC-V1-FIRST-BUILD-RESULT-2026-11-05.md)全部保留；旧V4严格28/30、023的UDP5157样本及生产NO_GO不变。
 
 - [首次独立地址实验](A750P0-ADDRESS-DIAGNOSTIC-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)在准确零网卡 Guest 完成 baseline / Active / recovered 各四项，**12/12行为匹配**。保持TCP和7898，仅改变Target/NonTarget及127.0.0.1/.2；Active只有Target/.2返回SO_ERROR10013，其余11次完整request50/ACK50并匹配唯一receiver记录。
 - invocation5具有具体源127.0.0.1:49675，并和唯一既有classify-drop的filter67499、实际layer48、Target AppID、OUT/loopback、TCP、远端127.0.0.2:7898及自身时窗一致。scope仍未提供，事件无PID；不能把元数据匹配升级为进程创建身份归因。旧V4严格**28/30**及两项UDP10060保持。
