@@ -169,6 +169,67 @@ Assert-CngS5157V2HostPolicy (HPolicy);$script:HostCases++
 foreach($field in @('Restored','PersistentUnchanged','RestoreRequired')){$bad=HPolicy;$bad[$field]=$false;HReject {Assert-CngS5157V2HostPolicy $bad}}
 HCheck ((Get-CngS5157V2HostGuestDispatchScript).ToString() -like '*& $sourcePath -ExecuteFixedOperation*') 'original file entry path'
 HCheck ((Get-CngS5157V2HostGuestDispatchScript).ToString() -notmatch 'Set-ExecutionPolicy.*(CurrentUser|LocalMachine|MachinePolicy|UserPolicy)') 'no persistent policy writes'
+# Run the exact nested stage callback on ordinary temporary directories. The
+# Guest identity/byte guards stay outside this pure callback and run before it.
+& {
+    $dispatchAst=(Get-CngS5157V2HostGuestDispatchScript).Ast
+    foreach($name in @('Assert-DispatchAncestors','Initialize-DispatchSourceDirectory')){
+        $definitions=@($dispatchAst.FindAll({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name},$true))
+        HEqual $definitions.Count 1
+        . ([scriptblock]::Create($definitions[0].Extent.Text))
+    }
+    $temp=Join-Path ([IO.Path]::GetTempPath()) ('security5157-reader-v2-source-stage-pure-'+[guid]::NewGuid().ToString('N'))
+    $null=[IO.Directory]::CreateDirectory($temp)
+    $junctions=New-Object 'Collections.Generic.List[string]'
+    try{
+        $parent=Join-Path $temp 'missing-parent';$stage=Join-Path $parent ('stage-'+('a'*32))
+        Initialize-DispatchSourceDirectory $stage
+        HCheck ([IO.Directory]::Exists($parent)) 'missing shared parent created'
+        HCheck ([IO.Directory]::Exists($stage)) 'nonce source directory created'
+        HCheck ([IO.File]::Exists($stage+'.reservation')) 'nonce reservation retained'
+        HEqual ([IO.File]::ReadAllBytes($stage+'.reservation').Length) 0 'reservation remains empty'
+        $sentinel=Join-Path $parent 'shared-sentinel.txt';[IO.File]::WriteAllText($sentinel,'unchanged-shared-parent')
+        $second=Join-Path $parent ('stage-'+('b'*32));Initialize-DispatchSourceDirectory $second
+        HCheck ([IO.Directory]::Exists($second)) 'ordinary existing shared parent accepted'
+        HEqual ([IO.File]::ReadAllText($sentinel)) 'unchanged-shared-parent' 'existing shared content preserved'
+        $stageSentinel=Join-Path $stage 'nonce-sentinel.txt';[IO.File]::WriteAllText($stageSentinel,'unchanged-source')
+        HReject {Initialize-DispatchSourceDirectory $stage}
+        HEqual ([IO.File]::ReadAllText($stageSentinel)) 'unchanged-source' 'repeat does not overwrite source'
+        $fileParent=Join-Path $temp 'parent-file';[IO.File]::WriteAllText($fileParent,'parent-file-original')
+        $badStage=Join-Path $fileParent 'stage'
+        HReject {Initialize-DispatchSourceDirectory $badStage} 'PARENT_NOT_DIRECTORY'
+        HEqual ([IO.File]::ReadAllText($fileParent)) 'parent-file-original' 'parent file retained'
+        HCheck (-not [IO.File]::Exists($badStage+'.reservation')) 'parent file rejected before reservation'
+        $existing=Join-Path $parent 'existing-source';$null=[IO.Directory]::CreateDirectory($existing)
+        $existingSentinel=Join-Path $existing 'keep.txt';[IO.File]::WriteAllText($existingSentinel,'existing-source-original')
+        HReject {Initialize-DispatchSourceDirectory $existing} 'STAGE_EXISTS'
+        HCheck ([IO.File]::Exists($existing+'.reservation')) 'existing source burns a nonce reservation'
+        HEqual ([IO.File]::ReadAllText($existingSentinel)) 'existing-source-original' 'preexisting source retained'
+        HReject {Initialize-DispatchSourceDirectory $existing}
+        $reserved=Join-Path $parent 'reserved-source';[IO.File]::WriteAllText($reserved+'.reservation','previous-reservation')
+        HReject {Initialize-DispatchSourceDirectory $reserved}
+        HEqual ([IO.File]::ReadAllText($reserved+'.reservation')) 'previous-reservation' 'reservation bytes retained'
+        HCheck (-not [IO.Directory]::Exists($reserved)) 'reservation conflict prevents source directory'
+        $sourceFile=Join-Path $parent 'source-file';[IO.File]::WriteAllText($sourceFile,'source-file-original')
+        HReject {Initialize-DispatchSourceDirectory $sourceFile} 'STAGE_EXISTS'
+        HEqual ([IO.File]::ReadAllText($sourceFile)) 'source-file-original' 'preexisting source file retained'
+        $target=Join-Path $temp 'junction-target';$null=[IO.Directory]::CreateDirectory($target)
+        $link=Join-Path $temp 'parent-junction';$null=New-Item -ItemType Junction -Path $link -Target $target -ErrorAction Stop;$junctions.Add($link)
+        $linkedStage=Join-Path $link 'stage'
+        HReject {Initialize-DispatchSourceDirectory $linkedStage} 'REPARSE'
+        HCheck (-not [IO.File]::Exists((Join-Path $target 'stage.reservation'))) 'junction parent rejected before reservation'
+        HCheck (-not [IO.Directory]::Exists((Join-Path $target 'stage'))) 'junction parent target unchanged'
+        $underLink=Join-Path (Join-Path $link 'missing-child') 'stage'
+        HReject {Initialize-DispatchSourceDirectory $underLink} 'REPARSE'
+        HCheck (-not [IO.Directory]::Exists((Join-Path $target 'missing-child'))) 'reparse ancestor rejected before parent creation'
+        $stageLink=Join-Path $parent 'source-junction';$null=New-Item -ItemType Junction -Path $stageLink -Target $target -ErrorAction Stop;$junctions.Add($stageLink)
+        HReject {Initialize-DispatchSourceDirectory $stageLink} 'REPARSE'
+        HCheck (-not [IO.File]::Exists($stageLink+'.reservation')) 'reparse source rejected before reservation'
+    }finally{
+        foreach($junction in $junctions){[IO.Directory]::Delete($junction)}
+        [IO.Directory]::Delete($temp,$true)
+    }
+}
 # Execute the actual Windows shutdown callbacks with command fakes. An Off VM
 # must not hide a Failed/Stopped job or a Receive-Job error.
 & {

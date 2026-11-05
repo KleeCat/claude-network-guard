@@ -1,8 +1,8 @@
-## 当前状态（2026-11-05，UTC+08）：审计租约5027ms有限样本通过，5157读取待诊断，生产仍NO_GO
+## 当前状态（2026-11-05，UTC+08）：审计租约有限样本通过，5157 V2首次暂存失败已保留，生产仍NO_GO
 
 - [051恢复演练与054租约到期目标](A750P0-AUDIT-LEASE-EXPIRY-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)的Root严格原件重放通过：准确4d48128及CI141十八项、同源051父级退出演练后，054在协调器仍存活、无STOP/CANCEL时观察租约核心58160→63187ms（5027ms），Guest Connection/effective0→2→0、PacketDrop0，HOST独立回读原策略。协调器/watchdog均exit0、正常Off零NIC、六项内存恢复，无清理错误或额外fallback Set。054独立基础59项及94项闭包核对、完整原件重放均通过；有限样本不证明OS硬期限或生产安全。052仅发布前RAM准入拒绝，无Guest动作，未重试。
 
-- 新[Security5157 V2只读诊断](A750P0-SECURITY5157-READER-DIAGNOSTIC-V2-SOURCE-PREPARATION-2026-11-05.md)已完成独立源码与helper复核，只读原037准确历史窗口，保存Guest XML/metadata字节及两层原始返回。44源码scope、完整phase校验、HOST关机job失败处理及UTC/RAM准入边界均有纯反例验证；完整与不完整诊断分别保留，必须再用Python校验实际envelope。目前尚无V2实际读取，21项准确新HEAD CI待运行。
+- 新[Security5157 V2只读诊断](A750P0-SECURITY5157-READER-DIAGNOSTIC-V2-SOURCE-PREPARATION-2026-11-05.md)的[CI #142](https://github.com/KleeCat/claude-network-guard/actions/runs/41986009187)在准确d17adcf的21项全部成功。[首次实际056](A750P0-SECURITY5157-READER-DIAGNOSTIC-V2-FIRST-ACTUAL-RESULT-2026-11-05.md)在Guest源码暂存时因C:\CDKTemp父目录缺失被拒绝，尚未进入策略事务或reader；外层原始dispatch和三层错误完整保留，没有inner export/XML/metadata或accepted summary。独立原件复核确认拒绝及正常Off、零NIC、六项内存恢复、无清理错误。055仅RAM发布前拒绝，没有Guest动作。父目录准备修复已通过双Shell各216项HOST/289项编排及Root scope检查，新增29项实际目录/junction断言；独立源码复核已通过，仍待新提交21项CI及新编号实际读取。旧056及037/038不改写为成功，实际envelope仍必须由固定Python校验。
 
 - 历史[047恢复演练被拒绝](A750P0-AUDIT-LEASE-EXPIRY-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)：准确4d48128的[CI #141](https://github.com/KleeCat/claude-network-guard/actions/runs/41978431707)十八项通过后，在Guest启动就绪前条件等待超时。没有Guest策略快照、协调器或watchdog原件；`PolicyObservedOriginal=false`、RecoverySuccess=false，准确VM正常Off、零网卡及六项原内存恢复保留。045仅在发布前RAM准入失败，047没有自动重试；048未准备。心跳等待定位仍是推断；049有限日志未确定原因，050单次启动/查询成功但两次缩略图失败，051/054是之后独立取得的新样本。
 

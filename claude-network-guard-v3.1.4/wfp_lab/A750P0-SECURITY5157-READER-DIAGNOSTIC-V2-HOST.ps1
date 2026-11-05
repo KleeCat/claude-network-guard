@@ -539,6 +539,26 @@ function Get-CngS5157V2HostGuestDispatchScript {
             $cursor=$Path
             while($cursor){if(Test-Path -LiteralPath $cursor){if(((Get-Item -LiteralPath $cursor -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'S5157_GUEST_SOURCE_REPARSE'}};$next=[IO.Path]::GetDirectoryName($cursor);if($next -ceq $cursor){break};$cursor=$next}
         }
+        function Initialize-DispatchSourceDirectory {
+            param([string]$Root)
+            $parent=[IO.Path]::GetDirectoryName($Root)
+            # A fresh Guest may not have CDKTemp. Validate ancestors before and
+            # after creating only the shared parent, then burn this nonce once.
+            Assert-DispatchAncestors $Root
+            if(Test-Path -LiteralPath $parent){
+                if(-not (Get-Item -LiteralPath $parent -Force -ErrorAction Stop).PSIsContainer){throw 'S5157_GUEST_SOURCE_PARENT_NOT_DIRECTORY'}
+            }
+            $null=[IO.Directory]::CreateDirectory($parent)
+            Assert-DispatchAncestors $Root
+            if(-not (Get-Item -LiteralPath $parent -Force -ErrorAction Stop).PSIsContainer){throw 'S5157_GUEST_SOURCE_PARENT_NOT_DIRECTORY'}
+            $reservation=[IO.File]::Open($Root+'.reservation',[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+            try{
+                if(Test-Path -LiteralPath $Root){throw 'S5157_GUEST_SOURCE_STAGE_EXISTS'}
+                $null=[IO.Directory]::CreateDirectory($Root)
+                Assert-DispatchAncestors $Root
+                if(-not (Get-Item -LiteralPath $Root -Force -ErrorAction Stop).PSIsContainer){throw 'S5157_GUEST_SOURCE_STAGE_NOT_DIRECTORY'}
+            }finally{$reservation.Dispose()}
+        }
         function Write-DispatchBytes([string]$Path,[byte[]]$Bytes){
             $stream=[IO.File]::Open($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
             try{$stream.Write($Bytes,0,$Bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
@@ -559,9 +579,7 @@ function Get-CngS5157V2HostGuestDispatchScript {
             if($sourceBytes.Length -ne $SourceLength -or (Get-DispatchHash $sourceBytes) -cne $SourceHash -or $requestBytes.Length -lt 1 -or $requestBytes.Length -gt 8192){throw 'S5157_GUEST_UPLOAD_BYTES'}
             $utf=New-Object Text.UTF8Encoding($false,$true);$requestText=$utf.GetString($requestBytes)
             $root='C:\CDKTemp\CNG-Security5157-Reader-V2-'+$Nonce+'-source'
-            Assert-DispatchAncestors $root
-            $reservation=[IO.File]::Open($root+'.reservation',[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
-            try{if(Test-Path -LiteralPath $root){throw 'S5157_GUEST_SOURCE_STAGE_EXISTS'};$null=[IO.Directory]::CreateDirectory($root);Assert-DispatchAncestors $root}finally{$reservation.Dispose()}
+            Initialize-DispatchSourceDirectory $root
             $sourcePath=Join-Path $root 'A750P0-SECURITY5157-READER-DIAGNOSTIC-V2-GUEST.ps1';$requestPath=Join-Path $root 'request.json'
             Write-DispatchBytes $sourcePath $sourceBytes;Write-DispatchBytes $requestPath $requestBytes
             $sourcePin=[IO.File]::Open($sourcePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)

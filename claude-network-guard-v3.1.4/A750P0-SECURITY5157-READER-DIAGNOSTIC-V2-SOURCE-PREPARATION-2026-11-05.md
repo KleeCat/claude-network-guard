@@ -1,6 +1,6 @@
 # Security5157 V2：固定历史窗口的独立只读诊断准备
 
-2026-11-05。本入口仅为解决独立TCP实验037及后续只读038的首次ReadEvent异常提供另一份诊断。当前为源码和纯后端准备，尚未进行V2实际读取。旧037/038、原reader、相关器和既有判定全部保留；生产NO_GO、PR Draft、main未合并。
+2026-11-05。本入口仅为解决独立TCP实验037及后续只读038的首次ReadEvent异常提供另一份诊断。准确d17adcf的21项CI通过后，首次实际056在Guest源码暂存时因缺少父目录失败，尚未进入reader；[原始失败及收尾记录](A750P0-SECURITY5157-READER-DIAGNOSTIC-V2-FIRST-ACTUAL-RESULT-2026-11-05.md)已保留。当前新增父目录准备修复，仍须新提交CI和独立新动作验证。旧037/038、原reader、相关器和既有判定全部保留；生产NO_GO、PR Draft、main未合并。
 
 ## 原始问题与新窗口
 
@@ -35,16 +35,22 @@ Guest事务保留原Process、effective、环境变量及MachinePolicy/UserPolic
 | 新实现 | Bytes | SHA256 |
 |---|---:|---|
 | Guest | 28619 | `8589DC80DA007F625C46B5EAD9FFB8F5C85601A80FBA7777191D86B51EA2AD9E` |
-| HOST，含shutdown job修正 | 69716 | `E0377C7ABB02C9DB51C4E59D0ADD13BA37D462F4942F37F7961A35D3EC28385A` |
+| HOST，含shutdown job及Guest父目录准备修正 | 70735 | `6BFB8E1E427789B3D200D32775726D0AA0CB02E64EC151FBE6B37C1238A37BBC` |
 | Python独立字节校验器 | 25695 | `FD6CF44ADF75741EEC67866A2B087595EF6CC74DFF61D7EFABCCD79D5F29E3CB` |
-| 新source scope | 27369 | `9229272B18926B4D0171F559FEDD76423CDE1A17DC644DE27F1693BC7B7FFDAD` |
+| 新source scope，已刷新本次HOST/test pin | 27369 | `514246BF113F11F1A3D884C9D9F8EDDDCFCC4E028124A54B3AE37EFE8B2C0DA4` |
 | 新source scope测试 | 17362 | `A8CD9D9B54E0864BCC9CA5454E83602800B94AC75AC81EB6E257862D17BD4330` |
 
-Guest纯断言在WinPS5.1与PowerShell7.6.9各190项通过；HOST数据/策略检查各187项、实际编排FAKE各289项通过，真实OS API调用数均0。Python为26个不同测试方法，分别对两运行时保存的假封装26项通过，无skip；不能累计为52个不同方法。完整phase修复另有18个拒绝子例、14个不完整证据正例，原独立15项mutant重放全部符合预期。实际HOST shutdown callbacks的独立AST反例重放中，两个Completed正常、四个Failed/Stopped拒绝且保留reason和pending job。
+Guest纯断言在WinPS5.1与PowerShell7.6.9各190项通过；HOST数据/策略/目录检查各216项、实际编排FAKE各289项通过，禁止的VM、EventLog、策略等API调用数均0；新增目录检查实际进行了临时文件IO及测试junction操作。Python为26个不同测试方法，分别对两运行时保存的假封装26项通过，无skip；不能累计为52个不同方法。完整phase修复另有18个拒绝子例、14个不完整证据正例，原独立15项mutant重放全部符合预期。实际HOST shutdown callbacks的独立AST反例重放中，两个Completed正常、四个Failed/Stopped拒绝且保留reason和pending job。
 
 原reader仍为17701 bytes / `CE39C36D19855F9D85665CCBA215C6E04EBA1DBD3AC876F7C6891532E32DF79C`；冻结相关器仍为19116 bytes / `BE6C00C9E49185E6ABDB141322EF407DC552742212DA62B78C0F3BE455DF2FE7`。新source scope有44项唯一产品相对路径，含35项字面量冻结旧runtime/scope、3项新runtime、4项纯测试及scope/test自身；外层来源清单另行固定scope/test及workflow字节，避免递归自哈希。31个不同scope测试方法通过，显式检查findings为空，默认不读取源码且passed=false。
 
-完整独立源码审查结论为`SOURCE_REVIEW_AND_PURE_SCOPE_PASS`。报告位于`\\wsl.localhost\Ubuntu-24.04\tmp\security5157-v2-source-scope-review-final.md`及相同前缀JSON/pins文件，覆盖最终九个新源码和测试文件。独立审查不提供实际Guest读取或HOST回收证明。HOST XML解析与Python严格验证并非逐项等价；实际回收必须对返回的原始envelope执行固定Python `validate_export`，不能单独采用HOST的ReaderComplete。准确新提交的21项CI尚未运行，当前没有V2实际动作ID或接受结果。
+d17adcf初版的完整独立源码审查结论为`SOURCE_REVIEW_AND_PURE_SCOPE_PASS`。报告位于`\\wsl.localhost\Ubuntu-24.04\tmp\security5157-v2-source-scope-review-final.md`及相同前缀JSON/pins文件，覆盖该初版的九个新源码和测试文件；本次HOST、testHOST及scope pin修复需新增独立复核。独立审查不提供实际Guest读取或HOST回收证明。HOST XML解析与Python严格验证并非逐项等价；实际回收必须对返回的原始envelope执行固定Python `validate_export`，不能单独采用HOST的ReaderComplete。准确d17adcf的[CI #142](https://github.com/KleeCat/claude-network-guard/actions/runs/41986009187)21项全部通过，055仅RAM准入拒绝；056实际入口在reader前失败，仍无已接受的V2诊断。父目录修复后的准确新提交必须另行通过21项CI。
+
+## 056之后的父目录修复
+
+056原始外层dispatch在创建源码reservation时报告路径部分缺失，RawJson与ProcessExecutionPolicy为null；独立原件核对确认尚未进入reader，旧056保持REJECTED。当前HOST新增目录准备callback，只在Guest事实和上传字节校验之后创建并回读普通父目录，前后拒绝reparse祖先，然后继续原CreateNew nonce语义。已有父目录、源码和reservation均不覆盖或删除。实际callback的29项新增临时目录/Windows junction断言及双Shell各216项HOST、289项编排均通过。
+
+新source scope只刷新HOST/testHOST的两个字面量pin，其他来源及算法未变。Root的57个不同Python方法为56项通过、1项未设置保存fixture的可选skip，scope findings为空；Guest/Python本次未改。另存新的实际校验器副本，仅替换HOST及scope两个已审hash，旧BA5原件保留。独立源码/集成复核已通过`PASS_STAGE_PARENT_SOURCE_FIX_REVIEW`：44源码比对仅HOST、testHOST和scope改变，35冻结来源及workflow逐字不变，scope两处pin与新inspector两处pin差异独立重算一致。审核者另在两种PowerShell各完成相同七个真实临时目录场景；junction仅审查源码及实现者日志，没有声称独立重跑。报告`\\wsl.localhost\Ubuntu-24.04\tmp\security5157-v2-stage-parent-independent-source-phase.md`5465 bytes / `28F76F2EA7544BD2E2CF76F77DE0340F81093DE2A8FE0BAF0AE6BA0EFE7BED22`，机读6791 bytes / `A57B392A6FA895B808EDE325979C2094A6A923EFB1D591D9EA817D2E940CBB02`。修复后实际结果尚未取得，必须使用新action、nonce和准确新提交CI；不重试056。
 
 ## 外部准入工具与独立反例
 
@@ -58,6 +64,6 @@ prepare默认只读，显式开关独占创建保留reservation及八份输入�
 
 ## 后续准入与有限解释
 
-既有手动工作流将保留原18项，增加V2 source contract和两个PowerShell运行时纯检查，共21项。只有准确新HEAD全部成功，原件和来源闭包重放通过、具体包独立复核通过、broker/RAM和一次发布门槛均满足后，Root才能准备并执行全新动作及nonce。实际HOST原件、独立Python校验、恢复和独立原件审核仍是额外门槛。
+既有手动工作流已保留原18项，并增加V2 source contract和两个PowerShell运行时纯检查，共21项。只有准确新HEAD全部成功，原件和来源闭包重放通过、具体包独立复核通过、broker/RAM和一次发布门槛均满足后，Root才能准备并执行全新动作及nonce。实际HOST原件、独立Python校验、恢复和独立原件审核仍是额外门槛。
 
 新结果只能描述较晚读取原历史窗口的有限观察，不改写037/038。没有V1 schema投影、没有调用旧相关器，也没有进程创建身份、scope、no-block、独立Guest磁盘身份、硬期限或生产结论。任何记录完整性、来源、策略恢复或HOST收尾错误均不能提升为完整空窗或Missing。
