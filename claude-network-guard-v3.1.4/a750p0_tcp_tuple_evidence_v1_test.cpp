@@ -83,7 +83,7 @@ std::unique_ptr<d::DetailedEventObservation> Events(const ex::Report& report) {
         e.direction=0x3901;e.timestamp=report.phases[1].records[invocation-4].started_utc+300000;e.filter_id=i?104:102;e.layer_id=i?50:48;e.remote_port=i?7898:7899;
         e.ip_version=i?6:4;e.protocol=6;e.loopback=true;e.remote_v4=i?0:0x7F000001u;if(i)e.remote_v6=p::SourceAddress(p::Destination::Tcp6);e.app_id=c.target_app_id;
         auto& local=r->local[i];local.index=i;local.raw_flags=e.raw_flags;local.copied=local.address_present=local.port_present=true;
-        local.local_v4=i?0:0x7F000001u;if(i)local.local_v6=p::SourceAddress(p::Destination::Tcp6);local.local_port=50000+invocation;
+        local.local_v4=i?0:0x7F000001u;if(i)local.local_v6=p::SourceAddress(p::Destination::Tcp6);local.local_port=static_cast<std::uint16_t>(50000+invocation);
     }
     return r;
 }
