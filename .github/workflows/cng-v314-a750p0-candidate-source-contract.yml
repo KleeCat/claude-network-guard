@@ -1636,3 +1636,250 @@ jobs:
         run: |
           git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'SECURITY5157_READER_V2_SOURCE_CHANGED' }
+
+  udp-tail-diagnostic-v1-source-contract:
+    needs: static-contracts-and-approval-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the independent UDP tail source closure and fabricated evidence
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          python3 -B -m unittest -v test_a750p0_udp_tail_review test_a750p0_udp_tail_scope
+          python3 -B - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          names = ('a750p0_udp_tail_scope.py', 'test_a750p0_udp_tail_scope.py', '../.github/workflows/cng-v314-a750p0-candidate-source-contract.yml')
+          pins = {name: hashlib.sha256(Path(name).read_bytes()).hexdigest().upper() for name in names}
+          with (Path(os.environ['RUNNER_TEMP']) / 'cng-udp-tail-v1-outer-pins.json').open('x') as stream:
+              json.dump(pins, stream, sort_keys=True)
+          PY
+          python3 -B a750p0_udp_tail_scope.py --check-source --outer-pins "$RUNNER_TEMP/cng-udp-tail-v1-outer-pins.json"
+          g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Wconversion -O2 a750p0_udp_tail_v1_test.cpp -o "$RUNNER_TEMP/cng-udp-tail-v1-pure-test"
+          "$RUNNER_TEMP/cng-udp-tail-v1-pure-test"
+      - name: Confirm tracked sources remain unchanged
+        if: always()
+        shell: bash
+        run: git diff --exit-code
+
+  udp-tail-diagnostic-v1-windows-pure:
+    needs: udp-tail-diagnostic-v1-source-contract
+    runs-on: windows-2022
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [powershell.exe, pwsh.exe]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the dormant UDP tail Guest adapter with fabricated state
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runner = '${{ matrix.runner }}'
+          & $runner -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 'claude-network-guard-v3.1.4/test_a750p0_udp_tail_guest.ps1'
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_GUEST_PURE_CHECK_FAILED' }
+          Write-Host 'UDP_TAIL_REAL_VM_AUDIT_AND_SOCKET_ACCESS=False'
+      - name: Confirm tracked sources remain unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_SOURCE_CHANGED' }
+
+  udp-tail-diagnostic-v1-windows-compile-review:
+    needs: udp-tail-diagnostic-v1-source-contract
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage the checked UDP tail compilation closure with fabricated Writer bindings
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          @'
+          import hashlib, json, os, re, sys
+          from pathlib import Path
+          root = Path('claude-network-guard-v3.1.4').resolve(strict=True)
+          sys.path.insert(0, str(root))
+          import a750p0_diagnostic_v4_compile_review as v4
+          import a750p0_udp_tail_review as review
+          assert os.name == 'nt' and os.environ.get('GITHUB_ACTIONS') == 'true'
+          assert os.environ.get('RUNNER_OS') == 'Windows' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
+          owner = {key: os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_JOB', 'GITHUB_SHA')}
+          assert all(re.fullmatch('[1-9][0-9]*', owner[key]) for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'))
+          assert owner['GITHUB_JOB'] == 'udp-tail-diagnostic-v1-windows-compile-review'
+          assert re.fullmatch('[a-f0-9]{40}', owner['GITHUB_SHA'])
+          outer_names = ('a750p0_udp_tail_scope.py', 'test_a750p0_udp_tail_scope.py', '../.github/workflows/cng-v314-a750p0-candidate-source-contract.yml')
+          pins = {name: hashlib.sha256((root / name).read_bytes()).hexdigest().upper() for name in outer_names}
+          manifest, contents = review.source_manifest(root, outer_pins=pins)
+          stage = Path(os.environ['RUNNER_TEMP']).resolve(strict=True) / 'cng-a750p0-udp-tail-v1-compile-review'
+          v4.validate_destination(stage)
+          assert not stage.exists() and not stage.is_symlink()
+          copied = {}
+          compile_sources = (*manifest['compilation_closure'], 'a750p0_udp_tail_v1_test.cpp')
+          assert len(set(compile_sources)) == len(compile_sources)
+          for name in compile_sources:
+              assert name in contents and not name.startswith('/') and '..' not in Path(name).parts and '\\' not in name
+              raw = contents[name]
+              copied[name] = {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest().upper()}
+          binding = v4.FIXTURE_BINDINGS
+          images = [
+              {'Role':'Target','Name':'CNG-LabProbe-Diagnostic-V2-Target.exe','Object':'CNG-LabProbe-Diagnostic-V2-Target.obj','Imports':'target-imports.txt','Kind':'probe'},
+              {'Role':'NonTarget','Name':'CNG-LabProbe-Diagnostic-V2-NonTarget.exe','Object':'CNG-LabProbe-Diagnostic-V2-NonTarget.obj','Imports':'nontarget-imports.txt','Kind':'probe'},
+              {'Role':'Endpoint','Name':'CNG-EndpointSnapshot-Diagnostic-V1.exe','Object':'CNG-EndpointSnapshot-Diagnostic-V1.obj','Imports':'endpoint-imports.txt','Kind':'endpoint'},
+              {'Role':'Writer','Name':'CNG-A750P0-Diagnostic-V4.exe','Object':'CNG-A750P0-Diagnostic-V4.obj','Imports':'writer-imports.txt','Kind':'writer'},
+              {'Role':'Fixture','Name':'udp-tail-fixture.exe','Object':'udp-tail-fixture.obj','Imports':'fixture-imports.txt','Kind':'fixture'}]
+          package = {'Schema':'CNG_A750P0_UDP_TAIL_COMPILED_SET_V1','Images':images}
+          package_raw = (json.dumps(package, sort_keys=True, indent=2) + '\n').encode('ascii')
+          receipt = {'schema':'CNG_UDP_TAIL_V1_HOSTED_COMPILE_OWNER_V1','owner':owner,'source_files':copied,'binding':{'bytes':len(binding),'sha256':hashlib.sha256(binding).hexdigest().upper()},'compiled_images':package,'compiled_manifest_sha256':hashlib.sha256(package_raw).hexdigest().upper(),'source_manifest_sha256':hashlib.sha256(review.canonical(manifest)).hexdigest().upper()}
+          stage.mkdir()
+          with (stage / 'owner.json').open('x') as stream: json.dump(receipt, stream, sort_keys=True, indent=2)
+          with (stage / 'compiled-manifest.json').open('xb') as stream: stream.write(package_raw)
+          source = stage / 'source'
+          source.mkdir()
+          for name in compile_sources:
+              path = source / name
+              path.parent.mkdir(parents=True, exist_ok=True)
+              with path.open('xb') as stream: stream.write(contents[name])
+          with (source / v4.BINDINGS).open('xb') as stream: stream.write(binding)
+          print(json.dumps(receipt, sort_keys=True))
+          '@ | python -B -
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_COMPILE_STAGE_FAILED' }
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'UDP_TAIL_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'UDP_TAIL_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CNG_UDP_TAIL_VCVARS=$setup" -Encoding utf8
+          $hash = (Get-FileHash -LiteralPath (Join-Path $env:SystemRoot 'System32\ws2_32.dll') -Algorithm SHA256).Hash
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CNG_UDP_TAIL_WINSOCK_SHA256=$hash" -Encoding utf8
+      - name: Compile and link the UDP tools frozen Writer and fabricated fixture without executing them
+        shell: cmd
+        run: |
+          @echo off
+          call "%CNG_UDP_TAIL_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          set "CNG_UDP_TAIL_BUILD=%RUNNER_TEMP%\cng-a750p0-udp-tail-v1-compile-review"
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.obj" "%CNG_UDP_TAIL_BUILD%\source\wfp_lab\CNG-LabProbe-UdpTail-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.exe" "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.obj" Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-Target.exe" > "%CNG_UDP_TAIL_BUILD%\target-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /DCNG_DIAGNOSTIC_NONTARGET /c /Fo:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.obj" "%CNG_UDP_TAIL_BUILD%\source\wfp_lab\CNG-LabProbe-UdpTail-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.exe" "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.obj" Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_UDP_TAIL_BUILD%\CNG-LabProbe-Diagnostic-V2-NonTarget.exe" > "%CNG_UDP_TAIL_BUILD%\nontarget-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_UDP_TAIL_BUILD%\CNG-EndpointSnapshot-Diagnostic-V1.obj" "%CNG_UDP_TAIL_BUILD%\source\wfp_lab\CNG-EndpointSnapshot-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\CNG-EndpointSnapshot-Diagnostic-V1.exe" "%CNG_UDP_TAIL_BUILD%\CNG-EndpointSnapshot-Diagnostic-V1.obj" Iphlpapi.lib Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_UDP_TAIL_BUILD%\CNG-EndpointSnapshot-Diagnostic-V1.exe" > "%CNG_UDP_TAIL_BUILD%\endpoint-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /DCNG_ACK_DIAGNOSTIC_V4_BINDINGS /c /Fo:"%CNG_UDP_TAIL_BUILD%\CNG-A750P0-Diagnostic-V4.obj" "%CNG_UDP_TAIL_BUILD%\source\wfp_lab\CNG-WfpLab-A750P0-Diagnostic-V4.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\CNG-A750P0-Diagnostic-V4.exe" "%CNG_UDP_TAIL_BUILD%\CNG-A750P0-Diagnostic-V4.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib Uuid.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_UDP_TAIL_BUILD%\CNG-A750P0-Diagnostic-V4.exe" > "%CNG_UDP_TAIL_BUILD%\writer-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_UDP_TAIL_BUILD%\udp-tail-fixture.obj" "%CNG_UDP_TAIL_BUILD%\source\a750p0_udp_tail_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_UDP_TAIL_BUILD%\udp-tail-fixture.exe" "%CNG_UDP_TAIL_BUILD%\udp-tail-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_UDP_TAIL_BUILD%\udp-tail-fixture.exe" > "%CNG_UDP_TAIL_BUILD%\fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /exports "%SystemRoot%\System32\ws2_32.dll" > "%CNG_UDP_TAIL_BUILD%\winsock-exports.txt"
+          if errorlevel 1 exit /b 1
+      - name: Verify the copied sources and inspect each object PE import set and stack budget
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-FileHash -LiteralPath (Join-Path $env:SystemRoot 'System32\ws2_32.dll') -Algorithm SHA256).Hash -cne $env:CNG_UDP_TAIL_WINSOCK_SHA256) { throw 'UDP_TAIL_WINSOCK_CHANGED' }
+          @'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          root = Path('claude-network-guard-v3.1.4').resolve(strict=True)
+          sys.path.insert(0, str(root))
+          import a750p0_diagnostic_v4_compile_review as v4
+          import a750p0_udp_tail_review as review
+          stage = Path(os.environ['RUNNER_TEMP']).resolve(strict=True) / 'cng-a750p0-udp-tail-v1-compile-review'
+          v4.validate_destination(stage)
+          actual_files, actual_dirs = v4.tree_entries(stage)
+          saved = json.loads((stage / 'owner.json').read_text())
+          assert saved['owner'] == {key: os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_JOB', 'GITHUB_SHA')}
+          names = ('a750p0_udp_tail_scope.py', 'test_a750p0_udp_tail_scope.py', '../.github/workflows/cng-v314-a750p0-candidate-source-contract.yml')
+          pins = {name: hashlib.sha256((root / name).read_bytes()).hexdigest().upper() for name in names}
+          manifest, contents = review.source_manifest(root, outer_pins=pins)
+          assert saved['source_manifest_sha256'] == hashlib.sha256(review.canonical(manifest)).hexdigest().upper()
+          assert set(saved['source_files']) == set(manifest['compilation_closure']) | {'a750p0_udp_tail_v1_test.cpp'}
+          for name, identity in saved['source_files'].items():
+              raw = (stage / 'source' / name).read_bytes()
+              assert raw == contents[name] and identity == {'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest().upper()}
+          assert (stage / 'source' / v4.BINDINGS).read_bytes() == v4.FIXTURE_BINDINGS
+          assert saved['binding'] == {'bytes':len(v4.FIXTURE_BINDINGS),'sha256':hashlib.sha256(v4.FIXTURE_BINDINGS).hexdigest().upper()}
+          assert saved['compiled_manifest_sha256'] == hashlib.sha256((stage / 'compiled-manifest.json').read_bytes()).hexdigest().upper()
+          images = json.loads((stage / 'compiled-manifest.json').read_text())['Images']
+          assert saved['compiled_images'] == json.loads((stage / 'compiled-manifest.json').read_text())
+          expected = {'owner.json','compiled-manifest.json','winsock-exports.txt'} | {row[key] for row in images for key in ('Name','Object','Imports')}
+          expected_sources = {'source/' + name for name in saved['source_files']} | {'source/' + v4.BINDINGS}
+          assert actual_files == expected | expected_sources
+          assert actual_dirs == v4.expected_directories(expected_sources)
+          print('UDP_TAIL_EXACT_COMPILE_SOURCE_COPIES=True')
+          '@ | python -B -
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_COMPILE_COPY_CHANGED' }
+          $stage = Join-Path $env:RUNNER_TEMP 'cng-a750p0-udp-tail-v1-compile-review'
+          & python -B claude-network-guard-v3.1.4/a750p0_udp_tail_review.py compiled --directory $stage --manifest (Join-Path $stage 'compiled-manifest.json')
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_COMPILED_REVIEW_FAILED' }
+      - name: Run only the reviewed portable fabricated UDP tail fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & (Join-Path $env:RUNNER_TEMP 'cng-a750p0-udp-tail-v1-compile-review\udp-tail-fixture.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_FABRICATED_FIXTURE_FAILED' }
+          Write-Host 'UDP_TAIL_WRITER_PROBES_AND_ENDPOINT_EXECUTED=False'
+          Write-Host 'UDP_TAIL_REAL_VM_AUDIT_AND_SOCKET_ACCESS=False'
+      - name: Delete only this run owned UDP tail compile directory
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          @'
+          import json, os, shutil, sys
+          from pathlib import Path
+          root = Path('claude-network-guard-v3.1.4').resolve(strict=True)
+          sys.path.insert(0, str(root))
+          import a750p0_diagnostic_v4_compile_review as v4
+          stage = Path(os.environ['RUNNER_TEMP']).resolve(strict=True) / 'cng-a750p0-udp-tail-v1-compile-review'
+          v4.validate_destination(stage)
+          if stage.exists():
+              actual_files, actual_dirs = v4.tree_entries(stage)
+              saved = json.loads((stage / 'owner.json').read_text())
+              assert saved['schema'] == 'CNG_UDP_TAIL_V1_HOSTED_COMPILE_OWNER_V1'
+              assert saved['owner'] == {key: os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_JOB', 'GITHUB_SHA')}
+              images = saved['compiled_images']['Images']
+              allowed = {'owner.json','compiled-manifest.json','winsock-exports.txt'} | {row[key] for row in images for key in ('Name','Object','Imports')}
+              allowed_sources = {'source/' + name for name in saved['source_files']} | {'source/' + v4.BINDINGS}
+              assert actual_files <= allowed | allowed_sources
+              assert actual_dirs <= v4.expected_directories(allowed_sources)
+              shutil.rmtree(stage)
+          print('UDP_TAIL_OWNED_COMPILE_DIRECTORY_REMOVED=True')
+          '@ | python -B -
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_OWNED_CLEANUP_FAILED' }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_COMPILE_SOURCE_CHANGED' }
