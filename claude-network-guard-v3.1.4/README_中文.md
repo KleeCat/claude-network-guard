@@ -1,4 +1,6 @@
-## 当前状态（2026-11-04，UTC+08）：地址12/12，提交后异常退出取得清理样本，生产仍NO_GO
+## 当前状态（2026-11-05，UTC+08）：取得审计恢复与UDP 5157样本，独立TCP诊断源码准备，生产仍NO_GO
+
+- [独立TCP tuple诊断源码准备](A750P0-TCP-TUPLE-DIAGNOSTIC-V1-SOURCE-PREPARATION-2026-11-05.md)新增十二项TCP4/6计划，Probe在connect前显式绑定并核对具体本地tuple，十项正控要求真实请求/ACK。旧V4与CFA1保持冻结；新版本租约要求准确源码的恢复演练。新增Python101、相邻190、四组便携构造及WinPS5.1完整HOST102场景/10217检查通过，准确Windows编译与Guest实际结果尚未取得；进程身份、硬期限及生产证明仍false。
 
 - [首次独立地址实验](A750P0-ADDRESS-DIAGNOSTIC-V1-FIRST-EXECUTION-RESULT-2026-11-04.md)在准确零网卡 Guest 完成 baseline / Active / recovered 各四项，**12/12行为匹配**。保持TCP和7898，仅改变Target/NonTarget及127.0.0.1/.2；Active只有Target/.2返回SO_ERROR10013，其余11次完整request50/ACK50并匹配唯一receiver记录。
 - invocation5具有具体源127.0.0.1:49675，并和唯一既有classify-drop的filter67499、实际layer48、Target AppID、OUT/loopback、TCP、远端127.0.0.2:7898及自身时窗一致。scope仍未提供，事件无PID；不能把元数据匹配升级为进程创建身份归因。旧V4严格**28/30**及两项UDP10060保持。

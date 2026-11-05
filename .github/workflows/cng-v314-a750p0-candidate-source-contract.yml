@@ -24,6 +24,7 @@ jobs:
           python3 -B -m unittest -v test_a750p0_cpp_shared_core test_a750p0_v3_candidate_contract test_a750p0_v3_compile_review test_a750p0_v3_link_review test_a750p0_v3_link_workflow test_a750p0_v3_runtime_review test_a750p0_v3_runtime_evidence test_a750p0_v3_runtime_bundle test_a750p0_v3_host_runtime_contract
           python3 -B -m unittest -v test_a750p0_diagnostic_source_review test_a750p0_diagnostic_coff_review test_a750p0_diagnostic_guest_artifact_review test_a750p0_diagnostic_guest_bindings_review test_a750p0_diagnostic_v4_compile_review test_a750p0_diagnostic_v4_stack_review test_a750p0_security5157_correlation test_a750p0_endpoint_snapshot_reader test_a750p0_address_guest_artifact_review test_a750p0_committed_worker_exit_compile_review test_a750p0_committed_worker_exit_guest_artifact_review test_a750p0_committed_deadline_compile_review test_a750p0_committed_deadline_guest_artifact_review test_a750p0_committed_supervisor_death_compile_review test_a750p0_committed_supervisor_death_guest_artifact_review test_a750p0_committed_parent_death_compile_review test_a750p0_committed_parent_death_guest_artifact_review
           python3 -B -m unittest -v test_a750p0_connection_failure_audit_v1_scope
+          python3 -B -m unittest -v test_a750p0_tcp_tuple_probe_v1 test_a750p0_tcp_tuple_compile_review test_a750p0_tcp_tuple_guest_artifact_review test_a750p0_tcp_tuple_audit_v1_scope
           python3 -B a732_wfp_guest_approval_gate.py
           python3 -B a750p0_v3_runtime_review.py
           cd ..
@@ -915,6 +916,142 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ADDRESS_TRACKED_SOURCE_CHANGED' }
 
 
+  windows-tcp-tuple-diagnostic-v1-compile-review:
+    # Static Writer/Probe inspection; run only reviewed portable fabricated fixtures.
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test tcp-tuple review and copy its closed source set
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location 'claude-network-guard-v3.1.4'
+          try { & python -B -m unittest -v test_a750p0_tcp_tuple_compile_review test_a750p0_tcp_tuple_guest_artifact_review }
+          finally { Pop-Location }
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_COMPILE_SCOPE_TEST_FAILED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_tcp_tuple_compile_review.py prepare
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_COMPILE_STAGE_FAILED' }
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'TCP_TUPLE_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'TCP_TUPLE_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "TCP_TUPLE_VCVARS=$setup" -Encoding utf8
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ('TCP_TUPLE_WINSOCK_SHA256=' + $hash) -Encoding utf8
+          Write-Host ('TCP_TUPLE_WINSOCK_DLL_SHA256=' + $hash)
+          Write-Host ('TCP_TUPLE_WINSOCK_DLL_BYTES=' + (Get-Item -LiteralPath $dll).Length)
+      - name: Test the dormant tcp-tuple Guest driver using fabricated state only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = 'claude-network-guard-v3.1.4/test_a750p0_tcp_tuple_guest.ps1'
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $test
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_GUEST_WINPS51_PURE_FAILED' }
+          & pwsh -NoProfile -NonInteractive -File $test
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_GUEST_PS7_PURE_FAILED' }
+          Write-Host 'TCP_TUPLE_GUEST_DRIVER_FABRICATED_STATE_ONLY=True'
+      - name: Compile tcp-tuple Writer Probe and fabricated fixtures without executing outputs
+        shell: cmd
+        run: |
+          @echo off
+          call "%TCP_TUPLE_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          set "CNG_TCP_TUPLE_STAGE=%RUNNER_TEMP%\cng-a750p0-tcp-tuple-diagnostic-v1-compile-review"
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-readonly.obj" "%CNG_TCP_TUPLE_STAGE%\readonly\wfp_lab\CNG-WfpLab-A750P0-TcpTuple-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-readonly.exe" "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-readonly.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib Uuid.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-readonly.exe" > "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-readonly-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /DCNG_ACK_DIAGNOSTIC_V4_BINDINGS /Fo:"%CNG_TCP_TUPLE_STAGE%\CNG-A750P0-TcpTuple-Diagnostic-V1.obj" "%CNG_TCP_TUPLE_STAGE%\writer\wfp_lab\CNG-WfpLab-A750P0-TcpTuple-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_TCP_TUPLE_STAGE%\CNG-A750P0-TcpTuple-Diagnostic-V1.exe" "%CNG_TCP_TUPLE_STAGE%\CNG-A750P0-TcpTuple-Diagnostic-V1.obj" Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib Uuid.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_TCP_TUPLE_STAGE%\CNG-A750P0-TcpTuple-Diagnostic-V1.exe" > "%CNG_TCP_TUPLE_STAGE%\CNG-A750P0-TcpTuple-Diagnostic-V1-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-Target.obj" "%CNG_TCP_TUPLE_STAGE%\readonly\wfp_lab\CNG-TcpTupleProbe-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-Target.exe" "%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-Target.obj" Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-Target.exe" > "%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-Target-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /DCNG_TCP_TUPLE_DIAGNOSTIC_NONTARGET /c /Fo:"%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-NonTarget.obj" "%CNG_TCP_TUPLE_STAGE%\readonly\wfp_lab\CNG-TcpTupleProbe-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-NonTarget.exe" "%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-NonTarget.obj" Ws2_32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-NonTarget.exe" > "%CNG_TCP_TUPLE_STAGE%\CNG-TcpTupleProbe-Diagnostic-V1-NonTarget-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-probe-fixture.obj" "%CNG_TCP_TUPLE_STAGE%\readonly\a750p0_tcp_tuple_probe_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-probe-fixture.exe" "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-probe-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-probe-fixture.exe" > "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-probe-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-listener-fixture.obj" "%CNG_TCP_TUPLE_STAGE%\readonly\a750p0_tcp_tuple_listener_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-listener-fixture.exe" "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-listener-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-listener-fixture.exe" > "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-listener-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-experiment-fixture.obj" "%CNG_TCP_TUPLE_STAGE%\readonly\a750p0_tcp_tuple_experiment_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-experiment-fixture.exe" "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-experiment-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-experiment-fixture.exe" > "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-experiment-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c /Fo:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-evidence-fixture.obj" "%CNG_TCP_TUPLE_STAGE%\readonly\a750p0_tcp_tuple_evidence_v1_test.cpp"
+          if errorlevel 1 exit /b 1
+          link /nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED /OUT:"%CNG_TCP_TUPLE_STAGE%\tcp-tuple-evidence-fixture.exe" "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-evidence-fixture.obj"
+          if errorlevel 1 exit /b 1
+          dumpbin /imports "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-evidence-fixture.exe" > "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-evidence-fixture-imports.txt"
+          if errorlevel 1 exit /b 1
+          dumpbin /exports "%SystemRoot%\System32\ws2_32.dll" > "%CNG_TCP_TUPLE_STAGE%\tcp-tuple-winsock-exports.txt"
+          if errorlevel 1 exit /b 1
+      - name: Review exact copies objects PE imports and tcp-tuple compiled stack frames
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -cne $env:TCP_TUPLE_WINSOCK_SHA256) { throw 'TCP_TUPLE_WINSOCK_CHANGED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_tcp_tuple_compile_review.py verify
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_STATIC_REVIEW_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_TRACKED_SOURCE_CHANGED' }
+      - name: Run only the reviewed portable fabricated fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'cng-a750p0-tcp-tuple-diagnostic-v1-compile-review'
+          foreach ($name in @('tcp-tuple-probe-fixture.exe', 'tcp-tuple-listener-fixture.exe', 'tcp-tuple-experiment-fixture.exe', 'tcp-tuple-evidence-fixture.exe')) {
+            & (Join-Path $stage $name)
+            $fixtureExit = $LASTEXITCODE
+            Write-Host ('TCP_TUPLE_FIXTURE_EXIT=' + $name + ':' + $fixtureExit)
+            if ($fixtureExit -ne 0) { throw ('TCP_TUPLE_FABRICATED_FIXTURE_FAILED:' + $name + ':' + $fixtureExit) }
+          }
+          Write-Host 'TCP_TUPLE_WRITER_AND_PROBES_EXECUTED=False'
+          Write-Host 'TCP_TUPLE_GUEST_ACCESSED=False'
+          Write-Host 'TCP_TUPLE_REAL_WFP_OPERATIONS=False'
+      - name: Delete only this run's tcp-tuple fixture and all native outputs
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_tcp_tuple_compile_review.py cleanup
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_OWNED_CLEANUP_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_TRACKED_SOURCE_CHANGED' }
+
+
   windows-committed-worker-exit-v1-compile-review:
     # Inspect all images before running only the portable fabricated evidence fixture.
     needs: static-contracts-and-approval-guard
@@ -1340,3 +1477,47 @@ jobs:
         run: |
           & git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'CFA1_TRACKED_SOURCE_CHANGED' }
+
+  windows-tcp-tuple-audit-v1-pure:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Parse dormant Guest audit scripts without invoking their entrypoints
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'claude-network-guard-v3.1.4'
+          foreach ($name in @('WATCHDOG','GUEST','HOST')) {
+            $path = Join-Path $base ('wfp_lab/A750P0-TCP-TUPLE-AUDIT-V1-' + $name + '.ps1')
+            $tokens = $null; $errors = $null
+            $null = [Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
+            if ($errors.Count) { throw ('TCP_TUPLE_AUDIT_SOURCE_PARSE_FAILED: ' + $name + ': ' + ($errors.Message -join '|')) }
+          }
+        # The actual tests below use both engines with all audit/VM APIs mocked.
+      - name: Exercise production restoration and orchestration functions with injected failures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'claude-network-guard-v3.1.4'
+          foreach ($name in @('watchdog','guest','host','host_action')) {
+            $test = Join-Path $base ('test_a750p0_tcp_tuple_audit_v1_' + $name + '.ps1')
+            $extra = @()
+            if ($name -ceq 'guest') { $extra = @('-CompileOnlyRunner') }
+            if ($name -ceq 'watchdog') { $extra = @('-CompileOnlyNative') }
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $test @extra
+            if ($LASTEXITCODE -ne 0) { throw ('TCP_TUPLE_AUDIT_WINPS51_PURE_FAILED: ' + $name) }
+            & pwsh -NoProfile -NonInteractive -File $test @extra
+            if ($LASTEXITCODE -ne 0) { throw ('TCP_TUPLE_AUDIT_PS7_PURE_FAILED: ' + $name) }
+          }
+          Write-Host ('TCP_TUPLE_AUDIT_PS7_RUNTIME=' + $PSVersionTable.PSVersion.ToString())
+          Write-Host 'TCP_TUPLE_AUDIT_REAL_AUDIT_VM_TRAFFIC_ACCESS=False'
+      - name: Confirm tracked source unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'TCP_TUPLE_AUDIT_TRACKED_SOURCE_CHANGED' }
