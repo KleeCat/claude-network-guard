@@ -1,8 +1,10 @@
-# Pure fault-injection tests. No native APIs, audit changes, VM, child processes,
-# Security event queries, network or filesystem-control operations. The optional
-# CompileOnlyNative switch compiles declarations without invoking any P/Invoke.
+# Default: pure fault-injection tests. No native APIs, audit changes, VM, child
+# processes, Security event queries, network or filesystem-control operations.
+# CompileOnlyNative adds declaration compilation without invoking any P/Invoke.
+# ReadOnlyProcessIdentity runs a separate own-process identity regression only:
+# process query handles, creation time/image reads, liveness checks and disposal.
 [CmdletBinding()]
-param([switch]$CompileOnlyNative)
+param([switch]$CompileOnlyNative,[switch]$ReadOnlyProcessIdentity)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'wfp_lab/A750P0-CONNECTION-FAILURE-AUDIT-V1-NATIVE.ps1')
@@ -14,6 +16,32 @@ function Assert-TestThrows {
     param([scriptblock]$Action,[string]$Expected,[string]$Name)
     $caught=$null;try { & $Action | Out-Null } catch { $caught=$_.Exception.Message }
     Assert-Test ($null -ne $caught -and $caught -like ('*'+$Expected+'*')) ($Name+' ['+$caught+']')
+}
+if ($ReadOnlyProcessIdentity) {
+    if ($CompileOnlyNative) { throw 'CFA1_TEST_NATIVE_SWITCH_CONFLICT' }
+    # This branch returns before the mock suite or any Guest/policy helper runs.
+    # CaptureCurrent creates real CLR nulls; method binding of PS $null to string
+    # is intentionally not used to request a capture from the strict OpenHeld API.
+    Initialize-CFA1Native
+    Assert-Test ($null -ne ('CngCfa1.Native' -as [type])) 'identity declarations compile'
+    $identity=Get-CFA1CurrentProcessIdentity
+    Assert-Test ($identity.Pid -eq $PID) 'production capture returns this process'
+    Assert-Test ($identity.CreatedFileTime -is [string] -and $identity.CreatedFileTime -cmatch '^[1-9][0-9]{0,19}$') 'creation identity is a nonempty file-time string'
+    Assert-Test ($identity.ImagePath -is [string] -and [IO.Path]::IsPathRooted($identity.ImagePath)) 'image identity is an absolute path'
+    $held=Open-CFA1ProcessIdentity $identity
+    try {
+        Assert-Test ($held.Pid -eq $identity.Pid -and $held.CreatedFileTime -ceq $identity.CreatedFileTime -and $held.ImagePath -ceq $identity.ImagePath) 'strict reopen preserves the captured identity'
+        Assert-Test (Test-CFA1ProcessIdentity $held) 'held own-process identity is alive'
+    } finally { Close-CFA1ProcessIdentity $held }
+    Assert-TestThrows {Test-CFA1ProcessIdentity $held} 'CFA1_CLOSED_PROCESS_HANDLE' 'disposed query handle is unusable'
+    $wrongCreation=([UInt64]::Parse($identity.CreatedFileTime)+[UInt64]1).ToString([Globalization.CultureInfo]::InvariantCulture)
+    Assert-TestThrows {[CngCfa1.Native]::OpenHeld($identity.Pid,$wrongCreation,$identity.ImagePath)} 'CFA1_PROCESS_CREATION_MISMATCH' 'wrong creation identity remains rejected'
+    Assert-TestThrows {[CngCfa1.Native]::OpenHeld($identity.Pid,'',$identity.ImagePath)} 'CFA1_PROCESS_CREATION_MISMATCH' 'empty creation expectation remains rejected'
+    Assert-TestThrows {[CngCfa1.Native]::OpenHeld($identity.Pid,$null,$null)} 'CFA1_PROCESS_CREATION_MISMATCH' 'PowerShell null-to-string binding cannot bypass strict checks'
+    Assert-TestThrows {[CngCfa1.Native]::OpenHeld($identity.Pid,$identity.CreatedFileTime,($identity.ImagePath+'.wrong'))} 'CFA1_PROCESS_IMAGE_MISMATCH' 'wrong image identity remains rejected'
+    Assert-TestThrows {[CngCfa1.Native]::OpenHeld($identity.Pid,$identity.CreatedFileTime,'')} 'CFA1_PROCESS_IMAGE_MISMATCH' 'empty image expectation remains rejected'
+    Write-Output ('CFA1 read-only process identity tests passed: '+$script:Tests+' assertions; PowerShellVersion='+$PSVersionTable.PSVersion.ToString()+'; ReadOnlyProcessIdentity=true; OwnProcessOnly=true; PureMockTestsRun=false; AuditPolicyCalls=0; GuestCalls=0; WfpCalls=0; VmCalls=0; RemotingCalls=0; CredentialCalls=0; TrafficCalls=0')
+    return
 }
 function New-TestSnapshot {
     param([int]$Raw=0,[int]$Packet=0,[int]$Effective=-1)

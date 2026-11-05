@@ -1,6 +1,7 @@
 # Execute the complete production HOST entrypoint with inert local fixtures.
 # Every Hyper-V/remoting/process boundary is replaced below. No remote
 # ScriptBlock is executed, and no Guest script or native library is imported.
+# Every fake remote output passes the actual Windows PowerShell PSSerializer.
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'wfp_lab\A750P0-CONNECTION-FAILURE-AUDIT-V1-HOST.ps1')
@@ -24,6 +25,10 @@ function Check {
     $script:checks++
 }
 function Copy-FixtureObject {param($Value);return $Value|ConvertTo-Json -Depth 64 -Compress|ConvertFrom-CFA1Json}
+function ConvertTo-FixtureRemoteOutput {
+    param($Value)
+    return [Management.Automation.PSSerializer]::Deserialize([Management.Automation.PSSerializer]::Serialize($Value,64))
+}
 function New-FixtureSnapshot {
     param([int]$Raw=0,[int]$Semantic=0,[int]$Effective=0)
     return [pscustomobject]@{ConnectionGuid='0CCE9226-69AE-11D9-BED3-505054503030';ConnectionRaw=$Raw;
@@ -80,7 +85,7 @@ function New-Fixture {
         OperationHash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash;Operation=$operation;
         Before=(New-FixtureSnapshot);Memory=$memory;OriginalMemory=(Copy-FixtureObject $memory);
         VmState='Off';Order=(New-Object 'Collections.Generic.List[string]');Session=[pscustomobject]@{FixtureSession=$nonce};
-        Request=$null;RequestHash=$null;ObserveCount=0;LaunchCount=0;StopCount=0;GuardCount=0;
+        Request=$null;RequestHash=$null;ObserveCount=0;LaunchCount=0;StopCount=0;GuardCount=0;EvidenceTransportType=$null;PollWaitCount=0;
         Coordinator=[pscustomobject]@{Pid=4100;CreatedFileTime='134000000000000000';ImagePath='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'};
         Watchdog=[pscustomobject]@{Pid=4101;CreatedFileTime='134000000000000001';ImagePath='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'}}
     return $script:fixture
@@ -168,6 +173,7 @@ function Start-Sleep {
     [CmdletBinding()]param([int]$Seconds,[int]$Milliseconds)
     $script:fixture.Order.Add('mock-sleep')
     Check ($Seconds -eq 30 -or $Milliseconds -eq 250) 'KNOWN_SOFTWARE_WAIT_ONLY'
+    if($Milliseconds -eq 250){$script:fixture.PollWaitCount++}
 }
 function New-PSSession {
     [CmdletBinding()]param([guid]$VMId,[PSCredential]$Credential)
@@ -244,6 +250,8 @@ function New-FixtureEvidence {
         'operation-parent' {$op.ParentPid++}
         'operation-parent-created' {$op.ParentCreatedFileTime='134000000000000002'}
         'operation-parent-image' {$op.ParentImagePath='C:\Windows\inert-other-shell.exe'}
+        'image-path-case-only' {$op.ParentImagePath=$op.ParentImagePath.ToUpperInvariant();$f.Watchdog.ImagePath=$f.Watchdog.ImagePath.ToLowerInvariant()}
+        'watchdog-image-different' {$f.Watchdog.ImagePath='C:\Windows\inert-other-shell.exe'}
         'operation-source' {$op.WatchdogSha256='A'*64}
         'operation-before' {$op.Before=New-FixtureSnapshot 1 1 1}
         'operation-before-time-null' {$op.Before=Copy-FixtureObject $f.Before;$op.Before.CapturedUtc=$null}
@@ -308,9 +316,31 @@ function New-FixtureEvidence {
         'execute-native-incomplete' {$result.NativeCompletion='Unverified';$native.NativeCompletion='Unverified'}
         'execute-native-errors' {$native.PrimaryError='FIXTURE_NATIVE_PRIMARY'}
     }
+    if($script:scenario.StartsWith('early-',[StringComparison]::Ordinal)){
+        # Actual019 failed before StartWatchdog could publish its operation.
+        # Preserve the same three exported files and Guest failure shape.
+        $result.OperationSha256=$null;$result.WatchdogPrepared=$false;$result.WatchdogEnabled=$false
+        $result.NativeAttempted=$false;$result.Success=$false;$result.Classification='FAILED_CLOSED'
+        $result.PrimaryError='FIXTURE_OPENHELD_PROCESS_CREATION_MISMATCH'
+        $files=[ordered]@{'result.json'=$result;'coordinator.stdout.txt'='';'coordinator.stderr.txt'=''}
+        $exitCode=1
+        switch -Exact ($script:scenario){
+            'early-wrong-nonce' {$result.Nonce='e'*32}
+            'early-wrong-mode' {$result.Mode='Execute'}
+            'early-wrong-schema' {$result.Schema='OTHER_SCHEMA'}
+            'early-wrong-classification' {$result.Classification='NOT_STARTED'}
+            'early-success' {$result.Success=$true}
+            'early-success-string' {$result.Success='false'}
+            'early-empty-primary' {$result.PrimaryError=''}
+            'early-long-primary' {$result.PrimaryError='X'*513}
+            'early-scalar-primary' {$result.PrimaryError=42}
+        }
+    }
     $rows=New-Object 'Collections.Generic.List[object]'
     foreach($name in $files.Keys){
-        $raw=[Text.Encoding]::UTF8.GetBytes(($files[$name]|ConvertTo-Json -Depth 64 -Compress))
+        $content=$files[$name]|ConvertTo-Json -Depth 64 -Compress
+        if($name.EndsWith('.txt',[StringComparison]::Ordinal)){$content=$files[$name]}
+        $raw=[Text.Encoding]::UTF8.GetBytes($content)
         $rows.Add([pscustomobject]@{Name=$name;Bytes=$raw.Length;Sha256=(Get-CFA1HostSha256 $raw);ContentBase64=[Convert]::ToBase64String($raw)})
     }
     if($script:scenario -ceq 'evidence-hash'){$rows[0].Sha256='B'*64}
@@ -319,6 +349,8 @@ function New-FixtureEvidence {
     if($script:scenario -ceq 'evidence-name'){$rows[0].Name='..\owned-escape.json'}
     if($script:scenario -ceq 'evidence-bytes-string'){$rows[0].Bytes=[string]$rows[0].Bytes}
     $envelope=[pscustomobject]@{Nonce=$r.Nonce;Files=@($rows.ToArray());CoordinatorExited=$true;CoordinatorExitCode=$exitCode}
+    if($script:scenario -ceq 'transport-list'){$envelope.Files=$rows}
+    if($script:scenario -ceq 'transport-arraylist'){$envelope.Files=New-Object Collections.ArrayList;$envelope.Files.AddRange($rows.ToArray())}
     if($script:scenario -ceq 'envelope-nonce'){$envelope.Nonce='e'*32}
     if($script:scenario -ceq 'envelope-exited-string'){$envelope.CoordinatorExited='true'}
     return $envelope
@@ -383,14 +415,15 @@ function Invoke-FixtureRemote {
     if($text.Contains('WatchdogFinished=') -and $text.Contains('CoordinatorExited=')){
         $f.Order.Add('status')
         if($script:scenario -cin @('status-throws','primary-and-cleanup','remote-primary-and-cleanup','cancel-throws','cancel-unknown')){throw 'FIXTURE_STATUS_FAILURE'}
-        return [pscustomobject]@{CoordinatorExited=$true;WatchdogFinished=$true}
+        return [pscustomobject]@{CoordinatorExited=$true;WatchdogFinished=(-not $script:scenario.StartsWith('early-',[StringComparison]::Ordinal));
+            ResultWritten=$script:scenario.StartsWith('early-',[StringComparison]::Ordinal)}
     }
     if($text.Contains('cancel.request.json') -and $text.Contains('native-completion.json')){
         $f.Order.Add('cancel')
         if($script:scenario -ceq 'cancel-throws'){throw 'FIXTURE_CANCEL_FAILURE'}
         return [pscustomobject]@{NativeCompletionVerified=($script:scenario -cne 'cancel-unknown');
             CoordinatorCompletionVerified=($script:scenario -cne 'coordinator-cancel-unknown');
-            WatchdogCompletionVerified=($script:scenario -cne 'watchdog-cancel-unknown')}
+            WatchdogCompletionVerified=($script:scenario -cnotin @('watchdog-cancel-unknown','early-late-watchdog'))}
     }
     throw 'FORBIDDEN_UNRECOGNIZED_REMOTE_SCRIPTBLOCK'
 }
@@ -398,7 +431,14 @@ function Invoke-Command {
     [CmdletBinding()]param($Session,[scriptblock]$ScriptBlock,[object[]]$ArgumentList,[switch]$AsJob)
     Check ([bool]$AsJob) 'ALL_REMOTE_COMMANDS_USE_BOUNDED_JOBS'
     $output=$null;$failure=$null
-    try{$output=Invoke-FixtureRemote -Session $Session -ScriptBlock $ScriptBlock -ArgumentList $ArgumentList}
+    try{
+        $output=Invoke-FixtureRemote -Session $Session -ScriptBlock $ScriptBlock -ArgumentList $ArgumentList
+        $output=ConvertTo-FixtureRemoteOutput $output
+        if($ScriptBlock.ToString().Contains('CFA1_EVIDENCE_STAGE')){
+            Check ($output.Files.GetType() -eq [Collections.ArrayList]) 'ACTUAL_PSSERIALIZER_ARRAY_PROPERTY_BECOMES_ARRAYLIST'
+            $script:fixture.EvidenceTransportType=$output.Files.GetType().FullName
+        }
+    }
     catch{$failure=[string]$_.Exception.Message;if(-not $failure.StartsWith('FIXTURE_',[StringComparison]::Ordinal)){$failure+=' STACK '+$_.ScriptStackTrace}}
     $timeout=($script:scenario -cin @('rehearsal-preenable-timeout','coordinator-cancel-unknown','watchdog-cancel-unknown') -and
         $ScriptBlock.ToString().Contains('WatchdogFinished=') -and $ScriptBlock.ToString().Contains('CoordinatorExited='))
@@ -410,7 +450,10 @@ function Invoke-Command {
 $credential=New-Object Management.Automation.PSCredential('INERT_TEST_CREDENTIAL',
     (ConvertTo-SecureString 'INERT_FIXTURE_NOT_A_SECRET' -AsPlainText -Force))
 try{
-    foreach($case in @('normal-rehearsal','normal-execute','isolation-connected','upload-fails','observe-throws','observe-invalid',
+    foreach($case in @('normal-rehearsal','normal-execute','transport-list','transport-arraylist','image-path-case-only','watchdog-image-different',
+        'early-failure','early-late-watchdog','early-wrong-nonce','early-wrong-mode','early-wrong-schema','early-wrong-classification',
+        'early-success','early-success-string','early-empty-primary','early-long-primary','early-scalar-primary',
+        'isolation-connected','upload-fails','observe-throws','observe-invalid',
         'set-memory-partial','start-partial','launch-throws','status-throws','evidence-throws','restore-throws','query-throws','query-drift',
         'primary-and-cleanup','remote-primary-and-cleanup','normal-off-fails','exit-zero','exit-string','exit-other','watchdog-reason','watchdog-primary',
         'watchdog-cleanup','watchdog-rehearsal-false','watchdog-restored-string','watchdog-final-drift','watchdog-identity',
@@ -432,10 +475,29 @@ try{
         $finished=Get-FixtureArtifact 'finished'
         $finishedJson=$finished|ConvertTo-Json -Depth 32 -Compress
         Check ($finishedJson -cnotmatch 'HOST_ACTION_ASSERT|FORBIDDEN_') ('FIXTURE_BOUNDARIES_NOT_SWALLOWED '+$finishedJson)
-        $expectedSuccess=($case -cin @('normal-rehearsal','normal-execute'))
+        $expectedSuccess=($case -cin @('normal-rehearsal','normal-execute','transport-list','transport-arraylist','image-path-case-only'))
         Check ($threw -ne $expectedSuccess) ('ENTRYPOINT_SUCCESS_OR_FAILURE '+($finished|ConvertTo-Json -Depth 16 -Compress))
         if($case.StartsWith('operation-before-time-',[StringComparison]::Ordinal)){
             Check ($finished.PrimaryError -ceq 'CFA1_HOST_SNAPSHOT_TIME') 'SERIALIZED_EVIDENCE_TIME_REJECTED_BY_STRICT_VALIDATOR'
+        }
+        if($case.StartsWith('early-',[StringComparison]::Ordinal)){
+            Check (@($f.Order|Where-Object {$_ -ceq 'status'}).Count -eq 1 -and $f.PollWaitCount -eq 0) 'EARLY_COORDINATOR_FAILURE_DOES_NOT_WAIT_FOR_ABSENT_WATCHDOG'
+            Check ($f.Order.IndexOf('evidence') -gt $f.Order.IndexOf('status') -and $f.Order.IndexOf('evidence') -lt $f.Order.IndexOf('cancel')) 'EARLY_FAILURE_EXPORTED_BEFORE_RECOVERY'
+            $exported=Get-FixtureArtifact 'guest-result'
+            Check ($exported.PrimaryError -ceq $(if($case -ceq 'early-empty-primary'){''}elseif($case -ceq 'early-long-primary'){'X'*513}elseif($case -ceq 'early-scalar-primary'){42}else{'FIXTURE_OPENHELD_PROCESS_CREATION_MISMATCH'})) 'EARLY_GUEST_RESULT_EXPORTED_UNCHANGED'
+            $evidenceRoot=Join-Path $f.Root ($f.Tag+'-evidence')
+            Check (@([IO.Directory]::GetFiles($evidenceRoot)).Count -eq 3 -and [IO.File]::Exists((Join-Path $evidenceRoot 'result.json'))) 'EARLY_ALL_THREE_FILES_PERSISTED'
+            Check ($finished.Recovery.RecoveryPersisted -and $f.EvidenceTransportType -ceq 'System.Collections.ArrayList') 'EARLY_DESERIALIZED_EVIDENCE_DOES_NOT_BREAK_RECOVERY_PERSISTENCE'
+            if($case -cin @('early-failure','early-late-watchdog')){
+                Check ($finished.PrimaryError -ceq 'FIXTURE_OPENHELD_PROCESS_CREATION_MISMATCH') 'REAL_GUEST_PRIMARY_RETAINED'
+            }else{Check ($finished.PrimaryError -ceq 'CFA1_HOST_EARLY_GUEST_FAILURE_BINDING') 'MALFORMED_EARLY_RESULT_REJECTED'}
+            if($case -ceq 'early-failure'){
+                Check ($finished.Recovery.PolicyRestored -and $finished.Recovery.WatchdogCompletionVerified -and -not $finished.Recovery.Success) 'EARLY_FAILURE_RESTORATION_RECORDED_WITH_FAILED_OPERATION'
+            }
+            if($case -ceq 'early-late-watchdog'){
+                Check ($finished.Recovery.PolicyObservedOriginal -and -not $finished.Recovery.PolicyRestored -and
+                    -not $finished.Recovery.WatchdogCompletionVerified -and $finished.EmergencyVmOff) 'LATE_WATCHDOG_PREVENTS_RESTORED_CLAIM'
+            }
         }
         Check (-not $finished.ProductionAuthorized -and -not $finished.HardDeadlineProved -and
             -not $finished.HostImagesExecuted -and -not $finished.HostAuditChanged -and -not $finished.AutomaticRetry) 'BROAD_PROOFS_FALSE'

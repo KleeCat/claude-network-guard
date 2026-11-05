@@ -162,6 +162,13 @@ namespace CngCfa1 {
     return true;
    }, true);
   }
+  // Capture inside C#: PowerShell converts $null string arguments to empty strings.
+  // Keep expected-identity comparisons in OpenHeld strict for every caller.
+  public static HeldProcess CaptureCurrent() {
+   using (System.Diagnostics.Process process = System.Diagnostics.Process.GetCurrentProcess()) {
+    return OpenHeld(process.Id, null, null);
+   }
+  }
   public static HeldProcess OpenHeld(int pid, string expectedCreated, string expectedPath) {
    if (pid <= 0) throw new ArgumentOutOfRangeException("pid");
    IntPtr handle = OpenProcess(0x00101000, false, pid);
@@ -278,7 +285,7 @@ function Restore-CFA1ConnectionPolicy {
 }
 function Get-CFA1CurrentProcessIdentity {
     Initialize-CFA1Native
-    $held=[CngCfa1.Native]::OpenHeld([Diagnostics.Process]::GetCurrentProcess().Id,$null,$null)
+    $held=[CngCfa1.Native]::CaptureCurrent()
     try { return [pscustomobject][ordered]@{Pid=$held.Pid;CreatedFileTime=$held.CreatedFileTime;ImagePath=$held.ImagePath} } finally { $held.Dispose() }
 }
 function Open-CFA1ProcessIdentity {

@@ -341,12 +341,21 @@ function Get-CFA1HostGuestEvidenceScript {
 }
 function Save-CFA1HostEvidenceEnvelope {
     param($Envelope,[string]$Nonce,[string]$OutputRoot,[switch]$AllowExisting)
-    if($Envelope.Nonce -cne $Nonce -or $Envelope.CoordinatorExited -isnot [bool] -or $Envelope.Files -isnot [Array]){throw 'CFA1_HOST_EVIDENCE_ENVELOPE'}
     $allowed=@('watchdog-operation.json','watchdog-prepared.json','watchdog-mutation.json','watchdog-enabled.json',
         'coordinator-enabled.json','rehearsal-exit.json','native-completion.json','watchdog-finished.json','result.json',
         'coordinator.stdout.txt','coordinator.stderr.txt')
+    # PowerShell Direct deserializes an object[] property as ArrayList. Accept
+    # only these materialized collection implementations, bounded before any
+    # enumeration. General IEnumerable/IList admission could execute arbitrary
+    # enumerators or accept strings, dictionaries and scalar wrappers.
+    $files=$Envelope.Files
+    $materialized=($null -ne $files -and (($files -is [Array] -and $files.Rank -eq 1) -or
+        ($files -is [Collections.ArrayList] -and $files.GetType() -eq [Collections.ArrayList]) -or
+        ($files -is [Collections.Generic.List[object]] -and $files.GetType() -eq [Collections.Generic.List[object]])))
+    if($Envelope.Nonce -cne $Nonce -or $Envelope.CoordinatorExited -isnot [bool] -or
+        -not $materialized -or $files.Count -gt $allowed.Count){throw 'CFA1_HOST_EVIDENCE_ENVELOPE'}
     $decoded=@{};$seen=New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal);$total=0L
-    foreach($row in $Envelope.Files){
+    foreach($row in $files){
         if($row.Name -isnot [string] -or $row.Name -cnotin $allowed -or -not $seen.Add($row.Name) -or
             -not (Test-CFA1HostInteger $row.Bytes 0 8388608) -or $row.Sha256 -cnotmatch '^[A-F0-9]{64}$' -or
             $row.ContentBase64 -isnot [string] -or $row.ContentBase64.Length -gt 11184812){throw 'CFA1_HOST_EVIDENCE_FILE_SHAPE'}
@@ -375,7 +384,7 @@ function Assert-CFA1HostExperimentEvidence {
     if($op.Schema -cne 'CNG_CFA1_WATCHDOG_OPERATION_V1' -or $op.Nonce -cne $Operation.Nonce -or
         $op.Mode -cne $mode -or $op.StageRoot -cne $Operation.GuestStageRoot -or
         $op.ParentPid -ne $Launch.Pid -or [string]$op.ParentCreatedFileTime -cne [string]$Launch.CreatedFileTime -or
-        $op.ParentImagePath -cne $Launch.ImagePath -or $op.ExpectedGuestSid -cne $Operation.ExpectedGuestSid -or
+        -not [string]::Equals($op.ParentImagePath,$Launch.ImagePath,[StringComparison]::OrdinalIgnoreCase) -or $op.ExpectedGuestSid -cne $Operation.ExpectedGuestSid -or
         $op.LeaseSemantic -ne $lease -or $op.LeaseMs -ne $leaseMs){throw 'CFA1_HOST_WATCHDOG_OPERATION_BINDING'}
     $hashByName=@{};foreach($row in $Operation.Payload){$hashByName[$row.Name]=$row.Sha256}
     foreach($pair in @(@('NativeLibrarySha256','NATIVE'),@('WatchdogSha256','WATCHDOG'),@('GuestScriptSha256','GUEST'),@('RunnerSha256','RUNNER'))){
@@ -390,7 +399,7 @@ function Assert-CFA1HostExperimentEvidence {
         if($receipt.Schema -cne ('CNG_CFA1_WATCHDOG_'+$kind+'_V1') -or $receipt.Nonce -cne $Operation.Nonce -or $receipt.OperationSha256 -cne $OperationHash){throw 'CFA1_HOST_WATCHDOG_RECEIPT_BINDING'}
         $identity=$receipt.WatchdogIdentity
         if(-not (Test-CFA1HostInteger $identity.Pid 1 ([int]::MaxValue)) -or $identity.Pid -eq $Launch.Pid -or
-            [string]$identity.CreatedFileTime -cnotmatch '^[1-9][0-9]{0,19}$' -or $identity.ImagePath -cne $Launch.ImagePath -or
+            [string]$identity.CreatedFileTime -cnotmatch '^[1-9][0-9]{0,19}$' -or -not [string]::Equals($identity.ImagePath,$Launch.ImagePath,[StringComparison]::OrdinalIgnoreCase) -or
             $identity.Pid -ne $prepared.WatchdogIdentity.Pid -or [string]$identity.CreatedFileTime -cne [string]$prepared.WatchdogIdentity.CreatedFileTime){throw 'CFA1_HOST_WATCHDOG_IDENTITY_BINDING'}
     }
     if($prepared.Prepared -isnot [bool] -or -not $prepared.Prepared -or $prepared.LeaseSemantic -ne $lease -or
@@ -641,21 +650,40 @@ function Invoke-CFA1HostAction {
         } -ErrorAction Stop
         Write-CFA1HostNewJson (Join-Path $ControlRoot ($tag+'-coordinator.json')) $launch
         $clock=[Diagnostics.Stopwatch]::StartNew();$budget=300000L;if($operation.Mode -ceq 'RestoreRehearsal'){$budget=45000L}
-        $done=$false
+        $done=$false;$earlyCoordinatorFailure=$false
         while($clock.ElapsedMilliseconds -lt $budget){
             $status=Invoke-CFA1HostBoundedCommand -Session $session -PendingJobs $remoteJobs -CleanupErrors $cleanup -TimeoutSeconds 5 -ArgumentList $operation.GuestStageRoot -ScriptBlock {
                 param($Root)
                 [pscustomobject]@{CoordinatorExited=$global:CFA1HostCoordinator.HasExited;
-                    WatchdogFinished=(Test-Path -LiteralPath (Join-Path $Root 'watchdog-finished.json') -PathType Leaf)}
+                    WatchdogFinished=(Test-Path -LiteralPath (Join-Path $Root 'watchdog-finished.json') -PathType Leaf);
+                    ResultWritten=(Test-Path -LiteralPath (Join-Path $Root 'result.json') -PathType Leaf)}
             } -ErrorAction Stop
             if($status.CoordinatorExited -is [bool] -and $status.CoordinatorExited){$state.CoordinatorCompletionVerified=$true}
             if($state.CoordinatorCompletionVerified -and $status.WatchdogFinished -is [bool] -and $status.WatchdogFinished){$done=$true;break}
+            # A failed coordinator can exit before any watchdog is created.
+            # Export its durable failure now; recovery must still independently
+            # settle every possible writer before claiming policy restoration.
+            if($state.CoordinatorCompletionVerified -and $status.ResultWritten -is [bool] -and $status.ResultWritten){
+                $earlyCoordinatorFailure=$true;$done=$true;break
+            }
             Start-Sleep -Milliseconds 250
         }
         if(-not $done){throw 'CFA1_HOST_COORDINATOR_OR_WATCHDOG_WAIT_TIMEOUT'}
         $evidence=Invoke-CFA1HostBoundedCommand -Session $session -PendingJobs $remoteJobs -CleanupErrors $cleanup -TimeoutSeconds 20 -ScriptBlock (Get-CFA1HostGuestEvidenceScript) -ArgumentList $operation.GuestStageRoot,$operation.Nonce -ErrorAction Stop
         Write-CFA1HostNewJson (Join-Path $ControlRoot ($tag+'-returned.json')) $evidence
         $decoded=Save-CFA1HostEvidenceEnvelope $evidence $operation.Nonce $outputRoot
+        if($earlyCoordinatorFailure){
+            if(-not $evidence.CoordinatorExited -or -not (Test-CFA1HostInteger $evidence.CoordinatorExitCode 0 ([int]::MaxValue)) -or
+                -not $decoded.Contains('result.json')){throw 'CFA1_HOST_EARLY_GUEST_FAILURE_EVIDENCE'}
+            $guestResult=$decoded['result.json']
+            Write-CFA1HostNewJson (Join-Path $ControlRoot ($tag+'-guest-result.json')) $guestResult
+            if($guestResult.Schema -cne 'CNG_CFA1_GUEST_RESULT_V1' -or $guestResult.Nonce -cne $operation.Nonce -or
+                $guestResult.Mode -cne $operation.Mode -or $guestResult.Classification -cne 'FAILED_CLOSED' -or
+                $guestResult.Success -isnot [bool] -or $guestResult.Success -ne $false -or
+                $guestResult.PrimaryError -isnot [string] -or [string]::IsNullOrWhiteSpace($guestResult.PrimaryError) -or
+                $guestResult.PrimaryError.Length -gt 512){throw 'CFA1_HOST_EARLY_GUEST_FAILURE_BINDING'}
+            throw $guestResult.PrimaryError
+        }
         $opRaw=[IO.File]::ReadAllBytes((Join-Path $outputRoot 'watchdog-operation.json'));$opHash=Get-CFA1HostSha256 $opRaw
         Assert-CFA1HostExperimentEvidence $decoded $operation $before $launch $opHash $evidence.CoordinatorExitCode
         $state.WatchdogCompletionVerified=$true

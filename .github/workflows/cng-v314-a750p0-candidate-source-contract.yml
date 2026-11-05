@@ -1308,6 +1308,15 @@ jobs:
             if ($errors.Count) { throw ('CFA1_SOURCE_PARSE_FAILED: ' + $name + ': ' + ($errors.Message -join '|')) }
           }
         # The actual tests below use both engines with all audit/VM APIs mocked.
+      - name: Verify actual own-process identity without audit or Guest APIs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = 'claude-network-guard-v3.1.4/test_a750p0_connection_failure_audit_v1_watchdog.ps1'
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $test -ReadOnlyProcessIdentity
+          if ($LASTEXITCODE -ne 0) { throw 'CFA1_WINPS51_OWN_PROCESS_IDENTITY_FAILED' }
+          & pwsh -NoProfile -NonInteractive -File $test -ReadOnlyProcessIdentity
+          if ($LASTEXITCODE -ne 0) { throw 'CFA1_PS7_OWN_PROCESS_IDENTITY_FAILED' }
       - name: Exercise production restoration and orchestration functions with injected failures
         shell: pwsh
         run: |

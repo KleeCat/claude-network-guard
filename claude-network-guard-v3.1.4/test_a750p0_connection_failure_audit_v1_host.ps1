@@ -240,5 +240,104 @@ function Restore-CFA1ConnectionPolicy {
     $env:LOCALAPPDATA=$previousLocalAppData
     Remove-Item -LiteralPath $fixtureBase -Recurse -Force
 }
+
+# Exercise the real Guest evidence producer through the actual remoting
+# serializer. No session/process is created: the held process is inert data.
+$previousLocalAppData=$env:LOCALAPPDATA
+$previousCoordinator=Get-Variable -Name CFA1HostCoordinator -Scope Global -ErrorAction SilentlyContinue
+$evidenceBase=Join-Path ([IO.Path]::GetTempPath()) ('cng-cfa1-host-evidence-pure-'+[guid]::NewGuid().ToString('N'))
+$evidenceNonce='d'*32
+$evidenceStage=Join-Path $evidenceBase ('CNG-Connection-Failure-Audit-V1-'+$evidenceNonce)
+[IO.Directory]::CreateDirectory($evidenceStage)|Out-Null
+try{
+    $env:LOCALAPPDATA=$evidenceBase
+    $global:CFA1HostCoordinator=[pscustomobject]@{HasExited=$true;ExitCode=1}
+    $raw=[Text.Encoding]::UTF8.GetBytes('{"Schema":"INERT_EVIDENCE_ONLY","PrimaryError":"CFA1_PROCESS_CREATION_MISMATCH"}')
+    [IO.File]::WriteAllBytes((Join-Path $evidenceStage 'result.json'),$raw)
+    foreach($name in @('coordinator.stdout.txt','coordinator.stderr.txt')){[IO.File]::WriteAllBytes((Join-Path $evidenceStage $name),[byte[]]@())}
+    $produced=& (Get-CFA1HostGuestEvidenceScript) $evidenceStage $evidenceNonce
+    Check ($produced.Files -is [Array] -and $produced.Files.Count -eq 3) 'REAL_EVIDENCE_PRODUCER_ARRAY_WITH_THREE_FILES'
+    $transport=[Management.Automation.PSSerializer]::Deserialize([Management.Automation.PSSerializer]::Serialize($produced,24))
+    Check ($transport.Files.GetType() -eq [Collections.ArrayList] -and $transport.Files -isnot [Array]) 'PSDIRECT_ROUNDTRIP_IS_ARRAYLIST_NOT_ARRAY'
+    $outputRoot=Join-Path $evidenceBase 'transport-output';[IO.Directory]::CreateDirectory($outputRoot)|Out-Null
+    $decoded=Save-CFA1HostEvidenceEnvelope $transport $evidenceNonce $outputRoot
+    Check ($decoded['result.json'].PrimaryError -ceq 'CFA1_PROCESS_CREATION_MISMATCH' -and
+        @([IO.Directory]::GetFiles($outputRoot)).Count -eq 3 -and
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $outputRoot 'result.json'))) -ceq [Convert]::ToBase64String($raw)) 'DESERIALIZED_PRODUCER_FILES_PERSIST_IDENTICAL_BYTES'
+    $null=Save-CFA1HostEvidenceEnvelope $transport $evidenceNonce $outputRoot -AllowExisting
+    Check $true 'DESERIALIZED_IDENTICAL_EXISTING_EVIDENCE_ACCEPTED'
+    [IO.File]::WriteAllText((Join-Path $outputRoot 'result.json'),'changed')
+    Reject {Save-CFA1HostEvidenceEnvelope $transport $evidenceNonce $outputRoot -AllowExisting} 'CHANGED_EXISTING_EVIDENCE_REJECTED'
+
+    foreach($count in @(0,1,3)){
+        foreach($kind in @('array','arraylist','list','serialized-array','serialized-list')){
+            $rows=@();for($i=0;$i -lt $count;$i++){$rows+=@($produced.Files[$i])}
+            $collection=$rows
+            if($kind -cin @('arraylist','list','serialized-list')){
+                if($kind -ceq 'arraylist'){$collection=New-Object Collections.ArrayList}else{$collection=New-Object 'Collections.Generic.List[object]'}
+                foreach($row in $rows){$null=$collection.Add($row)}
+            }
+            $envelope=[pscustomobject]@{Nonce=$evidenceNonce;CoordinatorExited=$true;CoordinatorExitCode=1;Files=$collection}
+            if($kind.StartsWith('serialized-',[StringComparison]::Ordinal)){
+                $envelope=[Management.Automation.PSSerializer]::Deserialize([Management.Automation.PSSerializer]::Serialize($envelope,24))
+                Check ($envelope.Files.GetType() -eq [Collections.ArrayList]) ('COLLECTION_TRANSPORT_TYPE_'+$kind+'_'+$count)
+            }
+            $caseRoot=Join-Path $evidenceBase ($kind+'-'+$count);[IO.Directory]::CreateDirectory($caseRoot)|Out-Null
+            $saved=Save-CFA1HostEvidenceEnvelope $envelope $evidenceNonce $caseRoot
+            Check (@([IO.Directory]::GetFiles($caseRoot)).Count -eq $count -and $saved.Count -eq $(if($count -eq 0){0}else{1})) ('BOUNDED_COLLECTION_ACCEPTED_'+$kind+'_'+$count)
+        }
+    }
+    $queue=New-Object Collections.Queue;$queue.Enqueue($produced.Files[0])
+    $typedList=New-Object 'Collections.Generic.List[string]';$typedList.Add('result.json')
+    $tooMany=New-Object Collections.ArrayList
+    for($i=0;$i -lt 12;$i++){$null=$tooMany.Add($produced.Files[0])}
+    foreach($case in @(
+        [pscustomobject]@{Name='NULL';Files=$null},
+        [pscustomobject]@{Name='STRING';Files='result.json'},
+        [pscustomobject]@{Name='DICTIONARY';Files=@{Name='result.json'}},
+        [pscustomobject]@{Name='SCALAR';Files=42},
+        [pscustomobject]@{Name='OBJECT';Files=$produced.Files[0]},
+        [pscustomobject]@{Name='UNSAFE_ENUMERABLE';Files=$queue},
+        [pscustomobject]@{Name='UNADMITTED_GENERIC_LIST';Files=$typedList},
+        [pscustomobject]@{Name='MULTIDIMENSIONAL';Files=([Array]::CreateInstance([object],[int[]]@(1,1)))},
+        [pscustomobject]@{Name='OVER_COUNT_BOUND';Files=$tooMany}
+    )){
+        $envelope=[pscustomobject]@{Nonce=$evidenceNonce;CoordinatorExited=$true;CoordinatorExitCode=1;Files=$case.Files}
+        $caseRoot=Join-Path $evidenceBase $case.Name;[IO.Directory]::CreateDirectory($caseRoot)|Out-Null
+        $caught=$null;try{Save-CFA1HostEvidenceEnvelope $envelope $evidenceNonce $caseRoot|Out-Null}catch{$caught=$_.Exception.Message}
+        Check ($caught -ceq 'CFA1_HOST_EVIDENCE_ENVELOPE' -and @([IO.Directory]::GetFiles($caseRoot)).Count -eq 0) ('UNSAFE_COLLECTION_REJECTED_BEFORE_WRITE_'+$case.Name)
+    }
+
+    # Extract and execute the production cancellation ScriptBlock itself. The
+    # no-operation proof requires the same held coordinator to be dead. If it
+    # publishes an operation while being joined, watchdog settlement stays
+    # false even when a later policy observation happens to be original.
+    $tokens=$null;$parseErrors=$null
+    $hostAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'wfp_lab\A750P0-CONNECTION-FAILURE-AUDIT-V1-HOST.ps1'),[ref]$tokens,[ref]$parseErrors)
+    $cancelAsts=@($hostAst.FindAll({param($node)
+        $node -is [Management.Automation.Language.ScriptBlockAst] -and $null -ne $node.ParamBlock -and
+        @($node.ParamBlock.Parameters).Count -eq 2 -and
+        $node.ParamBlock.Parameters[0].Name.VariablePath.UserPath -ceq 'Root' -and
+        $node.Extent.Text.Contains('cancel.request.json') -and $node.Extent.Text.Contains('native-completion.json')
+    },$true))
+    Check ($cancelAsts.Count -eq 1 -and @($parseErrors).Count -eq 0) 'EXACT_PRODUCTION_CANCELLATION_SCRIPT_FOUND'
+    $cancelScript=$cancelAsts[0].GetScriptBlock()
+    $cancelRoot=Join-Path $evidenceBase 'cancellation';[IO.Directory]::CreateDirectory($cancelRoot)|Out-Null
+    $global:CFA1HostCoordinator=[pscustomobject]@{HasExited=$true}
+    $cancelled=& $cancelScript $cancelRoot $evidenceNonce
+    Check ($cancelled.CoordinatorCompletionVerified -and $cancelled.WatchdogCompletionVerified -and -not $cancelled.NativeCompletionVerified) 'DEAD_HELD_COORDINATOR_WITH_NO_OPERATION_SETTLES_ABSENT_WATCHDOG'
+    $global:CFA1HostCoordinator=[pscustomobject]@{HasExited=$false;OperationPath=(Join-Path $cancelRoot 'watchdog-operation.json')}
+    $global:CFA1HostCoordinator|Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
+        param($Milliseconds)
+        [IO.File]::WriteAllText($this.OperationPath,'{"LateWriter":true}')
+        $this.HasExited=$true;return $true
+    }
+    $cancelled=& $cancelScript $cancelRoot $evidenceNonce
+    Check ($cancelled.CoordinatorCompletionVerified -and -not $cancelled.WatchdogCompletionVerified) 'LATE_OPERATION_CANNOT_INHERIT_ABSENT_WATCHDOG_PROOF'
+}finally{
+    $env:LOCALAPPDATA=$previousLocalAppData
+    if($null -ne $previousCoordinator){$global:CFA1HostCoordinator=$previousCoordinator.Value}else{Remove-Variable -Name CFA1HostCoordinator -Scope Global -ErrorAction SilentlyContinue}
+    Remove-Item -LiteralPath $evidenceBase -Recurse -Force
+}
 Write-Host ('CFA1_HOST_PURE_CASES='+$script:cases)
 Write-Host 'CFA1_HOST_VM_OR_POLICY_ACCESS=False'
