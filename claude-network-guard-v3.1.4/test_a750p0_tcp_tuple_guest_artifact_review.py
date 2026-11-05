@@ -515,6 +515,77 @@ class TcpTupleGuestArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "NONFINITE_JSON"):
             review.load_json(b'{"x":NaN}')
 
+    def test_actual_cmd_windows_spelling_passes_without_rewriting_result_bytes(self):
+        row = next(row for row in self.tools.result["Toolchain"] if row["Role"] == "Cmd")
+        row["Path"] = r"C:\WINDOWS\System32\cmd.exe"
+        self.tools.flush()
+        original_bytes = self.tools.result_path.read_bytes()
+        original_result = copy.deepcopy(self.tools.result)
+        report = self.tools.verify()
+        self.assertTrue(report["imports_passed"])
+        self.assertEqual(report["host_return_sha256"], review.compiled.digest(original_bytes))
+        self.assertEqual(self.tools.result_path.read_bytes(), original_bytes)
+        self.assertEqual(self.tools.result, original_result)
+        self.assertEqual(review.load_json(original_bytes)["Toolchain"][4]["Path"], row["Path"])
+
+    def test_only_fixed_cmd_path_accepts_canonical_ascii_case_variants(self):
+        rows = self.tools.result["Toolchain"]
+        row = next(row for row in rows if row["Role"] == "Cmd")
+        for path in (r"C:\Windows\System32\cmd.exe", r"C:\WINDOWS\System32\cmd.exe",
+                     r"C:\windows\system32\cmd.exe", r"C:\wInDoWs\SyStEm32\CmD.ExE"):
+            row["Path"] = path
+            previous = copy.deepcopy(rows)
+            with self.subTest(path=path):
+                review.toolchain(rows)
+                self.assertEqual(rows, previous)
+
+    def test_cmd_case_exception_rejects_other_locations_and_path_alias_forms(self):
+        rows = self.tools.result["Toolchain"]
+        row = next(row for row in rows if row["Role"] == "Cmd")
+        for path in (r"D:\Windows\System32\cmd.exe", r"c:\Windows\System32\cmd.exe",
+                     "cmd.exe", r"C:\Windows\SysWOW64\cmd.exe", r"C:\Windows\System32\cmd2.exe",
+                     r"C:\Windows\System32\cmd.exe.bak", r"C:\WINNT\System32\cmd.exe",
+                     r"C:\WINDOW~1\System32\cmd.exe", r"C:\Windows\System32\..\System32\cmd.exe",
+                     r"C:\Windows\System32\.\cmd.exe", "C:/Windows/System32/cmd.exe",
+                     r"\\host\share\Windows\System32\cmd.exe", r"\\?\C:\Windows\System32\cmd.exe",
+                     r"C:\Windows\System32\cmd.exe:stream", r"C:\Windows\System32\cmd.exe ",
+                     "C:\\W\u0130NDOWS\\System32\\cmd.exe", None, 1):
+            row["Path"] = path
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                review.toolchain(rows)
+
+    def test_cmd_case_exception_retains_identity_shape_values_and_version_checks(self):
+        original = self.tools.result["Toolchain"]
+        for changes in ({"Role": "Compiler"}, {"Kind": "Dependency"}, {"Bytes": 0}, {"Bytes": True},
+                        {"Bytes": 33554433}, {"Sha256": "a" * 64}, {"Sha256": "A" * 63},
+                        {"Sha256": None}, {"FileVersion": True}, {"FileVersion": "x" * 257},
+                        {"UnreviewedSelector": "ignored.exe"}):
+            rows = copy.deepcopy(original)
+            row = next(row for row in rows if row["Role"] == "Cmd")
+            row.update({"Path": r"C:\WINDOWS\System32\cmd.exe", **changes})
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                review.toolchain(rows)
+
+    def test_non_cmd_toolchain_and_sdk_paths_keep_exact_case(self):
+        original = self.tools.result["Toolchain"]
+        for index, row in enumerate(original):
+            if row["Role"] == "Cmd":
+                continue
+            rows = copy.deepcopy(original)
+            rows[index]["Path"] = row["Path"].replace("Program Files", "PROGRAM FILES")
+            self.assertNotEqual(rows[index]["Path"], row["Path"])
+            with self.subTest(role=row["Role"]), self.assertRaisesRegex(ValueError, "FILE_IDENTITY_VALUE"):
+                review.toolchain(rows)
+
+    def test_cmd_case_exception_keeps_toolchain_order_and_global_path_identity_strict(self):
+        rows = copy.deepcopy(self.tools.result["Toolchain"])
+        rows[3], rows[4] = rows[4], rows[3]
+        with self.assertRaises(ValueError):
+            review.toolchain(rows)
+        row = identity(r"C:\WINDOWS\System32\cmd.exe", b"reported bytes", "Cmd", "Toolchain")
+        with self.assertRaisesRegex(ValueError, "FILE_IDENTITY_VALUE"):
+            review.file_identity(row, review.TOOLCHAIN_PATHS["Cmd"], role="Cmd", kind="Toolchain")
+
     def test_new_tool_paths_satisfy_unchanged_frozen_nonce_directory_contract(self):
         # The unchanged installer calls this exact old validator as well as the
         # new entry preconditions. Unique executable names carry the new identity;

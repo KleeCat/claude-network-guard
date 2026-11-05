@@ -269,6 +269,12 @@ def toolchain(rows):
     for row, (role, path) in zip(rows, TOOLCHAIN_PATHS.items()):
         shape(row, {"Role", "Kind", "Path", "Bytes", "Sha256", "FileVersion"}, "TOOLCHAIN_IDENTITY")
         base = {key: value for key, value in row.items() if key != "FileVersion"}
+        if role == "Cmd":
+            # Compare only the fixed ASCII command path without changing its
+            # reported spelling. This is not a filesystem or alias query.
+            windows_path(base["Path"])
+            require(base["Path"].casefold() == path.casefold(), "CMD_TOOLCHAIN_PATH")
+            path = base["Path"]
         file_identity(base, path, role=role, kind="Toolchain", maximum=33554432)
         require(row["FileVersion"] is None or type(row["FileVersion"]) is str and len(row["FileVersion"]) <= 256, "TOOLCHAIN_VERSION")
     for row, role in zip(rows[len(TOOLCHAIN_PATHS):], SDK_ROLES):
