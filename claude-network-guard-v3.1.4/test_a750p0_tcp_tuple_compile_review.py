@@ -33,6 +33,18 @@ EDGES = {
     "events": ("native_run",), "native_run": ("verify_image",), "verify_image": ("own_image",),
     "worker": ("own_image",),
 }
+# Named CRT rows preserved from hosted CI run 13541954020581's target Probe dump.
+# The hexadecimal values are import-name hints; ordinal-only rows remain banned.
+HOSTED_CRT_RUNTIME_IMPORTS = """    api-ms-win-crt-runtime-l1-1-0.dll
+             14000B260 Import Address Table
+             14000D370 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+                          3D _register_thread_local_exe_atexit_callback
+                          34 _initialize_onexit_table
+                          3C _register_onexit_function
+                          1E _crt_atexit
+"""
 
 
 def compiled_fixture(frames=None, edges=None, names=None):
@@ -312,6 +324,80 @@ class TcpTupleCompileReviewTests(unittest.TestCase):
         review.verify_imports(imports(target, "fixture", {"TerminateProcess"}), fabricated_exports(), target, "fixture", coff())
         with self.assertRaises(ValueError):
             review.verify_imports(imports(target, "fixture", {"TerminateProcess"}), fabricated_exports(), target, "fixture", coff([{"name": "__imp_TerminateProcess"}]))
+
+    def test_named_hosted_crt_registration_imports_pass_after_object_review(self):
+        for executable, kind in review.EXECUTABLES.items():
+            if kind not in {"probe", "fixture"}:
+                continue
+            target, raw = self.root / executable, coff()
+            captured = io.StringIO()
+            with self.subTest(executable=executable), contextlib.redirect_stdout(captured):
+                review.verify_imports(imports(target, kind) + HOSTED_CRT_RUNTIME_IMPORTS,
+                                      fabricated_exports(), target, kind, raw)
+            records = [json.loads(line.split("=", 1)[1]) for line in captured.getvalue().splitlines()]
+            self.assertEqual({row["symbol"] for row in records},
+                             {"_register_onexit_function", "_register_thread_local_exe_atexit_callback"})
+            self.assertTrue(all(row == {"kind": kind, "target": str(target),
+                "dll": "api-ms-win-crt-runtime-l1-1-0.dll", "symbol": row["symbol"],
+                "application_object_sha256": review.digest(raw)} for row in records))
+
+    def test_crt_registration_exception_requires_one_exact_runtime_module_origin(self):
+        for kind, executable in (("probe", "CNG-TcpTupleProbe-Diagnostic-V1-Target.exe"),
+                                 ("fixture", "tcp-tuple-probe-fixture.exe")):
+            target = self.root / executable
+            for symbol in ("_register_onexit_function", "_register_thread_local_exe_atexit_callback"):
+                for dll in ("KERNEL32.dll", "ucrtbase.dll", "api-ms-win-crt-stdio-l1-1-0.dll"):
+                    wrong = imports(target, kind, {symbol}, dll)
+                    mixed = wrong + HOSTED_CRT_RUNTIME_IMPORTS
+                    for text in (wrong, mixed):
+                        with self.subTest(kind=kind, symbol=symbol, dll=dll, mixed=text == mixed), self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT"):
+                            review.verify_imports(text, fabricated_exports(), target, kind, coff())
+
+    def test_crt_registration_exception_rejects_ordinal_or_altered_names(self):
+        for kind, executable in (("probe", "CNG-TcpTupleProbe-Diagnostic-V1-Target.exe"),
+                                 ("fixture", "tcp-tuple-probe-fixture.exe")):
+            target = self.root / executable
+            for symbol in ("_register_onexit_function", "_register_thread_local_exe_atexit_callback"):
+                for spelling in (symbol.upper(), "_" + symbol, "__imp_" + symbol, symbol + "_other"):
+                    with self.subTest(kind=kind, spelling=spelling), self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT"):
+                        review.verify_imports(imports(target, kind, {spelling}, review.CRT_REGISTRATION_DLL),
+                                              fabricated_exports(), target, kind, coff())
+            for ordinal in ("Ordinal 60", "Ordinal 61", "ordinal nonsense"):
+                text = imports(target, kind) + "    " + review.CRT_REGISTRATION_DLL + "\n        " + ordinal + "\n"
+                with self.subTest(kind=kind, ordinal=ordinal), self.assertRaisesRegex(ValueError, "ORDINAL_IMPORT"):
+                    review.verify_imports(text, fabricated_exports(), target, kind, coff())
+
+    def test_crt_registration_imports_never_exempt_application_object_symbols(self):
+        for kind, executable in (("probe", "CNG-TcpTupleProbe-Diagnostic-V1-Target.exe"),
+                                 ("fixture", "tcp-tuple-probe-fixture.exe")):
+            target = self.root / executable
+            text = imports(target, kind) + HOSTED_CRT_RUNTIME_IMPORTS
+            for symbol in ("_register_onexit_function", "_register_thread_local_exe_atexit_callback"):
+                for spelling in (symbol, "__imp_" + symbol, "__imp_" + symbol + "@8"):
+                    for section in (0, 1):
+                        captured = io.StringIO()
+                        with self.subTest(kind=kind, spelling=spelling, section=section), contextlib.redirect_stdout(captured), self.assertRaisesRegex(ValueError, "COFF_FORBIDDEN_SYMBOL"):
+                            review.verify_imports(text, fabricated_exports(), target, kind,
+                                                  coff([{"name": spelling, "section": section}]))
+                        self.assertNotIn("TCP_TUPLE_LINK_ADDED_CRT_IMPORT=", captured.getvalue())
+            for raw in (coff()[:-1], b"MZ" + coff(), b"\x00\x00\xff\xff" + coff()):
+                with self.subTest(kind=kind, malformed=raw[:4]), self.assertRaises(ValueError):
+                    review.verify_imports(text, fabricated_exports(), target, kind, raw)
+
+    def test_valid_crt_registration_imports_do_not_hide_forbidden_apis(self):
+        for kind, executable in (("probe", "CNG-TcpTupleProbe-Diagnostic-V1-Target.exe"),
+                                 ("fixture", "tcp-tuple-probe-fixture.exe")):
+            target = self.root / executable
+            for api in ("AuditSetSystemPolicy", "FwpmEngineOpen0", "RegSetValueExW", "RegisterWaitForSingleObject",
+                        "CreateProcessW", "WriteProcessMemory", "WinHttpSendRequest"):
+                with self.subTest(kind=kind, api=api), self.assertRaisesRegex(ValueError, "FORBIDDEN_IMPORT"):
+                    review.verify_imports(imports(target, kind, {api}) + HOSTED_CRT_RUNTIME_IMPORTS,
+                                          fabricated_exports(), target, kind, coff())
+        target = self.root / "tcp-tuple-probe-fixture.exe"
+        for api in ("Sleep", "WaitForSingleObject", "socket", "connect"):
+            with self.subTest(api=api), self.assertRaisesRegex(ValueError, "FIXTURE_REAL_API_IMPORT"):
+                review.verify_imports(imports(target, "fixture", {api}) + HOSTED_CRT_RUNTIME_IMPORTS,
+                                      fabricated_exports(), target, "fixture", coff())
 
     def test_probe_imports_require_real_getsockname_and_correct_dll(self):
         target = self.root / "CNG-TcpTupleProbe-Diagnostic-V1-Target.exe"

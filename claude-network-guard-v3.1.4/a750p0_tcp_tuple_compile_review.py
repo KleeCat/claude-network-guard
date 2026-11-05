@@ -232,6 +232,13 @@ APPLICATION_INJECTION_FORBIDDEN = re.compile(
     r"^(?:VirtualAllocEx|VirtualProtectEx|WriteProcessMemory|ReadProcessMemory|"
     r"SetThreadContext|GetThreadContext|QueueUserAPC|NtQueueApcThread|"
     r"NtMapViewOfSection|NtWriteVirtualMemory|NtAllocateVirtualMemory|NtProtectVirtualMemory)", re.IGNORECASE)
+# The hosted /MD final link imports these exact CRT startup registrations. After
+# normalization their names also match the deliberately broad Reg API ban. This
+# final-image exception never changes that ban in the original application COFF.
+LINK_ADDED_CRT_REGISTRATION_IMPORTS = frozenset({
+    "_register_onexit_function", "_register_thread_local_exe_atexit_callback",
+})
+CRT_REGISTRATION_DLL = "api-ms-win-crt-runtime-l1-1-0.dll"
 
 
 def verify_application_object(raw):
@@ -368,7 +375,7 @@ def verify_imports(text, exports, target, kind, object_raw):
         v4.verify_imports(text, exports, target, kind, payload_object=object_raw)
         return
     # Always screen the original ordinary AMD64 application object before the
-    # narrow final-link CRT TerminateProcess exception may be considered.
+    # narrow final-link CRT exceptions may be considered.
     verify_application_object(object_raw)
     if kind == "fixture":
         verify_fixture_object(object_raw)
@@ -382,6 +389,15 @@ def verify_imports(text, exports, target, kind, object_raw):
         if tools.FORBIDDEN.match(normalized) or coff.FORBIDDEN.match(normalized) or APPLICATION_INJECTION_FORBIDDEN.match(normalized):
             if name == "TerminateProcess" and origins[name] <= {"kernel32.dll", "kernelbase.dll"}:
                 continue  # Already independently screened unchanged COFF above.
+            if name in LINK_ADDED_CRT_REGISTRATION_IMPORTS and origins[name] == {CRT_REGISTRATION_DLL}:
+                # The fixed image role/path and its original application object
+                # have passed above. This establishes the PE's named CRT module,
+                # not which linker input introduced the import or runtime safety.
+                print("TCP_TUPLE_LINK_ADDED_CRT_IMPORT=" + json.dumps({
+                    "kind": kind, "target": str(target), "dll": CRT_REGISTRATION_DLL,
+                    "symbol": name, "application_object_sha256": digest(object_raw),
+                }, sort_keys=True))
+                continue
             fail("FORBIDDEN_IMPORT:" + name)
         if kind == "fixture" and PURE_FORBIDDEN.match(normalized):
             fail("FIXTURE_REAL_API_IMPORT:" + name)
