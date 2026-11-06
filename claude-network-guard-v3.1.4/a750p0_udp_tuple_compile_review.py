@@ -335,7 +335,8 @@ def audit_stack(compiled, image_raw, kind):
 
     reserve = stack.stack_reserve(image_raw)
     roots = ("main", "worker", "listener") if kind == "writer" else ("main",)
-    chains = {label: compiled.longest_chain(frames[label][1]) for label in roots}
+    # Keep the receipt structure identical before and after JSON replay.
+    chains = {label: list(compiled.longest_chain(frames[label][1])) for label in roots}
     maximum = max(row[0] for row in chains.values())
     if maximum + stack.UNMODELED_HEADROOM > reserve:
         fail("COMPILED_STACK_BUDGET:" + str(maximum))

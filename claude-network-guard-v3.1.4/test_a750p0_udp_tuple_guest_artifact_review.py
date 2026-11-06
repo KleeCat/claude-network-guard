@@ -243,7 +243,10 @@ class UdpTupleGuestArtifactTests(unittest.TestCase):
 
     def test_complete_tools_and_writer_review(self):
         tools = self.tools.save_receipt()
-        writer = BuildFixture(self.root, "BuildOnly", self.tools).verify()
+        writer_fixture = BuildFixture(self.root, "BuildOnly", self.tools)
+        writer = writer_fixture.save_receipt()
+        for fixture, reviewed in ((self.tools, tools), (writer_fixture, writer)):
+            self.assertEqual(reviewed, review.read_json(fixture.receipt_path)[0])
         for report, mode, count in ((tools, "ToolsBuildOnly", 2), (writer, "BuildOnly", 1)):
             self.assertEqual(report["schema"], review.SCHEMA)
             self.assertEqual(report["mode"], mode)
