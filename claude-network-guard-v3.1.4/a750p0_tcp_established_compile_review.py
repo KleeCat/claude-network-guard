@@ -39,14 +39,14 @@ def require(ok, reason):
         raise ValueError("TCP_ESTABLISHED_COMPILE_REVIEW_" + reason)
 
 
-def source_inputs():
+def source_inputs(writer=WRITER, probe=PROBE, closure=SOURCES):
     binding = ROOT / v4.BINDINGS
     v4.no_reparse(binding)
     require(not binding.exists(), "CHECKOUT_BINDING")
-    sources = {name: v4.bounded_read(ROOT / name, 524288) for name in SOURCES}
+    sources = {name: v4.bounded_read(ROOT / name, 524288) for name in closure}
     manifest = tcp.manifest(sources)
     require(all(manifest[name] == pin for name, pin in v4.SOURCE_MANIFEST.items()), "FROZEN_SOURCE")
-    visited, pending, binding_count = set(), [WRITER, PROBE], 0
+    visited, pending, binding_count = set(), [writer, probe], 0
     while pending:
         name = pending.pop()
         if name in visited:
@@ -58,15 +58,18 @@ def source_inputs():
                 binding_count += 1
             else:
                 pending.append(dep)
-    require(visited == SOURCES and binding_count == 1, "INCLUDE_CLOSURE")
+    require(visited == closure and binding_count == 1, "INCLUDE_CLOSURE")
     return sources
 
 
-def inspect(name, source, flags, stage, exports):
+def inspect(name, source, flags, stage, exports, *, is_writer=None, extra_writer_imports=frozenset(),
+            label="TCP_ESTABLISHED"):
+    if is_writer is None:
+        is_writer = source == WRITER
     image, obj = stage / (name + ".exe"), stage / (name + ".obj")
     subprocess.run(["cl.exe", "/nologo", "/W4", "/WX", "/O2", "/MD", "/EHsc", "/permissive-", "/std:c++17",
                     "/c", *flags, "/Fo" + str(obj), str(stage / source)], cwd=stage, check=True)
-    libs = ("Fwpuclnt.lib", "Rpcrt4.lib", "Advapi32.lib", "Iphlpapi.lib", "Uuid.lib") if source == WRITER else ()
+    libs = ("Fwpuclnt.lib", "Rpcrt4.lib", "Advapi32.lib", "Iphlpapi.lib", "Uuid.lib") if is_writer else ()
     subprocess.run(["link.exe", "/NOLOGO", "/WX", "/MACHINE:X64", "/SUBSYSTEM:CONSOLE", "/INCREMENTAL:NO",
                     "/DYNAMICBASE", "/HIGHENTROPYVA", "/NXCOMPAT", "/MANIFEST:EMBED", "/OUT:" + str(image),
                     str(obj), "Ws2_32.lib", *libs], cwd=stage, check=True)
@@ -74,8 +77,8 @@ def inspect(name, source, flags, stage, exports):
     pe.verify_pe(image_raw)
     imports = subprocess.check_output(["dumpbin.exe", "/imports", str(image)], cwd=stage, text=True)
     v4.dump_target(imports, image)
-    dlls, symbols, _ = tcp.parsed_imports(imports, exports, allow_winsock_ordinals=bool(flags) or source == PROBE)
-    if source == PROBE:
+    dlls, symbols, _ = tcp.parsed_imports(imports, exports, allow_winsock_ordinals=bool(flags) or not is_writer)
+    if not is_writer:
         require(not dlls & {"fwpuclnt.dll", "iphlpapi.dll"}, "PROBE_POLICY_DLL")
         require({"connect", "getsockopt", "getpeername", "send", "recv"} <= symbols, "PROBE_SOCKET_SURFACE")
         require(not any(item.startswith(("Fwpm", "Fwps", "Audit", "RegSet", "RegCreate", "RegDelete"))
@@ -83,8 +86,8 @@ def inspect(name, source, flags, stage, exports):
     elif not flags:
         require(not dlls & {"fwpuclnt.dll", "iphlpapi.dll", "ws2_32.dll"}, "DRY_RUN_POLICY_DLL")
     else:
-        require({"FwpmFilterAdd0", "FwpmTransactionCommit0", "FwpmNetEventEnum2", "GetExtendedTcpTable"}
-                <= symbols, "WRITER_SURFACE")
+        required = {"FwpmFilterAdd0", "FwpmTransactionCommit0", "FwpmNetEventEnum2", "GetExtendedTcpTable"}
+        require(required | extra_writer_imports <= symbols, "WRITER_SURFACE")
         require(not any(item.startswith(("FwpmEngineSetOption", "FwpmFilterDelete", "AuditSet", "RegSet"))
                         for item in symbols), "WRITER_EXTRA_MUTATION")
     frames = stack.CompiledFrames(v4.bounded_read(obj, v4.MAX_OBJECT_BYTES))
@@ -93,31 +96,36 @@ def inspect(name, source, flags, stage, exports):
     reserve = stack.stack_reserve(image_raw)
     maximum, _ = frames.longest_chain(entries[0][1])
     require(maximum + stack.UNMODELED_HEADROOM <= reserve, "COMPILED_STACK_BUDGET")
-    print(f"TCP_ESTABLISHED_COMPILE_REVIEW image={image.name} stack_bytes={maximum} reserve={reserve} executed=0")
+    print(f"{label}_COMPILE_REVIEW image={image.name} stack_bytes={maximum} reserve={reserve} executed=0")
 
 
-def main():
-    sources = source_inputs()
+def review(sources, fixture, images, job, *, writer=WRITER, extra_writer_imports=frozenset(),
+           label="TCP_ESTABLISHED"):
     if sys.argv[1:] == ["--source-only"]:
-        print(f"TCP_ESTABLISHED_COMPILE_REVIEW sources={len(sources)}")
+        print(f"{label}_COMPILE_REVIEW sources={len(sources)}")
         return
     require(not sys.argv[1:] and os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true" and
             os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and
-            os.environ.get("GITHUB_JOB") == "windows-tcp-established-compile-review", "HOSTED_JOB_REQUIRED")
+            os.environ.get("GITHUB_JOB") == job, "HOSTED_JOB_REQUIRED")
     temporary = Path(os.environ["RUNNER_TEMP"])
     require(temporary.is_absolute(), "RUNNER_TEMP")
     v4.no_reparse(temporary)
     dll = Path(os.environ["SystemRoot"]) / "System32/ws2_32.dll"
     exports = subprocess.check_output(["dumpbin.exe", "/exports", str(dll)], text=True)
-    with TemporaryDirectory(prefix="cng-tcp-established-", dir=temporary) as directory:
+    with TemporaryDirectory(prefix="cng-" + job + "-", dir=temporary) as directory:
         stage = Path(directory)
-        for name, raw in (sources | {v4.BINDINGS: FIXTURE}).items():
+        for name, raw in (sources | {v4.BINDINGS: fixture}).items():
             path = stage / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(raw)
-        for name, (source, flags) in IMAGES.items():
-            inspect(name, source, flags, stage, exports)
+        for name, (source, flags) in images.items():
+            inspect(name, source, flags, stage, exports, is_writer=source == writer,
+                    extra_writer_imports=extra_writer_imports, label=label)
         require(all((stage / name).read_bytes() == raw for name, raw in sources.items()), "STAGED_SOURCE_CHANGED")
+
+
+def main():
+    review(source_inputs(), FIXTURE, IMAGES, "windows-tcp-established-compile-review")
 
 
 if __name__ == "__main__":

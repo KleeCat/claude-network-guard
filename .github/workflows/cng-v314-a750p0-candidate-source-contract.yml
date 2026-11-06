@@ -2090,3 +2090,55 @@ jobs:
           python -B a750p0_tcp_established_compile_review.py
           if errorlevel 1 exit /b 1
           git diff --exit-code
+
+  udp-established-diagnostic-v1-portable:
+    needs: static-contracts-and-approval-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise held UDP flow evidence with fabricated phases
+        shell: bash
+        working-directory: claude-network-guard-v3.1.4
+        run: |
+          set -eu
+          python3 -B a750p0_udp_established_compile_review.py --source-only
+          g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Wconversion -O2 \
+            a750p0_udp_established_v1_test.cpp -o "$RUNNER_TEMP/cng-udp-established-fixture"
+          "$RUNNER_TEMP/cng-udp-established-fixture"
+          git diff --exit-code
+
+  windows-udp-established-compile-review:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Locate the hosted Windows SDK compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'UDP_ESTABLISHED_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'UDP_ESTABLISHED_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CNG_UDP_ESTABLISHED_VCVARS=$setup" -Encoding utf8
+      - name: Compile and statically inspect the exact UDP images
+        shell: cmd
+        working-directory: claude-network-guard-v3.1.4
+        run: |
+          @echo off
+          call "%CNG_UDP_ESTABLISHED_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          python -B a750p0_udp_established_compile_review.py
+          if errorlevel 1 exit /b 1
+          git diff --exit-code

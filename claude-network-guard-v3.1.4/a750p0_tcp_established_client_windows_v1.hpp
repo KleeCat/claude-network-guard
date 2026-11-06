@@ -47,7 +47,8 @@ inline bool ExactName(const std::wstring& path, const wchar_t* name) {
 
 enum class Stage : std::uint32_t { Startup, Socket, Nonblocking, Ipv6Only, Bind, BoundLocal,
     Connect, WaitConnect, ConnectOption, ConnectedLocal, ConnectedPeer, WaitSend, Send,
-    WaitReceive, Receive, SocketClose, WinsockCleanup };
+    WaitReceive, Receive, SocketClose, WinsockCleanup,
+    DatagramSocketError, DatagramLocalAfter, DatagramPeerAfter };
 
 struct RawCall {
     Stage stage{};
@@ -62,7 +63,8 @@ struct DelayedFrame {
     std::array<char, tcp::kWireBytes> bytes{};
 };
 
-struct Round {
+template<std::size_t ReceiveBytes = tcp::kWireBytes>
+struct ExchangeRound {
     std::uint32_t case_index = kStop;
     plan::SocketIdentity client{};
     tcp::Tuple bound_local{}, requested_peer{};
@@ -73,11 +75,13 @@ struct Round {
     plan::Outcome outcome = plan::Outcome::Missing;
     std::int32_t immediate_wsa_error = 0, connect_option_value = 0, connect_option_bytes = 0;
     bool connected = false, framing_lost = false, call_limit = false, late = false, complete = false;
-    std::array<char, tcp::kWireBytes> client_request{}, client_ack{};
+    std::array<char, tcp::kWireBytes> client_request{};
+    std::array<char, ReceiveBytes> client_ack{};
     std::array<DelayedFrame, 2> delayed{};
     std::uint32_t delayed_count = 0, raw_count = 0;
     std::array<RawCall, kRawCallLimit> raw{};
 };
+using Round = ExchangeRound<>;
 
 struct CloseReport {
     RawCall socket_close{}, winsock_cleanup{};
@@ -92,37 +96,52 @@ struct CloseReport {
     }
 };
 
-struct Shared {
-    DWORD magic = kMagic, bytes = static_cast<DWORD>(sizeof(Shared)), flow = 0;
+struct TcpProfile {
+    using RoundType = Round;
+    static constexpr auto role = kRole;
+    static constexpr auto magic = kMagic;
+    static constexpr auto flow_count = plan::kFlowCount;
+    static constexpr auto case_count = plan::kPlan.size();
+    static const wchar_t* Image(std::uint32_t flow) noexcept { return ImageName(flow); }
+    static std::uint32_t Next(std::uint32_t flow, LONG completed) noexcept { return NextCase(flow, completed); }
+};
+
+template<class Profile>
+struct SharedState {
+    DWORD magic = Profile::magic, bytes = static_cast<DWORD>(sizeof(SharedState)), flow = 0;
     DWORD owner_pid = 0, child_pid = 0;
     ULONGLONG owner_created = 0, child_created = 0, command_deadline = 0;
     std::array<char, 33> nonce{};
     volatile LONG ready = 0, command_generation = 0, reply_generation = 0;
     std::uint32_t case_index = kStop;
-    Round round{};
+    typename Profile::RoundType round{};
     CloseReport close{};
 };
+using Shared = SharedState<TcpProfile>;
 static_assert(std::is_trivially_copyable_v<Shared>);
 
-struct View {
-    Shared* data;
-    explicit View(HANDLE mapping) : data(static_cast<Shared*>(
-        MapViewOfFile(mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(Shared)))) {
+template<class State>
+struct MappingView {
+    State* data;
+    explicit MappingView(HANDLE mapping) : data(static_cast<State*>(
+        MapViewOfFile(mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(State)))) {
         native::Require(data != nullptr, "held_tcp_shared_view");
     }
-    View(const View&) = delete;
-    View& operator=(const View&) = delete;
-    ~View() { (void)UnmapViewOfFile(data); }
+    MappingView(const MappingView&) = delete;
+    MappingView& operator=(const MappingView&) = delete;
+    ~MappingView() { (void)UnmapViewOfFile(data); }
 };
+using View = MappingView<Shared>;
 
 inline LONG ReadGeneration(volatile LONG& value) noexcept {
     return InterlockedCompareExchange(&value, 0, 0);
 }
 
-inline native::Handle Mapping() {
+template<class State>
+native::Handle Mapping() {
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     native::Handle result(CreateFileMappingW(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0,
-        static_cast<DWORD>(sizeof(Shared)), nullptr));
+        static_cast<DWORD>(sizeof(State)), nullptr));
     native::Require(result.Valid(), "held_tcp_anonymous_mapping");
     return result;
 }
@@ -134,16 +153,19 @@ inline native::Handle AutoEvent() {
     return result;
 }
 
-class Session {
+template<class Profile>
+class ProfileSession {
+    using State = SharedState<Profile>;
+    using Reply = typename Profile::RoundType;
     const native::WorkerContext& context_;
-    native::Handle image_pin_, mapping_ = Mapping(), command_ = AutoEvent(), reply_ = AutoEvent();
+    native::Handle image_pin_, mapping_ = Mapping<State>(), command_ = AutoEvent(), reply_ = AutoEvent();
     native::Handle owner_ = native::SelfObservation(), process_;
-    View view_{mapping_.value};
+    MappingView<State> view_{mapping_.value};
     native::Job job_;
     std::uint32_t flow_;
     LONG generation_ = 0;
     bool ready_ = false, closed_ = false, pending_ = false;
-    Round last_{};
+    Reply last_{};
     CloseReport close_{};
 
     void WaitReply(DWORD ms, const char* label) const {
@@ -169,7 +191,7 @@ class Session {
     void Launch(const std::wstring& image, HANDLE expected_pin) {
         context_.RequireAlive();
         native::Require(native::InJob(GetCurrentProcess(), nullptr), "held_tcp_owner_contained");
-        native::Require(ExactName(image, ImageName(flow_)) && image.find(L'\"') == std::wstring::npos,
+        native::Require(ExactName(image, Profile::Image(flow_)) && image.find(L'\"') == std::wstring::npos,
             "held_tcp_image_fixed_name");
         HANDLE duplicate = nullptr;
         native::Require(DuplicateHandle(GetCurrentProcess(), expected_pin, GetCurrentProcess(), &duplicate,
@@ -201,7 +223,7 @@ class Session {
             allowed, sizeof(allowed), nullptr, nullptr) != FALSE, "held_tcp_handle_allowlist");
         native::Require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
             &job_.handle.value, sizeof(HANDLE), nullptr, nullptr) != FALSE, "held_tcp_creation_job");
-        std::wstring command_line = L"\"" + image + L"\" " + kRole;
+        std::wstring command_line = L"\"" + image + L"\" " + Profile::role;
         for (HANDLE handle : allowed) command_line += L" " + std::to_wstring(reinterpret_cast<ULONG_PTR>(handle));
         STARTUPINFOEXW startup{};
         startup.StartupInfo.cb = sizeof(startup);
@@ -231,10 +253,10 @@ class Session {
     }
 
 public:
-    Session(const native::WorkerContext& context, const std::wstring& exact_image, HANDLE retained_image_pin,
+    ProfileSession(const native::WorkerContext& context, const std::wstring& exact_image, HANDLE retained_image_pin,
             const std::string& nonce, std::uint32_t flow) : context_(context), flow_(flow) {
-        native::Require(flow < plan::kFlowCount && tcp::ValidNonce(nonce), "held_tcp_fixed_session_plan");
-        auto& shared = *new (view_.data) Shared{};
+        native::Require(flow < Profile::flow_count && tcp::ValidNonce(nonce), "held_tcp_fixed_session_plan");
+        auto& shared = *new (view_.data) State{};
         shared.flow = flow;
         shared.owner_pid = GetCurrentProcessId();
         shared.owner_created = native::Created(GetCurrentProcess());
@@ -245,14 +267,14 @@ public:
             throw;
         }
     }
-    Session(const Session&) = delete;
-    Session& operator=(const Session&) = delete;
-    ~Session() { (void)Close(); }
+    ProfileSession(const ProfileSession&) = delete;
+    ProfileSession& operator=(const ProfileSession&) = delete;
+    ~ProfileSession() { (void)Close(); }
 
-    const Round& Exchange(std::uint32_t case_index) {
+    const Reply& Exchange(std::uint32_t case_index) {
         context_.RequireAlive();
-        native::Require(!closed_ && !pending_ && case_index < plan::kPlan.size() &&
-            case_index == NextCase(flow_, generation_), "held_tcp_exchange_order");
+        native::Require(!closed_ && !pending_ && case_index < Profile::case_count &&
+            case_index == Profile::Next(flow_, generation_), "held_tcp_exchange_order");
         const DWORD remaining = native::Remaining(context_.started, context_.execution_ms);
         native::Require(remaining > kCloseMs + 250, "held_tcp_exchange_cleanup_reserve");
         const DWORD budget = (std::min)(kExchangeMs, remaining - kCloseMs - 250);
@@ -268,7 +290,7 @@ public:
         return last_;
     }
 
-    const Round& LastRound() const noexcept { return last_; }
+    const Reply& LastRound() const noexcept { return last_; }
 
     const CloseReport& Close() noexcept {
         if (closed_) return close_;
@@ -311,4 +333,5 @@ public:
         return close_;
     }
 };
+using Session = ProfileSession<TcpProfile>;
 } // namespace cng::p0::tcp_established_client_v1
