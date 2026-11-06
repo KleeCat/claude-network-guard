@@ -1,6 +1,6 @@
 ## 当前状态（2026-11-06，UTC+08）｜旧流重授权与 IPv4-mapped IPv6 回环
 
-- [IPv4-mapped IPv6 实际记录](A750P0-TCP-MAPPED-LOOPBACK-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)记录了隔离来宾机的第 086 号。规则生效时，双栈 Target 到 `[::ffff:127.0.0.1]:7898` 仍收到准确 ACK，映射 `7899` 被 IPv4 ALE 端口规则拒绝，原生 `[::1]:7898` 被 IPv6 ALE 规则拒绝。24 案、22 次准确 ACK、两条 WFP 丢弃事件均完成离线复核。A7-03 的非回环部分仍待验证，生产 **NO_GO**。
+- [IPv4-mapped IPv6 回环对照实测](A750P0-IPV4-MAPPED-LOOPBACK-CAUSAL-RESULT-2026-11-06.md)记录了零网卡 Guest 的 TCP 095 和 UDP 104。映射 TCP `7898` 经 IPv4 ALE 分类，原四条规则均未拒绝该元组。临时补一条精确 IPv4 TCP `7898` 拒绝后，原生 IPv4 和映射连接均命中同一规则。映射 UDP `7898`、`7899` 均命中原有 IPv4 非 TCP 规则，原生 `::1` 命中 IPv6 规则。两次共 72 案、62 次准确 ACK、10 条可归因丢弃事件，均正常关机并恢复内存。A7-03 非回环仍待验证，生产 **NO_GO**。
 
 - [旧 UDP socket 实际记录](A750P0-UDP-ESTABLISHED-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)记录了隔离来宾机的单次 083。规则生效时，两个 Target socket 的 `send` 均返回 50 字节，监听器无请求，客户端等待超时。回滚后，两条原 socket 均收到准确 ACK。四条流共 12 案、10 次准确 ACK，两条对应的 WFP 丢弃事件重授权原因均为策略变更。来宾机正常 Off、零网卡，六项内存设置全部恢复。
 
@@ -326,7 +326,7 @@ python3 -m unittest discover -p 'test_*.py' -v
 
 以上都是**阻止规则**，没有另加 Allow 例外。其设计目标是在系统原有允许出站策略下，只为测试 EXE 留下 IPv4/TCP `127.0.0.1:7898` 这一种可能出口。原型使用独立动态会话及动态子层，没有创建任何持久化过滤器；进程结束或调用 `FwpmEngineClose0` 后由 BFE 删除此会话创建的对象。
 
-**警告：** 其他 WFP 子层、已有安全策略、旧连接和重授权会影响 `NO_BLOCK_RULE_MATCH` 后的实际行为。[第 086 号 Windows 回环实测](A750P0-TCP-MAPPED-LOOPBACK-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)记录了 IPv4-mapped IPv6 TCP 与旧地址模型的差异。其他路径见 [A7 隔离验证矩阵](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md)。
+**警告：** 其他 WFP 子层、已有安全策略、旧连接和重授权会影响 `NO_BLOCK_RULE_MATCH` 后的实际行为。[Windows TCP 与 UDP 回环对照](A750P0-IPV4-MAPPED-LOOPBACK-CAUSAL-RESULT-2026-11-06.md)分别记录了 IPv4-mapped IPv6 的 Winsock 地址族与 WFP 分类结果。其他路径见 [A7 隔离验证矩阵](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md)。
 
 ## 安全保护
 
