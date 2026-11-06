@@ -64,7 +64,7 @@
 - 仅在独立隔离的**虚构代理/虚构客户端**环境模拟：入口进程停止、端口被替换、节点失败、通用组切到 DIRECT、规则顺序变化，以及已有连接重授权。
 - **通过门槛：** 对每个模拟事件有请求流、预期是否失败/降级、可归因路径与非网络依赖的恢复证据。不要在现用 HOST 真的停掉 Clash 或切换 DIRECT。
 
-## 3. 分阶段、条件触发的测试矩阵（全部尚未执行）
+## 3. 分阶段、条件触发的测试矩阵
 
 | Case ID | 情景 / 主体 | 隔离环境前置条件 | 预期和充分证据 | 本次状态 |
 | --- | --- | --- | --- | --- |
@@ -78,7 +78,7 @@
 | A7-07 | Cowork SYSTEM 服务与子进程归因 | 独立模拟服务账号与虚构请求，不操作真实 `CoworkVMService` | 区分 SYSTEM 服务、helper 与用户态 EXE，不把 0 个 socket 当“无需保护” | `NOT_RUN` |
 | A7-08 | WSL mirrored/NAT、Linux 流量与 ChatGPT 附带影响 | 另行批准的封闭 WSL 测试环境，不动 HOST 共享 WSL | Linux 内身份、Windows wrapper、Hyper-V FW 与出口分别归因；恢复独立验收 | `BLOCKED_NO_ENV` |
 | A7-09 | Mihomo 上游 DIRECT、代理节点故障、端口抢占 | 只用虚构服务/虚构规则，无真实生产代理 | 不得从入口监听推导出口；降级状态可见，失败不转为意外直连 | `NOT_RUN` |
-| A7-10 | 旧连接、ALE Reauthorization、UDP/IPv6 | 严格隔离环境；实验期间采集 WFP 事件 | 证明策略变化后的具体 reauthorization，而不以短连接测试外推 | `NOT_RUN` |
+| A7-10 | 旧连接、ALE Reauthorization、UDP/IPv6 | 严格隔离环境；实验期间采集 WFP 事件 | 证明策略变化后的具体 reauthorization，而不以短连接测试外推 | `PARTIAL`，[旧 TCP4/TCP6 回环样本](A750P0-TCP-ESTABLISHED-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)已完成，跨阶段保留 UDP 流仍待验证 |
 | A7-11 | 动态 Session 退出、守护进程崩溃、BFE/系统启动 | **独立一次性实验镜像**；事先有不依赖网络的恢复通道 | 明确 fail-open/fail-closed 窗口，重启和异常恢复记录 | `BLOCKED_NO_ENV` |
 | A7-12 | 仅删除本产品对象、避免误伤其他程序 | 全程只有虚构对象和非目标对照程序 | 精确对象 ID 列表，卸载后不残留，其他程序不受影响；恢复证据 | `NOT_RUN` |
 | A7-13 | 生产风险签署 | 所有前述阻断性 Case 独立验证且用户确认影响 | 明确列出已覆盖 EXE、未覆盖流量、系统救援路径以及风险签署 | **`PRODUCTION_NO_GO`** |
@@ -87,7 +87,7 @@
 
 ## 4. 隔离执行前必须准备的“安全三联单”
 
-未来任何一个标记 `NOT_RUN` 或 `BLOCKED_NO_ENV` 的案例，都必须先有三份**先于运行产生且人工核验**的材料：
+未来执行 `NOT_RUN`、`BLOCKED_NO_ENV` 或 `PARTIAL` 中尚待验证的范围，都必须先有三份**先于运行产生且人工核验**的材料：
 
 1. **Scope card：** 精确测试机/账户/允许的可执行文件和哈希、网络拓扑、目标应用、唯一 WFP 对象标识、读回条件及退出条件。明确“不是 HOST”；不自动运行 CLI、PowerShell 或 WFP 可执行文件。
 2. **Rollback card：** 与应用数据/宿主机网络无关的独立救援路径、原始检查点、过滤器完整撤销与只读校验、基线对照、失败时禁止重试的停机条件。

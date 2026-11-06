@@ -1,5 +1,6 @@
-## 当前状态（2026-11-06，UTC+08）｜独立 UDP 元组实跑及同次 5157 关联
+## 当前状态（2026-11-06，UTC+08）｜旧 TCP 连接重授权与 UDP 元组验证
 
+- [旧 TCP 连接实际记录](A750P0-TCP-ESTABLISHED-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)记录了隔离来宾机的单次 080。IPv4/IPv6 两条旧 Target 连接在规则生效后 `recv` 均返回 `10054`，回滚后原 socket 仍终止，新连接恢复。四条 WFP 丢弃事件分别对应两条旧连接和两次新建连接，`reauthReason` 分别为 `5` 和 `0`。20 个用例及独立离线复核通过，来宾机正常 Off，六项内存恢复。
 - [UDP 元组诊断 V1 实际记录](A750P0-UDP-TUPLE-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)保留了 071/072 实际构建、073/075 父进程退出恢复演练、074 原生证据及外层读取拒绝，以及修复后的单次 076。第 076 号 12 次均发送 50 字节，10 次取得准确 ACK，Active Target UDP4/UDP6 原始 `recv` 均为 `10060`，12 次后置 `SO_ERROR` 均实测为 `0`。独立监听器正常退出，停止后 UDP 端点快照为零。
 - 076 在宿主机独立确认审计恢复后完整读出两条 Security 5157，两个目标探针分别有一条唯一的同次事件元数据匹配。零网卡来宾机正常 Off，六项内存设置全部恢复，本地凭据代理正常退出。[CI #149](https://github.com/KleeCat/claude-network-guard/actions/runs/42150164271)准确修复源码 28 项全部通过。生产 **NO_GO**，PR 保持 Draft。
 
