@@ -79,17 +79,30 @@ void ProbePins(const std::wstring& target, const std::wstring& other,
 
 plan::Assessment Assess(const Payload& data, const std::string& nonce, std::uint32_t index) {
     const auto& row = data.rows[index];
-    const auto& pair = data.pairs[plan::kPlan[index].flow];
+    const auto flow = plan::kPlan[index].flow;
+    const auto& pair = data.pairs[flow];
+    const auto first_index = flow < 4 ? flow : flow + (flow < 8 ? 4u : 8u);
     const auto& frame = row.frame;
     const auto& round = row.round;
+    if (!round.complete || !round.connected || round.case_index != index || round.connect_attempts != 1 ||
+        round.socket_value == plan::tcp::kInvalidSocket ||
+        round.socket_value != data.rows[first_index].round.socket_value) return {};
     const auto received = (std::min)(static_cast<std::size_t>(round.received), round.client_ack.size());
     const auto request = (std::min)(static_cast<std::size_t>(frame.received), frame.request.size());
     const auto ack = (std::min)(static_cast<std::size_t>(frame.sent), frame.ack.size());
     const auto listener_io_end = frame.sent ? frame.reply.last : frame.receive.last;
-    return plan::Assess(pair, data.timeline,
-        {round.client, pair.server, round.call, round.outcome, round.sent, round.received,
+    auto match = plan::Assess(pair, data.timeline,
+        {round.client, row.server_frame ? row.accept.socket : pair.server, round.call, round.outcome, round.sent, round.received,
          round.immediate_wsa_error, {frame.request.data(), request}, {frame.ack.data(), ack},
          {round.client_ack.data(), received}, {frame.receive.first, listener_io_end}}, nonce, index);
+    const std::string_view raw_request(round.client_request.data(),
+        (std::min)(static_cast<std::size_t>(round.sent), round.client_request.size()));
+    if (match.exact_request && raw_request != plan::Frame(false, nonce, index)) match.exact_request = false;
+    if (match.exact_ack && (!match.exact_request || !plan::Covers(round.call, round.reply_clock))) {
+        match.exact_ack = false;
+        match.exchange_observed = false;
+    }
+    return match;
 }
 
 void RunExperiment(Payload& data, const native::WorkerContext& context) {
@@ -335,13 +348,15 @@ void PrintExperiment(const Payload& data, const std::string& nonce) {
         const auto& row = data.rows[i];
         const auto& round = row.round;
         const auto match = Assess(data, nonce, i);
-        std::cout << "CNG_TCP_ESTABLISHED_V1_CASE invocation=" << i << " flow=" << item.flow
+        std::cout << "CNG_TCP_ESTABLISHED_V1_CASE invocation=" << i << " returned_invocation=" << round.case_index
+                  << " flow=" << item.flow
                   << " phase=" << static_cast<std::uint32_t>(item.phase) << " new_socket=" << item.first_exchange
                   << " target=" << (item.identity == plan::tcp::Identity::Target)
                   << " outcome=" << static_cast<std::uint32_t>(round.outcome) << " complete=" << round.complete
                   << " socket=" << round.socket_value << " generation=" << round.client.ordinal
                   << " pid=" << round.client.process << " created=" << round.client.creation
-                  << " accept_ordinal=" << data.pairs[item.flow].server.ordinal << " live_frame=" << row.server_frame
+                  << " accept_ordinal=" << data.pairs[item.flow].server.ordinal
+                  << " live_accept_ordinal=" << row.accept.socket.ordinal << " live_frame=" << row.server_frame
                   << " connected=" << round.connected << " connect_attempts=" << round.connect_attempts
                   << " same_pair=" << match.same_pair << " exchange_observed=" << match.exchange_observed
                   << " exact_request=" << match.exact_request << " exact_ack=" << match.exact_ack

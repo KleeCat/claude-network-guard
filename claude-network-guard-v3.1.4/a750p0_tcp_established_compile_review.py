@@ -73,7 +73,7 @@ def inspect(name, source, flags, stage, exports):
     image_raw = v4.bounded_read(image, v4.MAX_EXE_BYTES)
     pe.verify_pe(image_raw)
     imports = subprocess.check_output(["dumpbin.exe", "/imports", str(image)], cwd=stage, text=True)
-    v4.dump_target(imports, image.name)
+    v4.dump_target(imports, image)
     dlls, symbols, _ = tcp.parsed_imports(imports, exports, allow_winsock_ordinals=bool(flags) or source == PROBE)
     if source == PROBE:
         require(not dlls & {"fwpuclnt.dll", "iphlpapi.dll"}, "PROBE_POLICY_DLL")
