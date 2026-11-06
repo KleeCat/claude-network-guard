@@ -153,12 +153,13 @@ struct Probe {
     Trace trace;
     std::uint64_t socket_raw = tcp::kInvalidSocket;
     WireAddress bind_request, connect_request, bound, connected_peer, post_local, post_peer;
+    std::array<unsigned char, sizeof(DWORD)> v6only_raw{};
     int v6only = -1, v6only_bytes = 0, so_error = -1, so_error_bytes = 0;
     const char* result = "SETUP_ERROR";
     std::string request, expected_ack;
     std::size_t sent = 0, received = 0;
     std::array<char, tcp::kWireBytes + 1> reply{};
-    bool complete = false, connected = false, connect_error_captured = false;
+    bool complete = false, connected = false, connect_error_captured = false, v6only_captured = false;
 };
 
 bool ReadName(Probe& probe, SOCKET socket, const char* op, WireAddress& output,
@@ -178,17 +179,25 @@ bool Configure(Probe& probe, SOCKET socket, const plan::Tuple& endpoint) {
     if (trace.Record("NONBLOCKING", [&] { return ioctlsocket(socket, static_cast<long>(FIONBIO), &enabled); }))
         return false;
     if (endpoint.family == 6) {
-        const int ipv6_only = probe.route == plan::Route::NativeV6Proxy ? 1 : 0;
+        const DWORD ipv6_only = probe.route == plan::Route::NativeV6Proxy ? 1 : 0;
         if (trace.Record("SET_V6ONLY", [&] {
             return setsockopt(socket, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&ipv6_only),
                               static_cast<int>(sizeof(ipv6_only)));
         })) return false;
-        const int option_bytes = static_cast<int>(sizeof(probe.v6only));
+        const int option_bytes = static_cast<int>(probe.v6only_raw.size());
         probe.v6only_bytes = option_bytes;
         if (trace.Record("GET_V6ONLY", [&] {
-            return getsockopt(socket, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<char*>(&probe.v6only),
+            return getsockopt(socket, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<char*>(probe.v6only_raw.data()),
                               &probe.v6only_bytes);
-        }) || probe.v6only_bytes != option_bytes || probe.v6only != ipv6_only) return false;
+        })) return false;
+        probe.v6only_captured = probe.v6only_bytes > 0 && probe.v6only_bytes <= option_bytes;
+        DWORD observed = 0;
+        if (probe.v6only_bytes == 1) observed = probe.v6only_raw[0];
+        else if (probe.v6only_bytes == option_bytes) std::memcpy(&observed, probe.v6only_raw.data(), sizeof(observed));
+        else return false;
+        if (observed > 1) return false;
+        probe.v6only = static_cast<int>(observed);
+        if (observed != ipv6_only) return false;
     }
 
     if (trace.Record("BIND", [&] { return bind(socket, probe.bind_request.Data(), probe.bind_request.bytes); }) ||
@@ -357,8 +366,9 @@ std::string Format(const Probe& probe) {
     output << "CNG_UDP_MAP1_SUMMARY case=" << probe.index / 10 << probe.index % 10 << " nonce=" << probe.nonce
            << " role=" << static_cast<unsigned>(kRole) << " route=" << static_cast<unsigned>(probe.route)
            << " complete=" << probe.complete << " result=" << probe.result << " socket=" << probe.socket_raw
-           << " v6only=" << probe.v6only << " v6only_bytes=" << probe.v6only_bytes
-           << " so_error=" << probe.so_error << " so_error_bytes=" << probe.so_error_bytes
+           << " v6only=" << probe.v6only << " v6only_bytes=" << probe.v6only_bytes << " v6only_raw=";
+    Hex(output, probe.v6only_raw.data(), probe.v6only_captured ? static_cast<std::size_t>(probe.v6only_bytes) : 0);
+    output << " so_error=" << probe.so_error << " so_error_bytes=" << probe.so_error_bytes
            << " sent=" << probe.sent << " received=" << probe.received << " limited=" << probe.trace.limited
            << " request=";
     Hex(output, probe.request.data(), probe.sent);
