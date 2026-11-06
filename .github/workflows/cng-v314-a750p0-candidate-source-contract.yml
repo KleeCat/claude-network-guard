@@ -1907,3 +1907,90 @@ jobs:
         if: always()
         shell: bash
         run: git diff --exit-code
+
+  windows-udp-tuple-diagnostic-v1-compile-review:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate the same-run Active-window binder with fabricated evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = 'claude-network-guard-v3.1.4/test_a750p0_udp_tuple_audit_v1_window.ps1'
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $test
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_WINDOW_WINPS51_FIXTURE_FAILED' }
+          & pwsh -NoProfile -NonInteractive -File $test
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_WINDOW_PS7_FIXTURE_FAILED' }
+      - name: Stage the closed UDP tuple source set and locate the Windows SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_udp_tuple_compile_review.py prepare
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_COMPILE_STAGE_FAILED' }
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'UDP_TUPLE_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'UDP_TUPLE_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CNG_UDP_TUPLE_VCVARS=$setup" -Encoding utf8
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CNG_UDP_TUPLE_WINSOCK_SHA256=$hash" -Encoding utf8
+          Write-Host "UDP_TUPLE_WINSOCK_SHA256=$hash"
+      - name: Compile and link both Writer modes and the separate Probe roles without executing them
+        shell: cmd
+        run: |
+          @echo off
+          call "%CNG_UDP_TUPLE_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          set "CNG_UDP_TUPLE_STAGE=%RUNNER_TEMP%\cng-a750p0-udp-tuple-v1-compile-review"
+          set "CNG_UDP_TUPLE_CL=/nologo /W4 /WX /O2 /MD /EHsc /permissive- /std:c++17 /c"
+          set "CNG_UDP_TUPLE_LINK=/nologo /WX /MACHINE:X64 /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /MANIFEST:EMBED"
+          set "CNG_UDP_TUPLE_WRITER_LIBS=Fwpuclnt.lib Rpcrt4.lib Advapi32.lib Iphlpapi.lib Ws2_32.lib Uuid.lib"
+          cl %CNG_UDP_TUPLE_CL% /Fo:"%CNG_UDP_TUPLE_STAGE%\udp-tuple-readonly.obj" "%CNG_UDP_TUPLE_STAGE%\readonly\wfp_lab\CNG-WfpLab-A750P0-UdpTuple-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link %CNG_UDP_TUPLE_LINK% /OUT:"%CNG_UDP_TUPLE_STAGE%\udp-tuple-readonly.exe" "%CNG_UDP_TUPLE_STAGE%\udp-tuple-readonly.obj" %CNG_UDP_TUPLE_WRITER_LIBS%
+          if errorlevel 1 exit /b 1
+          cl %CNG_UDP_TUPLE_CL% /DCNG_ENABLE_LAB_APPLY /DCNG_ACK_LAB_BUILD /DCNG_ACK_DIAGNOSTIC_V4_BINDINGS /Fo:"%CNG_UDP_TUPLE_STAGE%\CNG-A750P0-UdpTuple-Diagnostic-V1.obj" "%CNG_UDP_TUPLE_STAGE%\writer\wfp_lab\CNG-WfpLab-A750P0-UdpTuple-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          link %CNG_UDP_TUPLE_LINK% /OUT:"%CNG_UDP_TUPLE_STAGE%\CNG-A750P0-UdpTuple-Diagnostic-V1.exe" "%CNG_UDP_TUPLE_STAGE%\CNG-A750P0-UdpTuple-Diagnostic-V1.obj" %CNG_UDP_TUPLE_WRITER_LIBS%
+          if errorlevel 1 exit /b 1
+          cl %CNG_UDP_TUPLE_CL% /Fo:"%CNG_UDP_TUPLE_STAGE%\CNG-UdpTupleProbe-Diagnostic-V1-Target.obj" "%CNG_UDP_TUPLE_STAGE%\readonly\wfp_lab\CNG-UdpTupleProbe-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          cl %CNG_UDP_TUPLE_CL% /DCNG_UDP_TUPLE_DIAGNOSTIC_NONTARGET /Fo:"%CNG_UDP_TUPLE_STAGE%\CNG-UdpTupleProbe-Diagnostic-V1-NonTarget.obj" "%CNG_UDP_TUPLE_STAGE%\readonly\wfp_lab\CNG-UdpTupleProbe-Diagnostic-V1.cpp"
+          if errorlevel 1 exit /b 1
+          for %%R in (Target NonTarget) do (
+            link %CNG_UDP_TUPLE_LINK% /OUT:"%CNG_UDP_TUPLE_STAGE%\CNG-UdpTupleProbe-Diagnostic-V1-%%R.exe" "%CNG_UDP_TUPLE_STAGE%\CNG-UdpTupleProbe-Diagnostic-V1-%%R.obj" Ws2_32.lib
+            if errorlevel 1 exit /b 1
+          )
+          for %%I in (udp-tuple-readonly CNG-A750P0-UdpTuple-Diagnostic-V1 CNG-UdpTupleProbe-Diagnostic-V1-Target CNG-UdpTupleProbe-Diagnostic-V1-NonTarget) do (
+            dumpbin /imports "%CNG_UDP_TUPLE_STAGE%\%%I.exe" > "%CNG_UDP_TUPLE_STAGE%\%%I-imports.txt"
+            if errorlevel 1 exit /b 1
+          )
+          dumpbin /exports "%SystemRoot%\System32\ws2_32.dll" > "%CNG_UDP_TUPLE_STAGE%\winsock-exports.txt"
+          if errorlevel 1 exit /b 1
+      - name: Verify the exact copies PE imports and compiled stack frames
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = Join-Path $env:SystemRoot 'System32\ws2_32.dll'
+          if ((Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -cne $env:CNG_UDP_TUPLE_WINSOCK_SHA256) { throw 'UDP_TUPLE_WINSOCK_CHANGED' }
+          & python -B claude-network-guard-v3.1.4/a750p0_udp_tuple_compile_review.py verify
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_STATIC_REVIEW_FAILED' }
+      - name: Delete this run's owned compile tree
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B claude-network-guard-v3.1.4/a750p0_udp_tuple_compile_review.py cleanup
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_OWNED_CLEANUP_FAILED' }
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_TRACKED_SOURCE_CHANGED' }
