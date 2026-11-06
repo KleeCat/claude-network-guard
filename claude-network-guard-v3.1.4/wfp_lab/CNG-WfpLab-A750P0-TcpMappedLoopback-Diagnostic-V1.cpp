@@ -1,10 +1,20 @@
 // Isolated fresh-flow diagnostic for IPv4-mapped IPv6 loopback.
-#if defined(CNG_ENABLE_LAB_APPLY) && !defined(CNG_ACK_TCP_MAPPED_LOOPBACK_V1)
+#if defined(CNG_ENABLE_LAB_APPLY) && !defined(CNG_ACK_TCP_MAPPED_LOOPBACK_V1) && !defined(CNG_MAPPED_UDP)
 #error CNG_ACK_TCP_MAPPED_LOOPBACK_V1 is required.
 #endif
 #define wmain CngUnusedLegacyV4Entry
 #include "CNG-WfpLab-A750P0-Diagnostic-V4.cpp"
 #undef wmain
+
+#if defined(CNG_MAPPED_UDP)
+#define CNG_MAPPED_TAG "CNG_UDP_MAP1_"
+#define CNG_MAPPED_TRANSPORT L"Udp"
+#define CNG_MAPPED_TRANSPORT_UPPER L"UDP"
+#else
+#define CNG_MAPPED_TAG "CNG_TCP_MAP1_"
+#define CNG_MAPPED_TRANSPORT L"Tcp"
+#define CNG_MAPPED_TRANSPORT_UPPER L"TCP"
+#endif
 
 #if defined(CNG_ENABLE_LAB_APPLY)
 #include "../a750p0_tcp_established_events_windows_v1.hpp"
@@ -19,11 +29,18 @@ namespace events = p0::tcp_established_events_v1;
 namespace timing = p0::tcp_established_v1;
 namespace native = p0::native;
 namespace endpoint = p0::endpoint_diag;
-constexpr native::Settings kMappedSettings{L"CNG-A750P0-TcpMappedLoopback-Diagnostic-V1.exe", 50000, 10000};
-constexpr wchar_t kMappedConfirm[] = L"A750 P0 TCP MAPPED LOOPBACK V1 - ISOLATED VM ONLY";
+#if defined(CNG_MAPPED_UDP)
+constexpr bool kMappedUdp = true;
+#else
+constexpr bool kMappedUdp = false;
+#endif
+constexpr native::Settings kMappedSettings{
+    L"CNG-A750P0-" CNG_MAPPED_TRANSPORT L"MappedLoopback-Diagnostic-V1.exe", 50000, 10000};
+constexpr wchar_t kMappedConfirm[] =
+    L"A750 P0 " CNG_MAPPED_TRANSPORT_UPPER L" MAPPED LOOPBACK V1 - ISOLATED VM ONLY";
 
 enum class MappedAction : DWORD { Recovery, Experiment, Events, Endpoints };
-enum class MappedResult : unsigned { Incomplete, Ack, ConnectError, ConnectTimeout };
+enum class MappedResult : unsigned { Incomplete, Ack, ConnectError, ConnectTimeout, ExchangeTimeout };
 struct MappedRow {
     p0::diagnostic::ProbeRecord probe{};
     ProbeCleanupRecord cleanup{};
@@ -40,6 +57,11 @@ struct MappedPayload {
     unsigned attempted = 0;
     p0::diagnostic::PhaseExecution writer{};
     p0::RecoveryReport recovery{};
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+    bool contrast = false;
+    DWORD extra_open = ERROR_NOT_READY, extra_lookup = ERROR_NOT_READY, extra_close = ERROR_NOT_READY;
+    UINT64 extra_filter_id = 0;
+#endif
     events::Observation event_capture{};
     endpoint::Snapshot endpoints{};
 };
@@ -59,8 +81,8 @@ void MappedProbePins(const std::wstring& target, const std::wstring& other,
     MappedGuestGuard();
     const auto a = target.find_last_of(L'\\'), b = other.find_last_of(L'\\');
     if (a == std::wstring::npos || b == std::wstring::npos || target.substr(0, a) != other.substr(0, b) ||
-        target.substr(a + 1) != L"CNG-TcpMappedLoopbackProbe-Diagnostic-V1-Target.exe" ||
-        other.substr(b + 1) != L"CNG-TcpMappedLoopbackProbe-Diagnostic-V1-NonTarget.exe")
+        target.substr(a + 1) != L"CNG-" CNG_MAPPED_TRANSPORT L"MappedLoopbackProbe-Diagnostic-V1-Target.exe" ||
+        other.substr(b + 1) != L"CNG-" CNG_MAPPED_TRANSPORT L"MappedLoopbackProbe-Diagnostic-V1-NonTarget.exe")
         throw std::runtime_error("MAPPED_EXACT_PROBE_NAMES_AND_DIRECTORY_REQUIRED");
     for (const auto* path : {&target, &other}) {
         RequireDiagnosticProbePath(*path);
@@ -117,7 +139,7 @@ unsigned MappedNibble(char value) noexcept {
 }
 
 mapped::Tuple MappedBoundLocal(std::string_view raw) noexcept {
-    const auto line = MappedLine(raw, "CNG_TCP_MAP1_TUPLE kind=bound_local ");
+    const auto line = MappedLine(raw, CNG_MAPPED_TAG "TUPLE kind=bound_local ");
     const auto hex = MappedValue(line, "raw=");
     const auto length = MappedValue(line, "len=");
     std::array<unsigned char, 28> bytes{};
@@ -151,7 +173,7 @@ MappedResult AssessMappedProbe(const MappedRow& row, std::string_view nonce, uns
         !cleanup.job_close_succeeded || !cleanup.job_empty)
         return MappedResult::Incomplete;
     const auto plan = mapped::Planned(index);
-    const auto line = MappedLine({r.output.data(), r.output_size}, "CNG_TCP_MAP1_SUMMARY ");
+    const auto line = MappedLine({r.output.data(), r.output_size}, CNG_MAPPED_TAG "SUMMARY ");
     if (MappedValue(line, "case=") != MappedCaseNumber(index) || MappedValue(line, "nonce=") != nonce ||
         MappedValue(line, "role=") != std::to_string(static_cast<unsigned>(plan.role)) ||
         MappedValue(line, "route=") != std::to_string(static_cast<unsigned>(plan.route)) ||
@@ -163,8 +185,12 @@ MappedResult AssessMappedProbe(const MappedRow& row, std::string_view nonce, uns
         return MappedResult::Ack;
     if (r.exit_code == 1 && MappedValue(line, "sent=") == "0" && MappedValue(line, "received=") == "0") {
         if (result == "CONNECT_ERROR") return MappedResult::ConnectError;
-        if (result == "CONNECT_TIMEOUT") return MappedResult::ConnectTimeout;
+        if (!kMappedUdp && result == "CONNECT_TIMEOUT") return MappedResult::ConnectTimeout;
     }
+    if (kMappedUdp && r.exit_code == 1 && result == "EXCHANGE_TIMEOUT" &&
+        MappedValue(line, "sent=") == "50" && MappedValue(line, "received=") == "0" &&
+        MappedValue(line, "request=") == MappedHex(mapped::Frame(false, nonce, index)))
+        return MappedResult::ExchangeTimeout;
     return MappedResult::Incomplete;
 }
 
@@ -180,13 +206,63 @@ bool MatchMappedReply(const receiver::Exchange& exchange, const MappedRow& row,
         std::string_view(exchange.ack.data(), exchange.sent) == mapped::Frame(true, nonce, index);
 }
 
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+constexpr GUID kMappedProxyBlockKey =
+    {0xD6D60771, 0xE4FA, 0x4FC0, {0xAF,0x94,0x41,0xE2,0xD8,0xFA,0x8E,0x88}};
+
+DWORD MappedProxyBlockLookup(HANDLE engine) {
+    FWPM_FILTER0* filter = nullptr;
+    const DWORD result = FwpmFilterGetByKey0(engine, &kMappedProxyBlockKey, &filter);
+    if (filter) FwpmFreeMemory0(reinterpret_cast<void**>(&filter));
+    return result;
+}
+
+bool MappedObserveExtraAbsent(MappedPayload& data) {
+    Session inspection;
+    data.extra_open = FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, nullptr, &inspection.engine);
+    if (data.extra_open != ERROR_SUCCESS) return false;
+    data.extra_lookup = MappedProxyBlockLookup(inspection.engine);
+    data.extra_close = inspection.CloseEngine();
+    return data.extra_lookup == FWP_E_FILTER_NOT_FOUND && data.extra_close == ERROR_SUCCESS;
+}
+
+void PrintMappedExtraAbsence(const MappedPayload& data, const char* stage) {
+    std::cout << CNG_MAPPED_TAG "EXTRA_ABSENCE stage=" << stage << " open=" << data.extra_open
+              << " lookup=" << data.extra_lookup << " close=" << data.extra_close << '\n';
+}
+
+void MappedAddProxyBlock(Session& policy, MappedPayload& data, const native::WorkerContext& context) {
+    FWPM_FILTER_CONDITION0 conditions[] = {AppIdentity(policy.appId), NotV4ProxyAddress(), NotProxyPort(), NotTcp()};
+    for (auto& condition : conditions) condition.matchType = FWP_MATCH_EQUAL;
+    UINT64 id = 0;
+    {
+        context.RequireAlive();
+        WfpTransaction transaction(policy.engine, data.writer.transaction_abort);
+        const DWORD lookup = MappedProxyBlockLookup(policy.engine);
+        if (lookup != FWP_E_FILTER_NOT_FOUND)
+            throw std::runtime_error(WfpError("MAPPED_EXTRA_FILTER_COLLISION_OR_QUERY", lookup));
+        id = AddBlock(policy, kMappedProxyBlockKey, FWPM_LAYER_ALE_AUTH_CONNECT_V4, kProviderKey,
+                      kSublayerKey, L"LAB contrast block IPv4 loopback TCP proxy port", conditions, 4);
+        RequireNoLiveNetworkAdapters();
+        context.RequireAlive();
+        transaction.Commit();
+    }
+    if (!id || std::find(data.writer.filter_ids.begin(), data.writer.filter_ids.end(), id) != data.writer.filter_ids.end() ||
+        !CheckCommittedFilter(policy, id, kMappedProxyBlockKey, FWPM_LAYER_ALE_AUTH_CONNECT_V4,
+                              kProviderKey, kSublayerKey, conditions, 4))
+        throw std::runtime_error("MAPPED_EXTRA_FILTER_READBACK_MISMATCH");
+    RequireA750P0ProviderAndSublayerReadback(policy.engine);
+    data.extra_filter_id = id;
+}
+#endif
+
 void RunMappedExperiment(MappedPayload& data, const native::WorkerContext& context) {
     const std::string nonce(data.nonce.data(), data.nonce.size() - 1);
     if (!mapped::ValidNonce(nonce)) throw std::runtime_error("MAPPED_NONCE_REQUIRED");
     const auto target = LabExePath(), other = NonTargetExePath();
     ScopedHandle target_pin, other_pin;
     MappedProbePins(target, other, target_pin, other_pin);
-    receiver::Session listener;
+    receiver::Session<kMappedUdp> listener;
     Session policy;
     const auto close = [&]() {
         if (!policy.engine) return;
@@ -226,12 +302,18 @@ void RunMappedExperiment(MappedPayload& data, const native::WorkerContext& conte
         listener.Start(nonce, context);
         run_range(0, data.timeline.baseline, true);
         InstallTemporaryFilters(policy, target, other, data.writer, context);
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+        if (data.contrast) MappedAddProxyBlock(policy, data, context);
+#endif
         data.timeline.readback = UtcFileTimeNow();
         run_range(mapped::kCasesPerPhase, data.timeline.active, false);
         close();
         data.recovery = p0::ObserveSixKeys();
         if (data.writer.close_error || !data.recovery.AllAbsent())
             throw std::runtime_error("MAPPED_ROLLBACK_ABSENCE_REQUIRED");
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+        if (!MappedObserveExtraAbsent(data)) throw std::runtime_error("MAPPED_EXTRA_ABSENCE_REQUIRED");
+#endif
         data.timeline.absent = UtcFileTimeNow();
         run_range(2 * mapped::kCasesPerPhase, data.timeline.recovered, true);
         data.writer.observations_complete = true;
@@ -254,6 +336,9 @@ int MappedWorker(MappedPayload& data, const native::WorkerContext& context) {
     switch (data.action) {
     case MappedAction::Recovery:
         data.recovery = p0::ObserveSixKeys();
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+        if (!MappedObserveExtraAbsent(data)) return 40;
+#endif
         return data.recovery.AllAbsent() ? 0 : 40;
     case MappedAction::Experiment:
         RunMappedExperiment(data, context);
@@ -275,7 +360,7 @@ int MappedWorker(MappedPayload& data, const native::WorkerContext& context) {
 using MappedRunResult = native::RunResult<MappedPayload>;
 std::unique_ptr<MappedRunResult> RunMapped(const MappedPayload& input, const char* name) {
     auto result = std::unique_ptr<MappedRunResult>(new MappedRunResult(native::Run(kMappedSettings, input)));
-    std::cout << "CNG_TCP_MAP1_PROCESS action=" << name << " outcome=" << static_cast<LONG>(result->outcome)
+    std::cout << CNG_MAPPED_TAG "PROCESS action=" << name << " outcome=" << static_cast<LONG>(result->outcome)
               << " worker_exit=" << result->worker_exit << " supervisor_exit=" << result->supervisor_exit
               << " error=" << result->error << " cleanup_error=" << result->cleanup_error
               << " worker_exited=" << result->worker_exit_observed << " job_empty=" << result->job_empty
@@ -287,7 +372,9 @@ bool MappedListenersReleased(const endpoint::Snapshot& snapshot) noexcept {
     if (!endpoint::Complete(snapshot)) return false;
     for (std::size_t i = 0; i < snapshot.retained_rows; ++i) {
         const auto& row = snapshot.rows[i].value;
-        if (row.protocol == IPPROTO_TCP && row.tcp_state == MIB_TCP_STATE_LISTEN) return false;
+        if (kMappedUdp ? row.protocol == IPPROTO_UDP :
+                         row.protocol == IPPROTO_TCP && row.tcp_state == MIB_TCP_STATE_LISTEN)
+            return false;
     }
     return true;
 }
@@ -296,38 +383,42 @@ void PrintMappedAddress(std::string_view tag, std::size_t index, const receiver:
     const auto size = address.bytes > 0 ?
         (std::min)(static_cast<std::size_t>(address.bytes), address.raw.size()) : 0u;
     const std::string_view raw(reinterpret_cast<const char*>(address.raw.data()), size);
-    std::cout << "CNG_TCP_MAP1_RECEIVER_ADDRESS kind=" << tag << " index=" << index
+    std::cout << CNG_MAPPED_TAG "RECEIVER_ADDRESS kind=" << tag << " index=" << index
               << " attempted=" << address.call.attempted << " returned=" << address.call.returned
               << " error=" << address.call.error << " bytes=" << address.bytes << " af=" << address.raw_family
               << " raw=" << MappedHex(raw) << '\n';
 }
 
 void PrintMappedCall(std::string_view name, std::size_t index, const receiver::Call& call) {
-    std::cout << "CNG_TCP_MAP1_RECEIVER_API kind=" << name << " index=" << index << " attempted=" << call.attempted
+    std::cout << CNG_MAPPED_TAG "RECEIVER_API kind=" << name << " index=" << index << " attempted=" << call.attempted
               << " returned=" << call.returned << " error=" << call.error << '\n';
 }
 
 void PrintMappedExperiment(const MappedPayload& data, std::string_view nonce) {
     const auto& t = data.timeline;
     const auto& w = data.writer;
-    std::cout << "CNG_TCP_MAP1_TIMELINE nonce=" << nonce << " baseline0=" << t.baseline.first
+    std::cout << CNG_MAPPED_TAG "TIMELINE nonce=" << nonce << " baseline0=" << t.baseline.first
               << " baseline1=" << t.baseline.last << " readback=" << t.readback << " active0=" << t.active.first
               << " active1=" << t.active.last << " close=" << t.close_started << " absent=" << t.absent
               << " recovered0=" << t.recovered.first << " recovered1=" << t.recovered.last << '\n';
-    std::cout << "CNG_TCP_MAP1_POLICY complete=" << w.completed << " observations=" << w.observations_complete
+    std::cout << CNG_MAPPED_TAG "POLICY complete=" << w.completed << " observations=" << w.observations_complete
               << " close_attempted=" << w.close_attempted << " close_completed=" << w.close_completed
               << " close_error=" << w.close_error << " abort_attempted=" << w.transaction_abort.attempted
               << " abort_error=" << w.transaction_abort.error << " attempted=" << data.attempted << '\n';
-    if (w.primary_label[0]) std::cout << "CNG_TCP_MAP1_PRIMARY " << w.primary_label.data() << '\n';
+    if (w.primary_label[0]) std::cout << CNG_MAPPED_TAG "PRIMARY " << w.primary_label.data() << '\n';
     for (std::size_t i = 0; i < w.filter_ids.size(); ++i)
-        std::cout << "CNG_TCP_MAP1_FILTER slot=" << i << " id=" << w.filter_ids[i] << '\n';
+        std::cout << CNG_MAPPED_TAG "FILTER slot=" << i << " id=" << w.filter_ids[i] << '\n';
     PrintRecoveryEvidence("tcp_mapped_before_recovered", data.recovery);
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+    std::cout << CNG_MAPPED_TAG "EXTRA_FILTER enabled=" << data.contrast << " id=" << data.extra_filter_id << '\n';
+    PrintMappedExtraAbsence(data, "before_recovered");
+#endif
 
     for (std::size_t i = 0; i < data.attempted && i < data.rows.size(); ++i) {
         const auto& row = data.rows[i];
         const auto& r = row.probe;
         const auto bytes = (std::min)(static_cast<std::size_t>(r.output_size), r.output.size());
-        std::cout << "CNG_TCP_MAP1_CHILD index=" << i << " pid=" << r.process_id << " created=" << r.process_created
+        std::cout << CNG_MAPPED_TAG "CHILD index=" << i << " pid=" << r.process_id << " created=" << r.process_created
                   << " start=" << r.started_utc << " end=" << r.finished_utc << " exit=" << r.exit_code
                   << " primary=" << r.primary_error << " cleanup=" << r.cleanup_error
                   << " truncated=" << r.output_truncated << " partial=" << r.output_partial
@@ -339,7 +430,7 @@ void PrintMappedExperiment(const MappedPayload& data, std::string_view nonce) {
     }
 
     const auto& listener = data.listener;
-    std::cout << "CNG_TCP_MAP1_RECEIVER pid=" << listener.pid << " created=" << listener.created
+    std::cout << CNG_MAPPED_TAG "RECEIVER pid=" << listener.pid << " created=" << listener.created
               << " thread=" << listener.thread_id << " start=" << listener.started << " end=" << listener.finished
               << " count=" << listener.count << " failure=" << static_cast<unsigned>(listener.failure)
               << " error=" << listener.error << " winsock_start=" << listener.winsock_start
@@ -347,7 +438,7 @@ void PrintMappedExperiment(const MappedPayload& data, std::string_view nonce) {
               << " stop_seen=" << listener.stop_seen << " sealed=" << listener.sealed << " normal=" << listener.normal << '\n';
     for (std::size_t i = 0; i < listener.setup.size(); ++i) {
         const auto& setup = listener.setup[i];
-        std::cout << "CNG_TCP_MAP1_RECEIVER_BIND index=" << i << " socket=" << setup.socket
+        std::cout << CNG_MAPPED_TAG "RECEIVER_BIND index=" << i << " socket=" << setup.socket
                   << " close_error=" << setup.close_error << '\n';
         PrintMappedAddress("bound", i, setup.local);
         PrintMappedCall("socket", i, setup.created);
@@ -362,7 +453,7 @@ void PrintMappedExperiment(const MappedPayload& data, std::string_view nonce) {
         const auto& row = listener.exchanges[i];
         const auto received = (std::min)(static_cast<std::size_t>(row.received), row.request.size());
         const auto sent = (std::min)(static_cast<std::size_t>(row.sent), row.ack.size());
-        std::cout << "CNG_TCP_MAP1_RECEIVER_ROW index=" << i << " case=" << row.index << " listener=" << row.listener
+        std::cout << CNG_MAPPED_TAG "RECEIVER_ROW index=" << i << " case=" << row.index << " listener=" << row.listener
                   << " socket=" << row.socket << " accept0=" << row.accepted.first << " accept1=" << row.accepted.last
                   << " recv0=" << row.receive.first << " recv1=" << row.receive.last << " send0=" << row.reply.first
                   << " send1=" << row.reply.last << " received=" << row.received << " sent=" << row.sent
@@ -381,11 +472,21 @@ void PrintMappedExperiment(const MappedPayload& data, std::string_view nonce) {
     }
 }
 
-int RunMappedParent(const std::string& nonce) {
+int RunMappedParent(const std::string& nonce
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+                    , bool contrast
+#endif
+                    ) {
     auto input = std::make_unique<MappedPayload>();
     std::copy(nonce.begin(), nonce.end(), input->nonce.begin());
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+    input->contrast = contrast;
+#endif
     auto result = RunMapped(*input, "preflight");
     if (result->payload_stable) PrintRecoveryEvidence("tcp_mapped_preflight", result->payload.recovery);
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+    if (result->payload_stable) PrintMappedExtraAbsence(result->payload, "preflight");
+#endif
     if (!result->Succeeded() || !result->payload.recovery.AllAbsent()) return 2;
 
     input->action = MappedAction::Experiment;
@@ -393,11 +494,14 @@ int RunMappedParent(const std::string& nonce) {
     try {
         experiment = RunMapped(*input, "experiment");
     } catch (const std::exception& error) {
-        std::cerr << "CNG_TCP_MAP1_EXPERIMENT_ERROR " << error.what() << '\n';
+        std::cerr << CNG_MAPPED_TAG "EXPERIMENT_ERROR " << error.what() << '\n';
     }
     input->action = MappedAction::Recovery;
     result = RunMapped(*input, "postflight");
     if (result->payload_stable) PrintRecoveryEvidence("tcp_mapped_postflight", result->payload.recovery);
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+    if (result->payload_stable) PrintMappedExtraAbsence(result->payload, "postflight");
+#endif
     const bool absent = result->Succeeded() && result->payload.recovery.AllAbsent();
     if (!experiment || !experiment->payload_stable) return 2;
 
@@ -419,13 +523,13 @@ int RunMappedParent(const std::string& nonce) {
             PrintEventEvidence(capture.detailed.common, {});
             PrintLocalEventEvidence(capture.detailed, {});
             for (std::size_t i = 0; i < capture.detailed.common.count && i < capture.reasons.size(); ++i)
-                std::cout << "CNG_TCP_MAP1_WFP_REASON index=" << i << " available=" << capture.reasons[i].present
+                std::cout << CNG_MAPPED_TAG "WFP_REASON index=" << i << " available=" << capture.reasons[i].present
                           << " raw=" << capture.reasons[i].raw << '\n';
         }
         events_complete = result->Succeeded() && result->payload.event_capture.detailed.Complete();
     }
     const bool captured = experiment->Succeeded() && evidence.writer.completed && absent && released;
-    std::cout << "CNG_TCP_MAP1_RESULT captured=" << captured << " six_keys_absent=" << absent
+    std::cout << CNG_MAPPED_TAG "RESULT captured=" << captured << " six_keys_absent=" << absent
               << " listener_absent=" << released << " events_complete=" << events_complete
               << " production_authorized=0 pid_attribution=0 hard_deadline_proved=0\n";
     return captured ? 3 : 2;
@@ -435,12 +539,12 @@ int RunMappedParent(const std::string& nonce) {
 
 int wmain(int argc, wchar_t** argv) {
     if (argc == 1) {
-        std::cout << "CNG_TCP_MAP1 dry_run=1 cases=24 destinations=127.0.0.1:7898,[::ffff:127.0.0.1]:7898,[::ffff:127.0.0.1]:7899,[::1]:7898\n";
+        std::cout << CNG_MAPPED_TAG "DRY_RUN cases=24 destinations=127.0.0.1:7898,[::ffff:127.0.0.1]:7898,[::ffff:127.0.0.1]:7899,[::1]:7898\n";
         return 0;
     }
 #if !defined(CNG_ENABLE_LAB_APPLY)
     (void)argv;
-    std::cerr << "CNG_TCP_MAP1_APPLY_DISABLED\n";
+    std::cerr << CNG_MAPPED_TAG "APPLY_DISABLED\n";
     return 2;
 #else
     try {
@@ -459,9 +563,16 @@ int wmain(int argc, wchar_t** argv) {
         std::wstring consent;
         if (!std::getline(std::wcin, consent) || consent != kMappedConfirm) return 2;
         std::wcout << L"\n" << std::flush;
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+        std::cout << CNG_MAPPED_TAG "CONTROL variant=original\n";
+        if (RunMappedParent(nonce, false) != 3) return 2;
+        std::cout << CNG_MAPPED_TAG "CONTROL variant=ipv4_proxy_block\n";
+        return RunMappedParent(nonce, true);
+#else
         return RunMappedParent(nonce);
+#endif
     } catch (const std::exception& error) {
-        std::cerr << "CNG_TCP_MAP1_ABORT " << error.what() << '\n';
+        std::cerr << CNG_MAPPED_TAG "ABORT " << error.what() << '\n';
         return 2;
     }
 #endif

@@ -21,6 +21,7 @@ IMAGES = {
     "CNG-A750P0-TcpMappedLoopback-Diagnostic-V1": (WRITER, FLAGS),
     "CNG-TcpMappedLoopbackProbe-Diagnostic-V1-Target": (PROBE, ()),
     "CNG-TcpMappedLoopbackProbe-Diagnostic-V1-NonTarget": (PROBE, ("/DCNG_TCP_MAPPED_LOOPBACK_NONTARGET",)),
+    "tcp-mapped-loopback-ipv4-proxy-contrast": (WRITER, (*FLAGS, "/DCNG_TCP_MAPPED_IPV4_PROXY_CONTRAST")),
 }
 
 

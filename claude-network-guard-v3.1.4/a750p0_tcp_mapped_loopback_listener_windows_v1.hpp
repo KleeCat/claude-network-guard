@@ -119,6 +119,7 @@ inline int NativeAddress(const plan::Tuple& endpoint, sockaddr_storage& storage)
 
 // The receiver owns all of its sockets on a separate thread inside the
 // supervised worker. Rows are immutable after release publication.
+template <bool Datagram = false>
 class Session {
     static constexpr DWORD kSelectSliceMs = 25, kExchangeMs = 2500, kPublishMs = 250;
     native::WorkerContext context_{};
@@ -142,7 +143,8 @@ class Session {
         auto& setup = snapshot_.setup[index];
         const auto endpoint = plan::ServerTuple(kEndpoints[index]);
         const bool ipv6 = endpoint.family == 6;
-        owned.value = WSASocketW(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, IPPROTO_TCP,
+        owned.value = WSASocketW(ipv6 ? AF_INET6 : AF_INET, Datagram ? SOCK_DGRAM : SOCK_STREAM,
+            Datagram ? IPPROTO_UDP : IPPROTO_TCP,
             nullptr, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
         setup.created = detail::Winsock(owned.value == INVALID_SOCKET ? SOCKET_ERROR : 0);
         setup.socket = static_cast<std::uint64_t>(owned.value);
@@ -183,10 +185,12 @@ class Session {
             Fail(Failure::Nonblocking, setup.nonblocking.error);
             return false;
         }
-        setup.listening = detail::Winsock(listen(owned.value, 8));
-        if (setup.listening.returned) {
-            Fail(Failure::Listen, setup.listening.error);
-            return false;
+        if constexpr (!Datagram) {
+            setup.listening = detail::Winsock(listen(owned.value, 8));
+            if (setup.listening.returned) {
+                Fail(Failure::Listen, setup.listening.error);
+                return false;
+            }
         }
         return true;
     }
@@ -285,27 +289,88 @@ class Session {
             return;
         }
         if (!Transfer(socket, row, started, false)) return;
+        if (PrepareReply(row, endpoint)) row.complete = Transfer(socket, row, started, true);
+    }
+
+    bool PrepareReply(Exchange& row, const plan::Tuple& endpoint) {
         const std::string_view request(row.request.data(), row.received);
         const auto match = std::find(requests_.begin(), requests_.end(), request);
         if (match == requests_.end()) {
             row.failure = Failure::InvalidFrame;
             row.error = ERROR_INVALID_DATA;
-            return;
+            return false;
         }
         row.index = static_cast<std::uint32_t>(match - requests_.begin());
         if (seen_[row.index]) {
             row.failure = Failure::Duplicate;
             row.error = ERROR_ALREADY_EXISTS;
-            return;
+            return false;
         }
         if (!tuple::SameTuple(endpoint, plan::ServerTuple(plan::Planned(row.index).route))) {
             row.failure = Failure::Route;
             row.error = ERROR_INVALID_DATA;
-            return;
+            return false;
         }
         seen_[row.index] = true;
         std::copy(replies_[row.index].begin(), replies_[row.index].end(), row.ack.begin());
-        row.complete = Transfer(socket, row, started, true);
+        return true;
+    }
+
+    void Publish(Exchange& row) noexcept {
+        if (row.failure != Failure::None) Fail(row.failure, row.error);
+        published_.store(++snapshot_.count, std::memory_order_release);
+        if (!SetEvent(progress_.value)) Fail(Failure::Signal, GetLastError());
+    }
+
+    void ReceiveDatagram(SOCKET socket, std::size_t index) {
+        Exchange row{};
+        row.listener = static_cast<std::uint32_t>(index);
+        row.socket = static_cast<std::uint64_t>(socket);
+        row.local = detail::Name(socket, false);
+        sockaddr_storage raw{};
+        int bytes = static_cast<int>(sizeof(raw));
+        auto* peer = reinterpret_cast<sockaddr*>(&raw);
+        row.receive.first = detail::Now();
+        row.last_receive = detail::Winsock(recvfrom(socket, row.request.data(),
+            static_cast<int>(row.request.size()), 0, peer, &bytes));
+        row.receive.last = detail::Now();
+        if (row.last_receive.error == WSAEWOULDBLOCK) return;
+        ++row.receive_calls;
+        const auto endpoint = plan::ServerTuple(kEndpoints[index]);
+        if (row.last_receive.returned == SOCKET_ERROR) {
+            row.failure = Failure::Receive;
+            row.error = row.last_receive.error;
+        } else if (snapshot_.count == plan::kCaseCount) {
+            row.failure = Failure::Overflow;
+            row.error = ERROR_BUFFER_OVERFLOW;
+        } else {
+            row.received = static_cast<std::uint32_t>(row.last_receive.returned);
+            row.peer = detail::Capture(raw, bytes, {0, 0, true});
+            auto expected_peer = endpoint;
+            expected_peer.port = row.peer.parsed.port;
+            if (!expected_peer.port || expected_peer.port == endpoint.port ||
+                !tuple::SameTuple(row.local.parsed, endpoint) ||
+                !tuple::SameTuple(row.peer.parsed, expected_peer)) {
+                row.failure = Failure::EndpointMismatch;
+                row.error = ERROR_INVALID_DATA;
+            } else if (PrepareReply(row, endpoint)) {
+                row.reply.first = detail::Now();
+                row.last_reply = detail::Winsock(sendto(socket, row.ack.data(),
+                    static_cast<int>(row.ack.size()), 0, peer, bytes));
+                row.reply.last = detail::Now();
+                ++row.reply_calls;
+                if (row.last_reply.returned == static_cast<int>(kWireBytes)) {
+                    row.sent = static_cast<std::uint32_t>(row.last_reply.returned);
+                    row.complete = true;
+                } else {
+                    row.failure = Failure::Reply;
+                    row.error = row.last_reply.error ? row.last_reply.error : ERROR_INVALID_DATA;
+                }
+            }
+        }
+        auto& entry = snapshot_.exchanges[snapshot_.count];
+        entry = row;
+        Publish(entry);
     }
 
     void Accept(SOCKET listener, std::size_t endpoint) {
@@ -337,9 +402,7 @@ class Session {
             row.error = row.close_error;
             row.complete = false;
         }
-        if (row.failure != Failure::None) Fail(row.failure, row.error);
-        published_.store(++snapshot_.count, std::memory_order_release);
-        if (!SetEvent(progress_.value)) Fail(Failure::Signal, GetLastError());
+        Publish(row);
     }
 
     void Serve(const std::array<sockets::Socket, kEndpoints.size()>& owned) {
@@ -355,7 +418,10 @@ class Session {
             if (selected.returned == 0) continue;
             for (std::size_t index = 0; index < owned.size(); ++index) {
                 if (!Active()) return;
-                if (FD_ISSET(owned[index].value, &ready)) Accept(owned[index].value, index);
+                if (FD_ISSET(owned[index].value, &ready)) {
+                    if constexpr (Datagram) ReceiveDatagram(owned[index].value, index);
+                    else Accept(owned[index].value, index);
+                }
                 if (snapshot_.failure != Failure::None) return;
             }
         }
