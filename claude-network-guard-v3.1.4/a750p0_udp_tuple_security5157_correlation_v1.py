@@ -292,12 +292,15 @@ def active_stdout(text, expected):
     nonce = expected["nonce"]
     recognized = ("RUN", "PROBE", "FILTER", "ACTIVE_WINDOW", "EVENT_OBSERVATION", "EVENT_LAYERS",
                   "PREFLIGHT_TARGET_APPID", "EVENT_TARGET_APPID")
-    leaders = re.compile(r"^\s*(" + PREFIX + "(?:" + "|".join(recognized) + r"))\b", re.IGNORECASE)
+    leaders = re.compile(r"^\s*(?:>\s*)?(" + PREFIX + "(?:" + "|".join(recognized) + r"))\b", re.IGNORECASE)
     groups = {name: [] for name in recognized}
     for line in text.split("\n"):
         match = leaders.match(line)
         if match:
             label = match[1].upper()
+            # Redirected stdin leaves the Writer's prompt on the RUN record.
+            if label == PREFIX + "RUN" and line.startswith("> "):
+                line = line[2:]
             require(line.startswith(label + " "), "STDOUT_RECORD_LABEL")
             groups[label[len(PREFIX):]].append(line)
 

@@ -317,6 +317,8 @@ class CorrelationTests(unittest.TestCase):
     def test_stdout_row_duplicate_and_raw_crlf(self):
         self.check(review.correlate(*make_document(transform_stdout=lambda text: text.replace("\n", "\r\n"))),
                    ["Matched", "Matched"])
+        self.check(review.correlate(*make_document(transform_stdout=lambda text: text.replace(
+            f"{P}RUN ", f"> {P}RUN ").replace("\n", "\r\n"))), ["Matched", "Matched"])
         for transform in (
             lambda text: text.replace("phase=1 slot=2", "phase=1 slot=1"),
             lambda text: text.replace("ipv4=48 ipv6=50", "ipv4=48 ipv6=48"),
@@ -324,6 +326,10 @@ class CorrelationTests(unittest.TestCase):
             lambda text: text.replace("exit=1 output_bytes=", "exit=0 output_bytes=", 1),
             lambda text: text.replace("\n", "\r\n", 1),
             lambda text: text + f"{P}RUN nonce={NONCE}\n",
+            lambda text: text + f"> {P}RUN nonce={NONCE}\n",
+            lambda text: text.replace(f"{P}RUN ", f">  {P}RUN "),
+            lambda text: text.replace(f"{P}RUN nonce={NONCE}", f"> {P}RUN nonce={'c' * 32}"),
+            lambda text: text.replace(f"{P}ACTIVE_WINDOW ", f"> {P}ACTIVE_WINDOW "),
         ):
             self.check(review.correlate(*make_document(transform_stdout=transform)),
                        ["Unavailable", "Unavailable"], errors=True)

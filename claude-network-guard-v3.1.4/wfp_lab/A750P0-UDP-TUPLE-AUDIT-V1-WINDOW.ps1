@@ -97,11 +97,12 @@ function Get-CngUdpTupleV1ActiveWindow {
 
     if ($ExpectedNonce -cnotmatch '\A[0-9a-f]{32}\z') { throw 'UDP_TUPLE_V1_EXPECTED_NONCE' }
     $stdout = Get-CngUdpTupleV1WindowStdout $RawTextEvidence
-    $leaders = [regex]::new('\A[\s\p{Cf}]*(CNG_UDP_TUPLE_V1_(?:RUN|PROBE|ACTIVE_WINDOW|EVENT_OBSERVATION))\b',
+    $leaders = [regex]::new('\A[\s\p{Cf}]*(?:>[\s\p{Cf}]*)?(CNG_UDP_TUPLE_V1_(?:RUN|PROBE|ACTIVE_WINDOW|EVENT_OBSERVATION))\b',
         [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')
     $unsigned = '(?:0|[1-9][0-9]{0,9})'
     $filetime = '[1-9][0-9]{0,18}'
     $probePattern = '\ACNG_UDP_TUPLE_V1_PROBE invocation=[4-7] process_id=(?<pid>{0}) process_created=(?<created>{1}) started_filetime=(?<start>{1}) finished_filetime=(?<end>{1}) exit=(?<exit>{0}) output_bytes=(?<bytes>0|[1-9][0-9]{{0,3}}) complete=1 truncated=0 timed_out=0 primary_error=0 cleanup_error=0 output_hex=(?<hex>[0-9A-F]{{2,8192}}|-)\z' -f $unsigned, $filetime
+    $runRecord = "CNG_UDP_TUPLE_V1_RUN nonce=$ExpectedNonce"
     $run = $null
     $window = $null
     $observation = $null
@@ -113,7 +114,9 @@ function Get-CngUdpTupleV1ActiveWindow {
         if (-not $leader.Success) { continue }
         switch -CaseSensitive ($leader.Groups[1].Value.ToUpperInvariant()) {
             'CNG_UDP_TUPLE_V1_RUN' {
-                if ($null -ne $run -or -not [string]::Equals($line, "CNG_UDP_TUPLE_V1_RUN nonce=$ExpectedNonce", [StringComparison]::Ordinal)) {
+                # Redirected stdin does not echo the newline after the Writer's prompt.
+                if ($null -ne $run -or (-not [string]::Equals($line, $runRecord, [StringComparison]::Ordinal) -and
+                    -not [string]::Equals($line, "> $runRecord", [StringComparison]::Ordinal))) {
                     throw 'UDP_TUPLE_V1_RUN_BINDING'
                 }
                 $run = $line

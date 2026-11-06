@@ -135,6 +135,7 @@ $lf = (@($run) + $probes + @($distinct, $recovered, $window, $observer, '')) -jo
 
 Assert-FixtureWindow 'LF, UDP receive timeout, incomplete Recovered and unrelated stderr' $lf
 Assert-FixtureWindow 'CRLF with the original raw-byte hash' ($lf.Replace("`n", "`r`n"))
+Assert-FixtureWindow 'redirected confirmation prompt on the RUN line' ($lf.Replace($run, "> $run").Replace("`n", "`r`n"))
 $activeAck = $lf.Replace($probes[0], (New-FixtureProbeLine 4 -AckActiveTargets))
 Assert-FixtureWindow 'Active target ACK is admissible as a window' $activeAck
 Assert-FixtureWindow 'largest valid observation count and unsigned mask' ($lf.Replace('count=0 complete=', 'count=64 complete=').Replace('keyword_mask=0', 'keyword_mask=4294967295'))
@@ -157,6 +158,10 @@ $textRejections = @(
     @{ Name = 'missing run'; Text = $lf.Replace($run, ''); Error = 'ACTIVE_EVIDENCE_MISSING' }
     @{ Name = 'foreign run'; Text = $lf.Replace($run, $run.Replace($script:Nonce, $script:OtherNonce)); Error = 'RUN_BINDING' }
     @{ Name = 'duplicate run'; Text = $lf + $run + "`n"; Error = 'RUN_BINDING' }
+    @{ Name = 'duplicate prompted run'; Text = $lf + "> $run`n"; Error = 'RUN_BINDING' }
+    @{ Name = 'noncanonical prompt spacing'; Text = $lf.Replace($run, ">  $run"); Error = 'RUN_BINDING' }
+    @{ Name = 'foreign prompted run'; Text = $lf.Replace($run, '> ' + $run.Replace($script:Nonce, $script:OtherNonce)); Error = 'RUN_BINDING' }
+    @{ Name = 'prompted Active window'; Text = $lf.Replace($window, "> $window"); Error = 'ACTIVE_WINDOW_INVALID' }
     @{ Name = 'shadow run with leading space and changed case'; Text = $lf + ' ' + $run.ToLowerInvariant() + "`n"; Error = 'RUN_BINDING' }
     @{ Name = 'mixed LF and CRLF'; Text = $lf + "`r`n"; Error = 'STDOUT_LINE_ENDINGS' }
     @{ Name = 'bare CR'; Text = $lf + "`r"; Error = 'STDOUT_LINE_ENDINGS' }
