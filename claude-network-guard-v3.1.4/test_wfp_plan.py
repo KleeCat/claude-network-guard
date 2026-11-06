@@ -37,7 +37,14 @@ class SourceSafetyChecks(unittest.TestCase):
     def test_app_identity(self): self.assertIn('FwpmGetAppIdFromFileName0', CPP)
     def test_lab_path_only(self): self.assertIn('CNG-Lab\\\\CNG-LabProbe.exe', CPP)
     def test_virtual_machine_guard(self):
-        self.assertIn("IsRecognizedVirtualMachine()", CPP)
+        guard = CPP.split("void RequireHyperVGuest() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn('BiosValue(L"SystemManufacturer") != L"microsoft corporation"', guard)
+        self.assertIn('BiosValue(L"SystemProductName") != L"virtual machine"', guard)
+        self.assertIn("throw std::runtime_error", guard)
+        preconditions = CPP.split("void VerifyLabOnlyPreconditions(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("RequireHyperVGuest();", preconditions)
+        entry = CPP.split("int wmain(", 1)[1]
+        self.assertLess(entry.index("VerifyLabOnlyPreconditions(path);"), entry.index("ApplyTemporaryFilters(path);"))
         self.assertIn("RRF_RT_REG_SZ", CPP)
     def test_explicit_ack(self): self.assertIn('LAB ONLY - NO CLAUDE', CPP)
     def test_env_ack(self): self.assertIn('I_ACKNOWLEDGE_ISOLATED_VM', CPP)
