@@ -1,7 +1,9 @@
 ## 当前状态（2026-11-05，UTC+08）：审计租约有限样本通过，5157 V2完整读出两条历史事件，生产仍NO_GO
 
+- [UDP原生发布修复后实际记录](A750P0-UDP-TAIL-DIAGNOSTIC-V1-NATIVE-PUBLICATION-RESULT-2026-11-05.md)：准确e092dd9的[CI #145](https://github.com/KleeCat/claude-network-guard/actions/runs/42023542401)25项全部通过，Tools067、Writer068实际Guest构建及独立制品审核完成。新Execute070取得12份正式tail共37802字节，全部与原UDP的nonce、PID+creation和Packet绑定；十二次后置SO_ERROR均实际测0，包含Active Target14/18。原RECV10060、严格28/30（10/8/10）、Nativeexit2及即时endpoints_released0保留。Root108项文件/Host检查、独立23812项有限断言及113输入/12审核输出复读通过；准确VM正常Off、零NIC、六项内存恢复，无Host首错、清理错或自动重试。069仅因跨时钟RAM年龄门发布前拒绝；新queue按同一monotonic起点保留严格30秒窗口及原准入门，48项纯测试/Root重放、独立60用例通过。
+
 - [UDP尾部独立诊断首次实际记录](A750P0-UDP-TAIL-DIAGNOSTIC-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)：准确fe0f23f的[CI #144](https://github.com/KleeCat/claude-network-guard/actions/runs/42002001691)全25项通过，Tools058与Writer060实际Guest构建及独立PE/COFF/import/绑定审核完成。Execute061原30调用完整、严格28/30，两项目标UDP仍recv10060；尾部捕获以UDP_TAIL_FILE_SET拒绝，无有效尾部值或accepted receipt。准确VM正常Off、零网卡、原六项内存恢复，无应急关闭或自动重试。
-- 后续只读064对旧061目录两次盘点均为12个非空 `.txt.tmp`、无正式文件，未读内容；Root109项、独立647项及96份输入闭包核对通过。Host文件对照中，保持原目录share1的native class10单文件名重命名成功，目标冲突时拒绝覆盖；三个用例独立279项审核通过，但WRITE_ATTRIBUTES打开成功、未测reparse变更。产品已实现显式原生导入、严格leaf和pending资源保留；集成后44项Python、31564项构造断言及双Shell各252项纯测试通过。新Windows构建和Guest实际发布尚未验证，不能补写061尾部值或提高旧严格判定。
+- 后续只读064对旧061目录两次盘点均为12个非空 `.txt.tmp`、无正式文件，未读内容；Root109项、独立647项及96份输入闭包核对通过。Host文件对照中，保持原目录share1的native class10单文件名重命名成功，目标冲突时拒绝覆盖；三个用例独立279项审核通过，但WRITE_ATTRIBUTES打开成功、未测reparse变更。产品已实现显式原生导入、严格leaf和pending资源保留；集成后44项Python、31564项构造断言及双Shell各252项纯测试通过。新Windows构建与Guest正式发布后来已由067/068/070另行验证；061自身仍无可接受尾部值，实际pending分支与生产性质仍未证明。
 
 - [051恢复演练与054租约到期目标](A750P0-AUDIT-LEASE-EXPIRY-V1-FIRST-ACTUAL-RESULT-2026-11-05.md)的Root严格原件重放通过：准确4d48128及CI141十八项、同源051父级退出演练后，054在协调器仍存活、无STOP/CANCEL时观察租约核心58160→63187ms（5027ms），Guest Connection/effective0→2→0、PacketDrop0，HOST独立回读原策略。协调器/watchdog均exit0、正常Off零NIC、六项内存恢复，无清理错误或额外fallback Set。054独立基础59项及94项闭包核对、完整原件重放均通过；有限样本不证明OS硬期限或生产安全。052仅发布前RAM准入拒绝，无Guest动作，未重试。
 

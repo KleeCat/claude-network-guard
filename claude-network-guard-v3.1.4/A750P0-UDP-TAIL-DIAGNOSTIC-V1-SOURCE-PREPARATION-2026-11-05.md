@@ -16,9 +16,15 @@ rejected: no captured files or accepted capture receipt. Later read-only064
 observed twelve nonempty `.txt.tmp` metadata rows; it read no contents. Host-only
 file experiments support preparing a native same-directory rename candidate
 without broadening directory sharing. See the [complete actual record](A750P0-UDP-TAIL-DIAGNOSTIC-V1-FIRST-ACTUAL-RESULT-2026-11-05.md).
-The sections and source identities below preserve the initial preparation
-stage; they do not claim that a later product publication fix has been built
-or tested in the Guest.
+The initial source identities below retain their preparation-stage context.
+The later native publication repair, source
+`e092dd941665175b9dd5175546c3282d6c093174`, has now passed
+[CI #145](https://github.com/KleeCat/claude-network-guard/actions/runs/42023542401),
+all 25 executions, followed by actual Tools067 and Writer068 builds and the
+[new Execute070 capture](A750P0-UDP-TAIL-DIAGNOSTIC-V1-NATIVE-PUBLICATION-RESULT-2026-11-05.md).
+All twelve tail queries returned success with length four and measured value
+zero, including the two original RECV10060 failures. The strict result remains
+28/30; successful evidence publication does not change the original verdict.
 
 The subsequent publication repair now uses an explicit `ntdll.lib` /
 `NtSetInformationFile` import, native class10 and a canonical simple leaf with
@@ -33,8 +39,12 @@ checks are explicit, and no frozen Writer or Endpoint gate is broadened.
 Integrated local checks passed 44 Python methods, the strict GCC publication
 and protocol test including 31,564 new construction/lifetime assertions, and
 252 pure Guest assertions on each of PowerShell5.1 and7.6.9. These are finite
-synthetic checks. The repaired C++ role still needs exact-source Windows
-compile/import review and a new Guest-built identity before runtime use.
+synthetic checks. Exact-source cloud and actual Guest PE/COFF/import reviews
+subsequently passed. Execute070 accepted twelve correctly bound raw files,
+37,802 bytes in total; Root's 108 Host/file checks and an independent 23,812
+finite assertions / 113 input pins replayed the complete capture. Immediate
+listener endpoint release remains false, Native remains exit2, and actual
+pending behavior and the broader production properties remain unproved.
 
 ## Why this observation is necessary
 
