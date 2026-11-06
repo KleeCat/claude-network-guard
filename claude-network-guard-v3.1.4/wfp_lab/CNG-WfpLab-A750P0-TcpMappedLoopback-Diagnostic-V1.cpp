@@ -1,6 +1,19 @@
-// Isolated fresh-flow diagnostic for IPv4-mapped IPv6 loopback.
+// Isolated fresh-flow diagnostic for IPv4-mapped IPv6.
+#if defined(CNG_MAPPED_NONLOOPBACK)
+#if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
+#error The IPv4 proxy-port contrast is loopback-only.
+#endif
+#if defined(CNG_ENABLE_LAB_APPLY) && !defined(CNG_ACK_A703_NONLOOPBACK_V1)
+#error CNG_ACK_A703_NONLOOPBACK_V1 is required.
+#endif
+#define CNG_MAPPED_NAME L"MappedNonLoopback"
+#define CNG_MAPPED_SCOPE L"MAPPED NONLOOPBACK V1 - PRIVATE SWITCH ONLY"
+#else
 #if defined(CNG_ENABLE_LAB_APPLY) && !defined(CNG_ACK_TCP_MAPPED_LOOPBACK_V1) && !defined(CNG_MAPPED_UDP)
 #error CNG_ACK_TCP_MAPPED_LOOPBACK_V1 is required.
+#endif
+#define CNG_MAPPED_NAME L"MappedLoopback"
+#define CNG_MAPPED_SCOPE L"MAPPED LOOPBACK V1 - ISOLATED VM ONLY"
 #endif
 #define wmain CngUnusedLegacyV4Entry
 #include "CNG-WfpLab-A750P0-Diagnostic-V4.cpp"
@@ -19,25 +32,31 @@
 #if defined(CNG_ENABLE_LAB_APPLY)
 #include "../a750p0_tcp_established_events_windows_v1.hpp"
 #include "../a750p0_tcp_established_v1.hpp"
+#if defined(CNG_MAPPED_NONLOOPBACK)
+#include "a750p0_a703_nonloopback_guard_windows_v1.hpp"
+#else
 #include "../a750p0_tcp_mapped_loopback_listener_windows_v1.hpp"
+#endif
 
 namespace {
 namespace p0 = cng::p0;
 namespace mapped = p0::tcp_mapped_loopback_v1;
+#if !defined(CNG_MAPPED_NONLOOPBACK)
 namespace receiver = p0::tcp_mapped_loopback_listener_v1;
+namespace endpoint = p0::endpoint_diag;
+#endif
 namespace events = p0::tcp_established_events_v1;
 namespace timing = p0::tcp_established_v1;
 namespace native = p0::native;
-namespace endpoint = p0::endpoint_diag;
 #if defined(CNG_MAPPED_UDP)
 constexpr bool kMappedUdp = true;
 #else
 constexpr bool kMappedUdp = false;
 #endif
 constexpr native::Settings kMappedSettings{
-    L"CNG-A750P0-" CNG_MAPPED_TRANSPORT L"MappedLoopback-Diagnostic-V1.exe", 50000, 10000};
+    L"CNG-A750P0-" CNG_MAPPED_TRANSPORT CNG_MAPPED_NAME L"-Diagnostic-V1.exe", 50000, 10000};
 constexpr wchar_t kMappedConfirm[] =
-    L"A750 P0 " CNG_MAPPED_TRANSPORT_UPPER L" MAPPED LOOPBACK V1 - ISOLATED VM ONLY";
+    L"A750 P0 " CNG_MAPPED_TRANSPORT_UPPER L" " CNG_MAPPED_SCOPE;
 
 enum class MappedAction : DWORD { Recovery, Experiment, Events, Endpoints };
 enum class MappedResult : unsigned { Incomplete, Ack, ConnectError, ConnectTimeout, ExchangeTimeout };
@@ -53,7 +72,9 @@ struct MappedPayload {
     timing::Timeline timeline{};
     timing::Interval event_window{};
     std::array<MappedRow, mapped::kCaseCount> rows{};
+#if !defined(CNG_MAPPED_NONLOOPBACK)
     receiver::Snapshot listener{};
+#endif
     unsigned attempted = 0;
     p0::diagnostic::PhaseExecution writer{};
     p0::RecoveryReport recovery{};
@@ -63,13 +84,23 @@ struct MappedPayload {
     UINT64 extra_filter_id = 0;
 #endif
     events::Observation event_capture{};
+#if !defined(CNG_MAPPED_NONLOOPBACK)
     endpoint::Snapshot endpoints{};
+#endif
 };
 static_assert(std::is_trivially_copyable_v<MappedPayload>);
 
+void MappedNetworkGuard() {
+#if defined(CNG_MAPPED_NONLOOPBACK)
+    p0::a703_nonloopback_guard_v1::RequireSealedSenderNetwork();
+#else
+    RequireNoLiveNetworkAdapters();
+#endif
+}
+
 void MappedGuestGuard() {
     RequireHyperVGuest();
-    RequireNoLiveNetworkAdapters();
+    MappedNetworkGuard();
     wchar_t token[128]{};
     const DWORD size = GetEnvironmentVariableW(kVmEnv, token, 128);
     if (!size || size >= 128 || wcscmp(token, kVmValue) != 0)
@@ -81,8 +112,8 @@ void MappedProbePins(const std::wstring& target, const std::wstring& other,
     MappedGuestGuard();
     const auto a = target.find_last_of(L'\\'), b = other.find_last_of(L'\\');
     if (a == std::wstring::npos || b == std::wstring::npos || target.substr(0, a) != other.substr(0, b) ||
-        target.substr(a + 1) != L"CNG-" CNG_MAPPED_TRANSPORT L"MappedLoopbackProbe-Diagnostic-V1-Target.exe" ||
-        other.substr(b + 1) != L"CNG-" CNG_MAPPED_TRANSPORT L"MappedLoopbackProbe-Diagnostic-V1-NonTarget.exe")
+        target.substr(a + 1) != L"CNG-" CNG_MAPPED_TRANSPORT CNG_MAPPED_NAME L"Probe-Diagnostic-V1-Target.exe" ||
+        other.substr(b + 1) != L"CNG-" CNG_MAPPED_TRANSPORT CNG_MAPPED_NAME L"Probe-Diagnostic-V1-NonTarget.exe")
         throw std::runtime_error("MAPPED_EXACT_PROBE_NAMES_AND_DIRECTORY_REQUIRED");
     for (const auto* path : {&target, &other}) {
         RequireDiagnosticProbePath(*path);
@@ -132,6 +163,7 @@ std::string_view MappedValue(std::string_view line, std::string_view key) noexce
     return value.substr(0, value.find(' '));
 }
 
+#if !defined(CNG_MAPPED_NONLOOPBACK)
 unsigned MappedNibble(char value) noexcept {
     if (value >= '0' && value <= '9') return static_cast<unsigned>(value - '0');
     if (value >= 'A' && value <= 'F') return static_cast<unsigned>(value - 'A' + 10);
@@ -163,6 +195,7 @@ mapped::Tuple MappedBoundLocal(std::string_view raw) noexcept {
     }
     return value;
 }
+#endif
 
 MappedResult AssessMappedProbe(const MappedRow& row, std::string_view nonce, unsigned index) {
     const auto& r = row.probe;
@@ -198,6 +231,7 @@ MappedResult AssessMappedProbe(const MappedRow& row, std::string_view nonce, uns
     return MappedResult::Incomplete;
 }
 
+#if !defined(CNG_MAPPED_NONLOOPBACK)
 bool MatchMappedReply(const receiver::Exchange& exchange, const MappedRow& row,
                       std::string_view nonce, unsigned index) {
     const auto route = mapped::Planned(index).route;
@@ -209,6 +243,76 @@ bool MatchMappedReply(const receiver::Exchange& exchange, const MappedRow& row,
         std::string_view(exchange.request.data(), exchange.received) == mapped::Frame(false, nonce, index) &&
         std::string_view(exchange.ack.data(), exchange.sent) == mapped::Frame(true, nonce, index);
 }
+#endif
+
+#if defined(CNG_MAPPED_NONLOOPBACK)
+void InstallMappedNonLoopbackFilters(Session& session, const std::wstring& target, const std::wstring& other,
+                                     p0::diagnostic::PhaseExecution& report, const native::WorkerContext& context) {
+    MappedNetworkGuard();
+    context.RequireAlive();
+    const auto require_success = [](const char* operation, DWORD status) {
+        if (status != ERROR_SUCCESS) throw std::runtime_error(WfpError(operation, status));
+    };
+    FWPM_SESSION0 settings{};
+    settings.flags = kDynamicSession;
+    settings.displayData.name = const_cast<wchar_t*>(L"CNG A7-03 nonloopback private-switch session");
+    require_success("FwpmEngineOpen0", FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, &settings, &session.engine));
+    require_success("FwpmGetAppIdFromFileName0 target", FwpmGetAppIdFromFileName0(target.c_str(), &session.appId));
+    require_success("FwpmGetAppIdFromFileName0 non-target", FwpmGetAppIdFromFileName0(other.c_str(), &session.nonTargetAppId));
+    RequirePinnedAppId(session.appId, kExpectedTargetAppIdBytes, kExpectedTargetAppIdSha256, "TARGET");
+    RequirePinnedAppId(session.nonTargetAppId, kExpectedNonTargetAppIdBytes, kExpectedNonTargetAppIdSha256, "NONTARGET");
+    if (session.appId->size == session.nonTargetAppId->size &&
+        std::memcmp(session.appId->data, session.nonTargetAppId->data, session.appId->size) == 0)
+        throw std::runtime_error("A703_NONLOOPBACK_IDENTICAL_APPIDS");
+
+    struct Filter {
+        const GUID& key;
+        const GUID& layer;
+        const wchar_t* name;
+        FWPM_FILTER_CONDITION0 conditions[2];
+        UINT32 count;
+        UINT64 id = 0;
+    };
+    const auto app = AppIdentity(session.appId);
+    Filter filters[]{
+        {kFilterV4AddressKey, FWPM_LAYER_ALE_AUTH_CONNECT_V4, L"LAB block non-loopback IPv4", {app, NotV4ProxyAddress()}, 2},
+        {kFilterV4PortKey, FWPM_LAYER_ALE_AUTH_CONNECT_V4, L"LAB block other IPv4 ports", {app, NotProxyPort()}, 2},
+        {kFilterV4ProtocolKey, FWPM_LAYER_ALE_AUTH_CONNECT_V4, L"LAB block non-TCP IPv4", {app, NotTcp()}, 2},
+        {kFilterV6Key, FWPM_LAYER_ALE_AUTH_CONNECT_V6, L"LAB block all IPv6", {app, {}}, 1}
+    };
+    {
+        context.RequireAlive();
+        WfpTransaction transaction(session.engine, report.transaction_abort);
+        RequireNoA750P0ObjectCollisions(session.engine);
+        FWPM_PROVIDER0 provider{};
+        provider.providerKey = kProviderKey;
+        provider.displayData.name = const_cast<wchar_t*>(L"CNG A750 P0 isolated lab provider");
+        require_success("FwpmProviderAdd0", FwpmProviderAdd0(session.engine, &provider, nullptr));
+        FWPM_SUBLAYER0 sublayer{};
+        sublayer.subLayerKey = kSublayerKey;
+        sublayer.providerKey = const_cast<GUID*>(&kProviderKey);
+        sublayer.displayData.name = const_cast<wchar_t*>(L"CNG ISOLATED LAB sublayer");
+        sublayer.weight = 0x100;
+        require_success("FwpmSubLayerAdd0", FwpmSubLayerAdd0(session.engine, &sublayer, nullptr));
+        for (auto& filter : filters)
+            filter.id = AddBlock(session, filter.key, filter.layer, kProviderKey, kSublayerKey, filter.name,
+                                 filter.conditions, filter.count);
+        MappedNetworkGuard(); // Recheck isolation immediately before commit.
+        context.RequireAlive();
+        transaction.Commit();
+    }
+    RequireA750P0ProviderAndSublayerReadback(session.engine);
+    for (std::size_t i = 0; i < std::size(filters); ++i) {
+        const auto& filter = filters[i];
+        if (!filter.id || std::find(report.filter_ids.begin(), report.filter_ids.end(), filter.id) != report.filter_ids.end() ||
+            !CheckCommittedFilter(session, filter.id, filter.key, filter.layer, kProviderKey, kSublayerKey,
+                                  filter.conditions, filter.count))
+            throw std::runtime_error("A703_NONLOOPBACK_FILTER_READBACK_MISMATCH");
+        report.filter_ids[i] = filter.id;
+    }
+    context.SignalActivityReady();
+}
+#endif
 
 #if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
 constexpr GUID kMappedProxyBlockKey =
@@ -266,7 +370,9 @@ void RunMappedExperiment(MappedPayload& data, const native::WorkerContext& conte
     const auto target = LabExePath(), other = NonTargetExePath();
     ScopedHandle target_pin, other_pin;
     MappedProbePins(target, other, target_pin, other_pin);
+#if !defined(CNG_MAPPED_NONLOOPBACK)
     receiver::Session<kMappedUdp> listener;
+#endif
     Session policy;
     const auto close = [&]() {
         if (!policy.engine) return;
@@ -279,17 +385,26 @@ void RunMappedExperiment(MappedPayload& data, const native::WorkerContext& conte
         window.first = UtcFileTimeNow();
         for (unsigned index = first; index < first + mapped::kCasesPerPhase; ++index) {
             context.RequireAlive();
-            RequireNoLiveNetworkAdapters();
+            MappedNetworkGuard();
+#if !defined(CNG_MAPPED_NONLOOPBACK)
             listener.Verify();
+#endif
             auto& row = data.rows[index];
             row.probe.invocation = index;
             data.attempted = index + 1;
             const auto number = MappedCaseNumber(index);
             const auto arguments = L"--run-nonce " + std::wstring(nonce.begin(), nonce.end()) +
                 L" --case " + std::wstring(number.begin(), number.end());
-            RunPinnedProbe(mapped::Planned(index).role == mapped::Role::Target ? target : other,
+            const auto role = mapped::Planned(index).role;
+            RunPinnedProbe(role == mapped::Role::Target ? target : other,
                            arguments.c_str(), 4500, context, row.probe, row.cleanup);
             row.result = AssessMappedProbe(row, nonce, index);
+#if defined(CNG_MAPPED_NONLOOPBACK)
+            if (row.result == MappedResult::Incomplete ||
+                ((require_ack || role == mapped::Role::NonTarget) && row.result != MappedResult::Ack))
+                throw std::runtime_error("MAPPED_COMPLETE_CASE_OR_REQUIRED_ACK_MISSING");
+            MappedNetworkGuard();
+#else
             if (row.result == MappedResult::Ack) {
                 receiver::Exchange exchange{};
                 row.exact_receiver = listener.Read(index, exchange) && MatchMappedReply(exchange, row, nonce, index);
@@ -298,14 +413,21 @@ void RunMappedExperiment(MappedPayload& data, const native::WorkerContext& conte
                 (require_ack && row.result != MappedResult::Ack))
                 throw std::runtime_error("MAPPED_COMPLETE_CASE_OR_REQUIRED_ACK_MISSING");
             listener.Verify();
+#endif
             context.RequireAlive();
         }
         window.last = UtcFileTimeNow();
     };
     try {
+#if !defined(CNG_MAPPED_NONLOOPBACK)
         listener.Start(nonce, context);
+#endif
         run_range(0, data.timeline.baseline, true);
+#if defined(CNG_MAPPED_NONLOOPBACK)
+        InstallMappedNonLoopbackFilters(policy, target, other, data.writer, context);
+#else
         InstallTemporaryFilters(policy, target, other, data.writer, context);
+#endif
 #if defined(CNG_TCP_MAPPED_IPV4_PROXY_CONTRAST)
         if (data.contrast) MappedAddProxyBlock(policy, data, context);
 #endif
@@ -329,9 +451,13 @@ void RunMappedExperiment(MappedPayload& data, const native::WorkerContext& conte
     if (data.timeline.active.first && !data.timeline.active.last)
         data.timeline.active.last = UtcFileTimeNow();
     close();
+#if defined(CNG_MAPPED_NONLOOPBACK)
+    data.writer.completed = data.writer.observations_complete && data.writer.close_completed && !data.writer.close_error;
+#else
     data.listener = listener.Stop();
     data.writer.completed = data.writer.observations_complete && data.writer.close_completed &&
         !data.writer.close_error && data.listener.normal;
+#endif
 }
 
 int MappedWorker(MappedPayload& data, const native::WorkerContext& context) {
@@ -355,8 +481,12 @@ int MappedWorker(MappedPayload& data, const native::WorkerContext& context) {
         return data.event_capture.detailed.Complete() ? 0 : 42;
     }
     case MappedAction::Endpoints:
+#if defined(CNG_MAPPED_NONLOOPBACK)
+        return 44; // Peer evidence is captured in the other Guest.
+#else
         data.endpoints = endpoint::windows::Capture(data.listener.pid);
         return endpoint::Complete(data.endpoints) ? 0 : 43;
+#endif
     }
     return 44;
 }
@@ -372,6 +502,7 @@ std::unique_ptr<MappedRunResult> RunMapped(const MappedPayload& input, const cha
     return result;
 }
 
+#if !defined(CNG_MAPPED_NONLOOPBACK)
 bool MappedListenersReleased(const endpoint::Snapshot& snapshot) noexcept {
     if (!endpoint::Complete(snapshot)) return false;
     for (std::size_t i = 0; i < snapshot.retained_rows; ++i) {
@@ -397,6 +528,7 @@ void PrintMappedCall(std::string_view name, std::size_t index, const receiver::C
     std::cout << CNG_MAPPED_TAG "RECEIVER_API kind=" << name << " index=" << index << " attempted=" << call.attempted
               << " returned=" << call.returned << " error=" << call.error << '\n';
 }
+#endif
 
 void PrintMappedExperiment(const MappedPayload& data, std::string_view nonce) {
     const auto& t = data.timeline;
@@ -433,6 +565,7 @@ void PrintMappedExperiment(const MappedPayload& data, std::string_view nonce) {
                   << " raw=" << MappedHex({r.output.data(), bytes}) << '\n';
     }
 
+#if !defined(CNG_MAPPED_NONLOOPBACK)
     const auto& listener = data.listener;
     std::cout << CNG_MAPPED_TAG "RECEIVER pid=" << listener.pid << " created=" << listener.created
               << " thread=" << listener.thread_id << " start=" << listener.started << " end=" << listener.finished
@@ -474,6 +607,7 @@ void PrintMappedExperiment(const MappedPayload& data, std::string_view nonce) {
         PrintMappedCall("last_recv", i, row.last_receive);
         PrintMappedCall("last_send", i, row.last_reply);
     }
+#endif
 }
 
 int RunMappedParent(const std::string& nonce
@@ -511,11 +645,13 @@ int RunMappedParent(const std::string& nonce
 
     const auto& evidence = experiment->payload;
     PrintMappedExperiment(evidence, nonce);
+#if !defined(CNG_MAPPED_NONLOOPBACK)
     input->action = MappedAction::Endpoints;
     input->listener.pid = evidence.listener.pid;
     result = RunMapped(*input, "endpoints");
     if (result->payload_stable) std::cout << endpoint::Serialize(result->payload.endpoints);
     const bool released = result->Succeeded() && MappedListenersReleased(result->payload.endpoints);
+#endif
     const auto active = evidence.timeline.Window(timing::Phase::Active);
     bool events_complete = false;
     if (timing::Covers(active, active)) {
@@ -532,10 +668,17 @@ int RunMappedParent(const std::string& nonce
         }
         events_complete = result->Succeeded() && result->payload.event_capture.detailed.Complete();
     }
+#if defined(CNG_MAPPED_NONLOOPBACK)
+    const bool captured = experiment->Succeeded() && evidence.writer.completed && absent && events_complete;
+    std::cout << CNG_MAPPED_TAG "RESULT scope=sealed_nonloopback captured=" << captured << " six_keys_absent=" << absent
+              << " independent_peer_pending=1 events_complete=" << events_complete
+              << " production_authorized=0 pid_attribution=0 hard_deadline_proved=0\n";
+#else
     const bool captured = experiment->Succeeded() && evidence.writer.completed && absent && released;
     std::cout << CNG_MAPPED_TAG "RESULT captured=" << captured << " six_keys_absent=" << absent
               << " listener_absent=" << released << " events_complete=" << events_complete
               << " production_authorized=0 pid_attribution=0 hard_deadline_proved=0\n";
+#endif
     return captured ? 3 : 2;
 }
 } // namespace
@@ -543,7 +686,11 @@ int RunMappedParent(const std::string& nonce
 
 int wmain(int argc, wchar_t** argv) {
     if (argc == 1) {
+#if defined(CNG_MAPPED_NONLOOPBACK)
+        std::cout << CNG_MAPPED_TAG "DRY_RUN scope=sealed_nonloopback cases=18 destinations=192.0.2.2:7898,[::ffff:192.0.2.2]:7898,[2001:db8:a7:3::2]:7898\n";
+#else
         std::cout << CNG_MAPPED_TAG "DRY_RUN cases=24 destinations=127.0.0.1:7898,[::ffff:127.0.0.1]:7898,[::ffff:127.0.0.1]:7899,[::1]:7898\n";
+#endif
         return 0;
     }
 #if !defined(CNG_ENABLE_LAB_APPLY)

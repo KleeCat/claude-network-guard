@@ -203,7 +203,7 @@ bool Configure(Probe& probe, SOCKET socket, const plan::Tuple& endpoint) {
     if (trace.Record("BIND", [&] { return bind(socket, probe.bind_request.Data(), probe.bind_request.bytes); }) ||
         !ReadName(probe, socket, "BOUND_LOCAL", probe.bound, false)) return false;
     const auto bound = Tuple(probe.bound);
-    auto source = endpoint;
+    auto source = plan::SourceTuple(probe.route);
     source.port = bound.port;
     return bound.port && bound.port != endpoint.port && tcp::SameTuple(source, bound);
 }
@@ -286,9 +286,7 @@ void Exchange(Probe& probe, SOCKET socket) {
 
 void Run(Probe& probe) {
     const auto endpoint = plan::ClientTuple(probe.route);
-    auto source = endpoint;
-    source.port = 0;
-    probe.bind_request = Address(source);
+    probe.bind_request = Address(plan::SourceTuple(probe.route));
     probe.connect_request = Address(endpoint);
     WSADATA info{};
     Owners owners;
