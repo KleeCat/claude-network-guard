@@ -1994,3 +1994,47 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_OWNED_CLEANUP_FAILED' }
           & git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_TRACKED_SOURCE_CHANGED' }
+
+  windows-udp-tuple-audit-v1-pure:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify fabricated artifacts and same-run event metadata offline
+        shell: pwsh
+        working-directory: claude-network-guard-v3.1.4
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & python -B -m unittest -q test_a750p0_udp_tuple_guest_artifact_review test_a750p0_udp_tuple_security5157_correlation_v1
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_AUDIT_PYTHON_FIXTURES_FAILED' }
+      - name: Render and parse the frozen coordinator closure without invoking it
+        shell: pwsh
+        working-directory: claude-network-guard-v3.1.4
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'cng-udp-tuple-audit-v1-pure'
+          & python -B wfp_lab/render-udp-tuple-guest-v1.py wfp_lab $stage --reader wfp_lab/A750P0-UDP-TUPLE-AUDIT-V1-SECURITY5157.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_AUDIT_RENDER_FAILED' }
+          $files = @(Get-ChildItem -LiteralPath $stage -File -Filter '*.ps1')
+          if ($files.Count -ne 4) { throw 'UDP_TUPLE_AUDIT_RENDER_FILE_COUNT' }
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -ne 0) { throw ("UDP_TUPLE_AUDIT_RENDER_PARSE_FAILED_" + $file.Name) }
+          }
+          foreach ($engine in @('powershell.exe', 'pwsh.exe')) {
+            & $engine -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test_a750p0_udp_tuple_security5157_reader_v1.ps1
+            if ($LASTEXITCODE -ne 0) { throw ('UDP_TUPLE_AUDIT_READER_FIXTURES_FAILED_' + $engine) }
+            & $engine -NoProfile -NonInteractive -ExecutionPolicy Bypass -File test_a750p0_udp_tuple_security_bridge_v1.ps1 -SourceRoot $stage
+            if ($LASTEXITCODE -ne 0) { throw ('UDP_TUPLE_AUDIT_BRIDGE_FIXTURES_FAILED_' + $engine) }
+          }
+      - name: Confirm tracked sources remain unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          & git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'UDP_TUPLE_AUDIT_TRACKED_SOURCE_CHANGED' }
