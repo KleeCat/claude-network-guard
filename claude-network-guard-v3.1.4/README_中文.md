@@ -1,4 +1,6 @@
-## 当前状态（2026-11-06，UTC+08）｜旧 TCP 连接重授权与 UDP 元组验证
+## 当前状态（2026-11-06，UTC+08）｜旧 TCP 与 UDP 回环流重授权
+
+- [旧 UDP socket 实际记录](A750P0-UDP-ESTABLISHED-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)记录了隔离来宾机的单次 083。规则生效时，两个 Target socket 的 `send` 均返回 50 字节，监听器无请求，客户端等待超时。回滚后，两条原 socket 均收到准确 ACK。四条流共 12 案、10 次准确 ACK，两条对应的 WFP 丢弃事件重授权原因均为策略变更。来宾机正常 Off、零网卡，六项内存设置全部恢复。
 
 - [旧 TCP 连接实际记录](A750P0-TCP-ESTABLISHED-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)记录了隔离来宾机的单次 080。IPv4/IPv6 两条旧 Target 连接在规则生效后 `recv` 均返回 `10054`，回滚后原 socket 仍终止，新连接恢复。四条 WFP 丢弃事件分别对应两条旧连接和两次新建连接，`reauthReason` 分别为 `5` 和 `0`。20 个用例及独立离线复核通过，来宾机正常 Off，六项内存恢复。
 - [UDP 元组诊断 V1 实际记录](A750P0-UDP-TUPLE-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)保留了 071/072 实际构建、073/075 父进程退出恢复演练、074 原生证据及外层读取拒绝，以及修复后的单次 076。第 076 号 12 次均发送 50 字节，10 次取得准确 ACK，Active Target UDP4/UDP6 原始 `recv` 均为 `10060`，12 次后置 `SO_ERROR` 均实测为 `0`。独立监听器正常退出，停止后 UDP 端点快照为零。

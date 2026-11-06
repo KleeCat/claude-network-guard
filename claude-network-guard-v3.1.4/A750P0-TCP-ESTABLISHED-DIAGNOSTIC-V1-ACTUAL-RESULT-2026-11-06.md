@@ -47,4 +47,4 @@ A7-10 的这次样本在零网卡 Hyper-V 来宾机内使用 TCP4 `127.0.0.1:789
 | 080 宿主机终态 | `7BEB5F5243131A53EE6F30358DF7CADE429A3822410257C3D0E76F6216FFAAA0` |
 | 本地凭据代理关闭回执 | `DB3A15413F0AF281F97B994B4D900D43FC7461A1403692E7375826141D293BDB` |
 
-A7-10 已有旧 TCP4/TCP6 的隔离回环证据。此前的 [076 UDP 元组样本](A750P0-UDP-TUPLE-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)按用例打开 socket，跨策略阶段保留同一 UDP 流仍待验证。生产状态为 **NO_GO**，[PR #1](https://github.com/KleeCat/claude-network-guard/pull/1) 保持 Draft。
+A7-10 已有旧 TCP4/TCP6 的隔离回环证据。[076 UDP 元组样本](A750P0-UDP-TUPLE-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)按用例打开 socket，之后的 [083 旧 UDP4/UDP6 样本](A750P0-UDP-ESTABLISHED-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)单独验证了跨策略阶段保留同一 UDP socket 的行为。生产状态为 **NO_GO**，[PR #1](https://github.com/KleeCat/claude-network-guard/pull/1) 保持 Draft。
