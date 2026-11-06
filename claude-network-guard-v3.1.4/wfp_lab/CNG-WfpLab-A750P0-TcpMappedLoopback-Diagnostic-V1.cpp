@@ -185,12 +185,16 @@ MappedResult AssessMappedProbe(const MappedRow& row, std::string_view nonce, uns
         return MappedResult::Ack;
     if (r.exit_code == 1 && MappedValue(line, "sent=") == "0" && MappedValue(line, "received=") == "0") {
         if (result == "CONNECT_ERROR") return MappedResult::ConnectError;
-        if (!kMappedUdp && result == "CONNECT_TIMEOUT") return MappedResult::ConnectTimeout;
+        if constexpr (!kMappedUdp) {
+            if (result == "CONNECT_TIMEOUT") return MappedResult::ConnectTimeout;
+        }
     }
-    if (kMappedUdp && r.exit_code == 1 && result == "EXCHANGE_TIMEOUT" &&
-        MappedValue(line, "sent=") == "50" && MappedValue(line, "received=") == "0" &&
-        MappedValue(line, "request=") == MappedHex(mapped::Frame(false, nonce, index)))
-        return MappedResult::ExchangeTimeout;
+    if constexpr (kMappedUdp) {
+        if (r.exit_code == 1 && result == "EXCHANGE_TIMEOUT" &&
+            MappedValue(line, "sent=") == "50" && MappedValue(line, "received=") == "0" &&
+            MappedValue(line, "request=") == MappedHex(mapped::Frame(false, nonce, index)))
+            return MappedResult::ExchangeTimeout;
+    }
     return MappedResult::Incomplete;
 }
 
