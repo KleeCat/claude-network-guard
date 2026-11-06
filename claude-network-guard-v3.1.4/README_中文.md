@@ -1,4 +1,9 @@
-## 当前状态（2026-11-05，UTC+08）：审计租约有限样本通过，5157 V2完整读出两条历史事件，生产仍NO_GO
+## 当前状态（2026-11-06，UTC+08）｜独立 UDP 元组实跑及同次 5157 关联
+
+- [UDP 元组诊断 V1 实际记录](A750P0-UDP-TUPLE-DIAGNOSTIC-V1-ACTUAL-RESULT-2026-11-06.md)保留了 071/072 实际构建、073/075 父进程退出恢复演练、074 原生证据及外层读取拒绝，以及修复后的单次 076。第 076 号 12 次均发送 50 字节，10 次取得准确 ACK，Active Target UDP4/UDP6 原始 `recv` 均为 `10060`，12 次后置 `SO_ERROR` 均实测为 `0`。独立监听器正常退出，停止后 UDP 端点快照为零。
+- 076 在宿主机独立确认审计恢复后完整读出两条 Security 5157，两个目标探针分别有一条唯一的同次事件元数据匹配。零网卡来宾机正常 Off，六项内存设置全部恢复，本地凭据代理正常退出。[CI #149](https://github.com/KleeCat/claude-network-guard/actions/runs/42150164271)准确修复源码 28 项全部通过。生产 **NO_GO**，PR 保持 Draft。
+
+## 历史状态（2026-11-05，UTC+08）｜审计租约有限样本通过，5157 V2 完整读出两条历史事件
 
 - [UDP原生发布修复后实际记录](A750P0-UDP-TAIL-DIAGNOSTIC-V1-NATIVE-PUBLICATION-RESULT-2026-11-05.md)：准确e092dd9的[CI #145](https://github.com/KleeCat/claude-network-guard/actions/runs/42023542401)25项全部通过，Tools067、Writer068实际Guest构建及独立制品审核完成。新Execute070取得12份正式tail共37802字节，全部与原UDP的nonce、PID+creation和Packet绑定；十二次后置SO_ERROR均实际测0，包含Active Target14/18。原RECV10060、严格28/30（10/8/10）、Nativeexit2及即时endpoints_released0保留。Root108项文件/Host检查、独立23812项有限断言及113输入/12审核输出复读通过；准确VM正常Off、零NIC、六项内存恢复，无Host首错、清理错或自动重试。069仅因跨时钟RAM年龄门发布前拒绝；新queue按同一monotonic起点保留严格30秒窗口及原准入门，48项纯测试/Root重放、独立60用例通过。
 
