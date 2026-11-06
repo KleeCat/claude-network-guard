@@ -2142,3 +2142,36 @@ jobs:
           python -B a750p0_udp_established_compile_review.py
           if errorlevel 1 exit /b 1
           git diff --exit-code
+
+  windows-tcp-mapped-loopback-compile-review:
+    needs: static-contracts-and-approval-guard
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Locate the hosted Windows SDK compiler
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $where = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vs) { throw 'TCP_MAPPED_LOOPBACK_MSVC_MISSING' }
+          $setup = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'TCP_MAPPED_LOOPBACK_VCVARS_MISSING' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CNG_MAPPED_VCVARS=$setup" -Encoding utf8
+      - name: Compile and inspect the fixed mapped loopback images
+        shell: cmd
+        working-directory: claude-network-guard-v3.1.4
+        run: |
+          @echo off
+          call "%CNG_MAPPED_VCVARS%" >nul
+          if errorlevel 1 exit /b 1
+          set "CL="
+          set "_CL_="
+          set "LINK="
+          set "_LINK_="
+          python -B a750p0_tcp_mapped_loopback_compile_review.py
+          if errorlevel 1 exit /b 1
+          git diff --exit-code
