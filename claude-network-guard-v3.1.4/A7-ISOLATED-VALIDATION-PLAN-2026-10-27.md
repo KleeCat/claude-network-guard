@@ -71,7 +71,7 @@
 | A7-00 | 输入一致性、模拟主体表、测试数据隐私审查 | **离线文档/纯逻辑**，无需开 VM | 确认输入为虚构地址、伪造进程身份；拒绝泄露日志、密钥 | `DESIGN_ONLY` |
 | A7-01 | **FIX5 WFP Filter-ID 命中归因**（现有 4 条） | 日后如需，原实验 VM 只能维持无网卡 UP/无 vSwitch、独立确认和手动许可 | 除回环行为，还需 WFP 层、Filter ID、Action、AppID、时间、协议关联；原 FIX5 中非回环规则**没有正向触发证据** | `NOT_RUN` |
 | A7-02 | IPv4 非回环 **正向**规则命中 | **另行核准的完全隔离环境**，原实验 VM 不接 vSwitch | 同一条件下基线可观察、RuleActive 可归因拒绝、Recovered 正常恢复 | `BLOCKED_NO_ENV` |
-| A7-03 | IPv6 `::1` / 非回环 IPv6 / IPv4-mapped IPv6 | 回环使用零网卡 Guest，非回环须独立封闭网络 | 核对原始 socket 和 WFP Filter ID，非回环另需外侧报文与出口证据 | `PARTIAL`，[TCP 095 与 UDP 104 回环实测](A750P0-IPV4-MAPPED-LOOPBACK-CAUSAL-RESULT-2026-11-06.md)已完成。映射 TCP `7898` 由 IPv4 规则对照确认放行原因，映射 UDP `7898` 命中 IPv4 非 TCP 规则。非回环未执行 |
+| A7-03 | IPv6 `::1` / 非回环 IPv6 / IPv4-mapped IPv6 | 回环使用零网卡 Guest，非回环须独立封闭网络 | 核对原始 socket 和 WFP Filter ID，非回环另需外侧报文与出口证据 | `PARTIAL`，[TCP 095 与 UDP 104 回环实测](A750P0-IPV4-MAPPED-LOOPBACK-CAUSAL-RESULT-2026-11-06.md)已完成。映射 TCP `7898` 由 IPv4 规则对照确认放行原因，映射 UDP `7898` 命中 IPv4 非 TCP 规则。[非回环拓扑与 36 案](A750P0-A7-03-NONLOOPBACK-RUN-PLAN-2026-11-06.md)待环境 |
 | A7-04 | TCP 7898 与其它本地合法 IPC（Cowork/Code） | **虚构应用/echo stub**，不修改真实 Claude | 预期允许/拒绝严格区分；避免把功能必需的 IPC 误判为泄漏 | `NOT_RUN` |
 | A7-05 | Fake-IP 候选 198.18/15 与 TUN/DNS 路由 | 虚构 DNS/TUN/代理模拟，封闭测试 | 明确 fake 地址分配、重定向、最终上游节点与拒绝例外 | `BLOCKED_NO_ENV` |
 | A7-06 | Windows 辅助 EXE 的路径/更新/签名/父子进程 | 虚构多 EXE 测试树，不能用真实 Claude 身份替代 | 每个 EXE 单独 AppID，路径变化后不能虚报已覆盖 | `NOT_RUN` |
