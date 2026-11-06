@@ -23,7 +23,7 @@ namespace endpoint = p0::endpoint_diag;
 namespace native = p0::native;
 
 constexpr native::Settings kSettings{L"CNG-A750P0-UdpEstablished-Diagnostic-V1.exe", 45000, 10000};
-constexpr wchar_t kConfirm[] = L"A750 P0 UDP ESTABLISHED V1 - ISOLATED VM ONLY";
+constexpr wchar_t kUdpEstablishedConfirm[] = L"A750 P0 UDP ESTABLISHED V1 - ISOLATED VM ONLY";
 constexpr char kRecord[] = "CNG_UDP_ESTABLISHED_V1_";
 
 enum class Action : DWORD { Recovery, Experiment, Events, Endpoints };
@@ -443,9 +443,9 @@ int wmain(int argc, wchar_t** argv) {
         if (!wire::ValidNonce(nonce)) return 2;
         ScopedHandle target_pin, other_pin;
         ProbePins(LabExePath(), NonTargetExePath(), target_pin, other_pin);
-        std::wcout << L"Type EXACTLY: " << kConfirm << L"\n> " << std::flush;
+        std::wcout << L"Type EXACTLY: " << kUdpEstablishedConfirm << L"\n> " << std::flush;
         std::wstring consent;
-        if (!std::getline(std::wcin, consent) || consent != kConfirm) return 2;
+        if (!std::getline(std::wcin, consent) || consent != kUdpEstablishedConfirm) return 2;
         std::wcout << L"\n" << std::flush;
         return RunParent(nonce);
     } catch (const std::exception& error) {
