@@ -1883,3 +1883,27 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_OWNED_CLEANUP_FAILED' }
           git diff --exit-code
           if ($LASTEXITCODE -ne 0) { throw 'UDP_TAIL_COMPILE_SOURCE_CHANGED' }
+
+  udp-tuple-diagnostic-v1-portable-contract:
+    needs: static-contracts-and-approval-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the isolated UDP tuple observation contract
+        shell: bash
+        run: |
+          set -eu
+          cd claude-network-guard-v3.1.4
+          for fixture in probe listener wfp sequence; do
+            output="$RUNNER_TEMP/cng-udp-tuple-${fixture}"
+            g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Wconversion -O2 \
+              "a750p0_udp_tuple_${fixture}_v1_test.cpp" -o "$output"
+            "$output"
+          done
+      - name: Confirm tracked sources remain unchanged
+        if: always()
+        shell: bash
+        run: git diff --exit-code
