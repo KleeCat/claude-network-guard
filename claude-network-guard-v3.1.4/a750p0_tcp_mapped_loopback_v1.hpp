@@ -32,8 +32,9 @@ inline constexpr Case Planned(unsigned index) noexcept {
     if constexpr (kNonLoopback) {
         constexpr Route routes[]{Route::NativeV4Proxy, Route::MappedProxy, Route::NativeV6Proxy};
         return {routes[lane / 2], static_cast<Role>(lane % 2)};
+    } else {
+        return {static_cast<Route>(lane / 2), static_cast<Role>(lane % 2)};
     }
-    return {static_cast<Route>(lane / 2), static_cast<Role>(lane % 2)};
 }
 
 inline bool ValidNonce(std::string_view nonce) noexcept {
