@@ -73,7 +73,7 @@
 | A7-02 | IPv4 非回环 **正向**规则命中 | **另行核准的完全隔离环境**，原实验 VM 不接 vSwitch | 同一条件下基线可观察、RuleActive 可归因拒绝、Recovered 正常恢复 | `BLOCKED_NO_ENV` |
 | A7-03 | IPv6 `::1` / 非回环 IPv6 / IPv4-mapped IPv6 | 回环使用零网卡 Guest，非回环须独立封闭网络 | 核对原始 socket 和 WFP Filter ID，非回环另需外侧报文与出口证据 | `ISOLATED_VERIFIED`，[TCP 095 与 UDP 104 回环实测](A750P0-IPV4-MAPPED-LOOPBACK-CAUSAL-RESULT-2026-11-06.md)已核实映射 TCP `7898` 的放行原因。[双机非回环 216 实测](A750P0-A7-03-NONLOOPBACK-RESULT-2026-11-07.md)完成 36 案，30 个精确 ACK、六个 WFP 丢弃。六个拒绝时窗均无对应的对端报文，临时拓扑已清理 |
 | A7-04 | TCP 7898 与其它本地合法 IPC（Cowork/Code） | **虚构应用/echo stub**，不修改真实 Claude | 预期允许/拒绝严格区分；避免把功能必需的 IPC 误判为泄漏 | `ISOLATED_VERIFIED`，[第 016 号隔离实测](A750P0-A7-04-TCP-IPC-RESULT-2026-11-07.md)完成 96 TCP（68 ACK / 28 WFP 丢弃）和 16 管道（8 ACK / 8 错误 nonce 拒绝）。7898 原例外及按 AppID 的候选端口通过；17981/17982 为实验占位，真实 Cowork/Code 兼容性仍未验收。临时环境已清理 |
-| A7-05 | Fake-IP 候选 198.18/15 与 TUN/DNS 路由 | 虚构 DNS/TUN/代理模拟，封闭测试 | 明确 fake 地址分配、重定向、最终上游节点与拒绝例外 | `BLOCKED_NO_ENV` |
+| A7-05 | Fake-IP 候选 198.18/15 与 TUN/DNS 路由 | 虚构 DNS/TUN/代理模拟，封闭测试 | 明确 fake 地址分配、重定向、最终上游节点与拒绝例外 | `ISOLATED_VERIFIED`，[9bcd 封闭实测](A750P0-A7-05-FAKEIP-TUN-DNS-RESULT-2026-11-07.md)完成 Linux 命名空间内真实 Mihomo 的 31 TCP / 25 DNS、22 最终 ACK、5 REJECT 和四类负对照；8 份抓包与独立目标回放通过。确认显式绑定物理源可绕过该 auto-route；Windows WFP / DNS 与真实应用仍未验收，宿主前后一致、临时拓扑已清理 |
 | A7-06 | Windows 辅助 EXE 的路径/更新/签名/父子进程 | 虚构多 EXE 测试树，不能用真实 Claude 身份替代 | 每个 EXE 单独 AppID，路径变化后不能虚报已覆盖 | `NOT_RUN` |
 | A7-07 | Cowork SYSTEM 服务与子进程归因 | 独立模拟服务账号与虚构请求，不操作真实 `CoworkVMService` | 区分 SYSTEM 服务、helper 与用户态 EXE，不把 0 个 socket 当“无需保护” | `NOT_RUN` |
 | A7-08 | WSL mirrored/NAT、Linux 流量与 ChatGPT 附带影响 | 另行批准的封闭 WSL 测试环境，不动 HOST 共享 WSL | Linux 内身份、Windows wrapper、Hyper-V FW 与出口分别归因；恢复独立验收 | `BLOCKED_NO_ENV` |

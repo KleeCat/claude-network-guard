@@ -1,0 +1,90 @@
+{
+  "cleanup_verified": true,
+  "counts": {
+    "bound_source_bypass": 1,
+    "dns": 25,
+    "final_target_acks": 22,
+    "independent_dns_events": 15,
+    "missing_mapping": 1,
+    "node_failure": 1,
+    "pcap_files": 8,
+    "pcap_packets": 1837,
+    "socks_final_pairs": 17,
+    "tcp": 31,
+    "tcp_ack": 22,
+    "tcp_reject": 5,
+    "tun_removed_failure": 1
+  },
+  "hashes": {
+    "core-events.jsonl": "b41c60e86dd90a779c358b753f9387311715adbd39d37d3fd300205f91d3bf6f",
+    "core-loopback.pcap": "d05f465255a4f85818e353cd35a8301b64494fd7d1a402caa1c1b4ecff86f60f",
+    "core-physical.pcap": "9d2df027b3407bef4b1c23adb02f7d3ecee734a1d5f53183f7cd9e710fca4d21",
+    "peer-events.jsonl": "20cc778d5d044fed5e9b09adacf5d075d8a6f11deb8f452ce652ad2d49f78609",
+    "peer.pcap": "f790a351ca38e3f83bcfe6f0420ead546b204973cac6f3bfe7f29f962e3fb02c",
+    "tun-1.pcap": "2be2a489f8115c423c16046a1f56e96a3adf55dd8bfff882867964e2217ba259",
+    "tun-2.pcap": "e28e8920d0a1cfa59150f3830c46e122a9426c3fdef9336f23ea8c773d6f14fa",
+    "tun-3.pcap": "c53064b4d1ed6bd9ac266f8f65e98acc9f5f1e5425cd15f97e96e1f7854361a1",
+    "tun-4.pcap": "57490c7d5e5213f859a734ea042f249b27572fbe0a42cbe777e73e59df093d73",
+    "tun-5.pcap": "e72c056b8322e71e82390358a4ddec21739cde6d41e30424ad69db6658346068"
+  },
+  "host_dns_files_unchanged": true,
+  "host_network_unchanged": true,
+  "isolation": {
+    "core_namespaces": {
+      "mnt": "mnt:[4026532233]",
+      "net": "net:[4026532235]",
+      "pid": "pid:[4026532234]",
+      "user": "user:[4026532231]"
+    },
+    "host_namespaces": {
+      "mnt": "mnt:[4026532222]",
+      "net": "net:[4026531840]",
+      "pid": "pid:[4026532224]",
+      "user": "user:[4026531837]"
+    },
+    "uid_map": [
+      [
+        0,
+        1000,
+        1
+      ]
+    ]
+  },
+  "namespaces": {
+    "core": "net:[4026532235]",
+    "host": "net:[4026531840]",
+    "peer": "net:[4026532298]"
+  },
+  "nonce": "9bcd194012444ff28d314b2ac09127ae",
+  "production_authorized": false,
+  "real_application_compatibility_verified": false,
+  "route_counts": {
+    "BOUND_SOURCE_BYPASS": 1,
+    "DIRECT": 5,
+    "MAPPING_MISSING": 1,
+    "NODE_A": 15,
+    "NODE_B": 2,
+    "NODE_FAILED": 1,
+    "NO_TUN": 1,
+    "REJECT": 5
+  },
+  "schema": "CNG_A705_INDEPENDENT_REPLAY_V1",
+  "scope": "isolated Linux network namespaces, real Mihomo 1.19.33, synthetic DNS/SOCKS/target services",
+  "source_hashes": {
+    "launch.py": "7a6cd0363d90c2a65fb3b0ae0b99ce1834db1f535ddf3c7f13e7280d986b8ec4",
+    "peer.py": "dcd1d60607014da6b55f989f8012d85504a931f16e5dfe7215896c480c3a29e8",
+    "run_lab.py": "b7150a09565c58ad314faa01d300f0a4a81dfa73855398665a4e8f73ddd5f61f"
+  },
+  "verified": true,
+  "windows_wfp_verified": false,
+  "manifest_sha256": "07673c3de15f74427fe82bd6aac32c1daf0e869f28fa71f92b410bb200a11d01",
+  "post_exit_readback": {
+    "schema": "CNG_A705_POST_EXIT_READBACK_V1",
+    "utc": "2026-11-07T06:05:38.812055+00:00",
+    "owned_process_matches": [],
+    "accessible_owned_namespace_references": [],
+    "inaccessible_proc_entries": 29,
+    "outer_exit": 0,
+    "note": "Read-only /proc check after launcher completion; namespace IDs are this run only, not permanent identifiers."
+  }
+}
