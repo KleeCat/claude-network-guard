@@ -4,6 +4,8 @@
 
 本轮没有运行 Windows WFP writer，没有修改真实 Claude / Cowork / Code、Windows 防火墙、运行中的 Clash 配置或节点选择。没有使用真实外部代理节点，也没有证明 Windows TUN、Windows DNS、真实应用身份、IPv6、通用 UDP / QUIC 或 DoH / DoT 的完整保护。生产保持 `PRODUCTION_NO_GO`，PR #1 保持草稿；A7-08 / A7-09 的其它验收范围没有随本轮自动升级。
 
+**后续补充：** [绑定源地址候选实测](A750P0-A7-05-BOUND-SOURCE-RESULT-2026-11-07.md)另行完成 21 TCP / 4 DNS，验证 fake 前缀查 TUN 表加 prohibit 的有限候选，并保留绑定真实地址的绕过缺口。原始样本和冻结源码不变。
+
 ## 关键结论
 
 同一个 Fake-IP 映射可以被策略组选择为 NODE_A、NODE_B、DIRECT 或 REJECT。节点 A / B 的独立目标接收分别来自 `198.51.100.10` / `.11`，DIRECT 来自封闭链路的 `192.0.2.1`。因此，`198.18/15` 的 socket 地址或 DNS 返回值本身不能证明走了哪个节点，也不能证明直连泄漏。此结论对应原 [A.7.5 逐流证据门槛](A75-PROXY-EGRESS-EVIDENCE-GATE-2026-10-27.md)，没有把原 HOST 的三个 Fake-IP 候选 socket 追认为已归因。

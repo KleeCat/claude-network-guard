@@ -1,0 +1,64 @@
+{
+  "cleanup_verified": true,
+  "counts": {
+    "ack": 12,
+    "bypass": 4,
+    "dns": 4,
+    "independent_dns_events": 2,
+    "pcap_files": 5,
+    "pcap_packets": 793,
+    "prohibit": 2,
+    "reject": 3,
+    "socks_final_pairs": 6,
+    "tcp": 21
+  },
+  "hashes": {
+    "core-events.jsonl": "0e427c0a10661f0e8040ab7d7d48f4815f3191f6ad68d7be17d3774843955bb4",
+    "core-loopback.pcap": "6e7b4475170ce6307a2c51faab1a92dc1aa1f6a27712bcf4d52f8666cdbac413",
+    "core-physical.pcap": "41ec1166fed7f9ae062e5ff9f0008080e805bf6602a4180711b42c9ec777f6b4",
+    "peer-events.jsonl": "7b4facd6cf558e762a0c35144885a0e358929e174c022f008513d7f571a68720",
+    "peer.pcap": "d7893990627db812df3c216b09f273d27a34ccfe2f44ff5aea2d1b19d98d4d83",
+    "tun-1.pcap": "3806e3ec22365a716f2b9e9a8dbb93d8ec769289144263bf63a1582280238bdd",
+    "tun-2.pcap": "30cc19858cc2ef5d79cb3374d87c33511917e8a58dc876643a14898626e89e2f"
+  },
+  "host_files_unchanged": true,
+  "host_network_unchanged": true,
+  "namespaces": {
+    "core": {
+      "mnt": "mnt:[4026532233]",
+      "net": "net:[4026532235]",
+      "pid": "pid:[4026532234]",
+      "user": "user:[4026532231]"
+    },
+    "host": {
+      "mnt": "mnt:[4026532222]",
+      "net": "net:[4026531840]",
+      "pid": "pid:[4026532224]",
+      "user": "user:[4026531837]"
+    },
+    "peer": "net:[4026532298]"
+  },
+  "nonce": "d0cd9ffd1abf4f8c926d381508367988",
+  "production_authorized": false,
+  "real_destination_bound_bypass_remains": true,
+  "route_counts": {
+    "BYPASS": 4,
+    "DIRECT": 2,
+    "NODE_A": 5,
+    "NODE_B": 1,
+    "PHYSICAL_DIRECT": 4,
+    "PROHIBIT": 2,
+    "REJECT": 3
+  },
+  "schema": "CNG_A705_BOUND_REPLAY_V1",
+  "scope": "closed Linux namespaces; real Mihomo 1.19.33; fake-prefix candidate only",
+  "source_hashes": {
+    "base_run_lab.py": "b7150a09565c58ad314faa01d300f0a4a81dfa73855398665a4e8f73ddd5f61f",
+    "launch.py": "20694b037bbb41353d7edf18b3eb42faeb9fab78e81ff19e0f2333cc6503459e",
+    "peer.py": "dcd1d60607014da6b55f989f8012d85504a931f16e5dfe7215896c480c3a29e8",
+    "run_bound.py": "64cc238cae5861cfc67cec153f9a1f05fa5b296d1445ccd1fc25e1b6b5120658"
+  },
+  "verified": true,
+  "windows_wfp_verified": false,
+  "manifest_sha256": "e21ecae8dd5387844b7e7c6ff2fe2d16fa2d2326e5631b2dfbafc2d8752d64ca"
+}
