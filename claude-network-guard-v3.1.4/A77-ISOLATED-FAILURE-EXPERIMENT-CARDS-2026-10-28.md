@@ -1,8 +1,10 @@
 # CNG A.7.7 — A7-09 / A7-11 代理失效与 WFP 生命周期实验审查卡
 
 **日期：** 2026-10-28（JST）  
-**执行状态：** **DESIGN ONLY / ZERO LIVE TESTS / NO AUTOMATIC APPROVAL**。  
+**原始设计时的执行状态：** **DESIGN ONLY / ZERO LIVE TESTS / NO AUTOMATIC APPROVAL**。
 **用途：** 将 [A7-09 / A7-11 隔离测试计划](A7-ISOLATED-VALIDATION-PLAN-2026-10-27.md) 的准入与停止条件具体化；结合 [A.7.6 已通过 61/61 的纯离线状态模型](A76-OFFLINE-LIFECYCLE-AND-RECOVERY-GATE-2026-10-28.md)，供将来的隔离实验人工安全评审。本文件不安排任务、不修改配置、不可直接作为执行授权。
+
+**2026-11-07 实际进展：** 上述日期和审批状态保留为原始设计记录。用户后续明确授权持续隔离验证后，[A7-09 Linux 入口身份与故障实测](A750P0-A7-09-INGRESS-OWNER-RESULT-2026-11-07.md)已完成 20 案、15 个最终 ACK，包含同端口 owner 替换、上游故障和 pending-stop；[A7-05](A750P0-A7-05-FAKEIP-TUN-DNS-RESULT-2026-11-07.md)另提供有限节点和 DIRECT 选择证据。当前 A7-09 为 `PARTIAL_ISOLATED_VERIFIED`。Windows WFP、其它协议及生产拦截没有随之批准或验收，HOST 冻结边界保留。下方未填写的 GUEST / Filter-ID 项仍指 Windows WFP 阶段。
 
 ## 一、共用严格停止线
 
@@ -65,7 +67,7 @@
 | 检查项 | 状态 |
 | --- | --- |
 | A.7.6 纯离线报告状态机 | **PASS 61/61**，并非网络验收 |
-| A7-09 代理故障真实隔离测试 | **NOT_RUN** |
+| A7-09 代理故障真实隔离测试 | **PARTIAL_ISOLATED_VERIFIED**：Linux 入口 / owner / 上游故障部分通过；Windows WFP 与生产范围 **NOT_RUN** |
 | A7-11 启动/崩溃/恢复真实隔离测试 | **NOT_RUN** |
 | 独立 GUEST/拓扑、回滚与数据采集方案 | **UNASSIGNED / NOT_APPROVED** |
 | HOST / Claude / WSL / Mihomo 写入授权 | **NONE** |

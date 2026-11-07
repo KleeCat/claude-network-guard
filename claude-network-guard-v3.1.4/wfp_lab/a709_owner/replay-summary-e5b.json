@@ -1,0 +1,65 @@
+{
+  "cleanup_verified": true,
+  "counts": {
+    "ack": 15,
+    "cases": 20,
+    "direct_target_ack": 2,
+    "ingress_unavailable": 2,
+    "non_target_ack": 7,
+    "owner_instances": 3,
+    "pcap_files": 3,
+    "pcap_packets": 409,
+    "peer_target_records": 15,
+    "pending_eof": 1,
+    "pending_stop": 1,
+    "protocol_reject": 1,
+    "relayed_ack": 6,
+    "tcp": 19,
+    "upstream_unavailable": 1
+  },
+  "evidence_sha256": {
+    "core-events.jsonl": "ff8d4133ffab0896256cda1a954a3f8e5dfef24ee0b534785c033815caed47a1",
+    "core-loopback.pcap": "eb10c095febbd791ef6f67a8f0cd61fc65cbe04831a61368568775240d57e1b5",
+    "core-physical.pcap": "522413adead44c206f9696aa3adbeff56936e89fb101ec532bd8a6b4ff6cad47",
+    "network-ready.json": "314948fc82ea713512365ac5eefb667657db46906c6d1fad30546a2175fe23fc",
+    "outer-after.json": "09d9d307929dc09fb654b79dfa8feb7c4e9ebc9b2b59d3a84cad6111bf9f8460",
+    "outer-before.json": "0bcad63d76dd4fa1a5e668782b60aee54ae81bb51fca622986826b69013bc64c",
+    "owner-original-1-events.jsonl": "01ad947db4695b830a29c635824f13263cbb436fb3174474a3d9c8d4ed88d4e1",
+    "owner-recovered-1-events.jsonl": "91016ab0090cb8a1c18f00b193d69a84ac617560c74413b4df966f415306ab6a",
+    "owner-replacement-1-events.jsonl": "390d066e2bf7306679901e89775f14d0d3ee16e990308227f50ffc1b6d9ef777",
+    "peer-events.jsonl": "6a565bd9a1795803b2a9bfe7e9ee25838c390d41a71bb310eb7b8bd7f995e069",
+    "peer-stopped.json": "cb7b5f07bac279025ee6e524f610bd50581d3103c446b65bf059a967eacb4b1a",
+    "peer.pcap": "c05fc99bb5491da99485539360f38830028fd8c5d7dedef84c8777e2bf29a7ae"
+  },
+  "global_no_leak_proven": false,
+  "host_dns_files_unchanged": true,
+  "host_network_unchanged": true,
+  "namespaces": {
+    "core": {
+      "mnt": "mnt:[4026532233]",
+      "net": "net:[4026532235]",
+      "pid": "pid:[4026532234]",
+      "user": "user:[4026532231]"
+    },
+    "host": {
+      "mnt": "mnt:[4026532222]",
+      "net": "net:[4026531840]",
+      "pid": "pid:[4026532224]",
+      "user": "user:[4026531837]"
+    },
+    "peer": "net:[4026532298]"
+  },
+  "nonce": "e5b2628e697f468bababb8a5ee9705d9",
+  "production_authorized": false,
+  "schema": "CNG_A709_OWNER_INDEPENDENT_REPLAY_V1",
+  "scope": "closed Linux namespace fixture, synthetic fixed TCP relay and independent peer",
+  "source_hashes": {
+    "launch.py": "e4e09b0e97918d27870ea4211f8f4c14d52de5859df32240b6cd39076f227c95",
+    "peer.py": "361480bd26b8433994a4e258ba05967c6902bcf928474adbd255c337c0adec36",
+    "port_owner.py": "f58863f4587070551f6e9e2d708639fccc30346b3c2000496a1e215e8121b480",
+    "run_owner.py": "d77e8b036dbbc6791b187c8f1beb1a9cb0c50e8815d16fae1d08dec36c9718cb"
+  },
+  "verified": true,
+  "windows_wfp_verified": false,
+  "manifest_sha256": "bc71471923dd11adc71c9da953c63144c8d82eb76996532f9a8a7c20fefec5b4"
+}
