@@ -1,0 +1,14 @@
+test_every_native_query_is_bounded_pinned_and_freed (test_source_contract.SourceContracts.test_every_native_query_is_bounded_pinned_and_freed) ... ok
+test_matrix_has_seven_runs_nine_queries_without_semantics_assumption (test_source_contract.SourceContracts.test_matrix_has_seven_runs_nine_queries_without_semantics_assumption) ... ok
+test_owned_job_is_unnamed_and_every_forced_cleanup_rejects (test_source_contract.SourceContracts.test_owned_job_is_unnamed_and_every_forced_cleanup_rejects) ... ok
+test_parent_child_paths_are_closed_to_two_fictional_images (test_source_contract.SourceContracts.test_parent_child_paths_are_closed_to_two_fictional_images) ... ok
+test_parent_is_assigned_before_go_and_descendant_before_child_go (test_source_contract.SourceContracts.test_parent_is_assigned_before_go_and_descendant_before_child_go) ... ok
+test_runtime_delete_requires_ownership_after_fresh_root_check (test_source_contract.SourceContracts.test_runtime_delete_requires_ownership_after_fresh_root_check) ... ok
+test_sources_are_pinned_before_compile_or_process_run (test_source_contract.SourceContracts.test_sources_are_pinned_before_compile_or_process_run) ... ok
+test_sources_have_no_network_or_wfp_writer_entrypoints (test_source_contract.SourceContracts.test_sources_have_no_network_or_wfp_writer_entrypoints) ... ok
+test_wfp_imports_are_exactly_two_read_only_calls (test_source_contract.SourceContracts.test_wfp_imports_are_exactly_two_read_only_calls) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.001s
+
+OK

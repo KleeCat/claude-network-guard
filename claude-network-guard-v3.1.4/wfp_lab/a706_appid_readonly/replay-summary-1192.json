@@ -1,0 +1,94 @@
+{
+  "actual_wfp_policy_verified": false,
+  "appid_by_case": {
+    "R01": "5b4cee7e2a6c5c33f1becd25dda7dde5b3645db36bc37ca5da8a61826048a94a",
+    "R02": "72ef8fff93cfea3f9375f4076e33eb921155a19df8fbe3cacb893dbd0da390fd",
+    "R03": "72ef8fff93cfea3f9375f4076e33eb921155a19df8fbe3cacb893dbd0da390fd",
+    "R04": "5b4cee7e2a6c5c33f1becd25dda7dde5b3645db36bc37ca5da8a61826048a94a",
+    "R04-child": "72ef8fff93cfea3f9375f4076e33eb921155a19df8fbe3cacb893dbd0da390fd",
+    "R05": "72ef8fff93cfea3f9375f4076e33eb921155a19df8fbe3cacb893dbd0da390fd",
+    "R06": "72ef8fff93cfea3f9375f4076e33eb921155a19df8fbe3cacb893dbd0da390fd",
+    "R07": "5b4cee7e2a6c5c33f1becd25dda7dde5b3645db36bc37ca5da8a61826048a94a",
+    "R07-child": "72ef8fff93cfea3f9375f4076e33eb921155a19df8fbe3cacb893dbd0da390fd"
+  },
+  "binary_hashes": {
+    "V1": "8912c5fd6c40f0521a1099199d68ba286268b95a4d336df380fdc2edb77c6af7",
+    "V2": "82e0bc9499302453b1ac88f4180c651d0eda4c7e24553f8175fb9e93d10e41db"
+  },
+  "counts": {
+    "child_launches": 2,
+    "executions": 7,
+    "native_appid_queries": 9,
+    "process_instances": 9
+  },
+  "embedded_certificate_table_present": false,
+  "evidence_hashes": {
+    "R01.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R01.stdout.txt": "264bbdc1a028de96823ed493234e7d3e177e0dbbeb34e42f1b9cbf1e64d8d02e",
+    "R02.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R02.stdout.txt": "ae320dcf2651707c8a82e41995ba0f44bac30284960e115c0d6a975de5933aee",
+    "R03.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R03.stdout.txt": "f7ea10ef72f1d03ae074d03dbd807b9b62b7b5734c7d28f020ca087095493756",
+    "R04.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R04.stdout.txt": "fac47018b0b1e391935344b75eba1b9bb3c6e642a9f760fd0cf005c4727c69d8",
+    "R05.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R05.stdout.txt": "988e4fb21f8b87146e6bddf656b02ce7b45c16b57d802bece04b6891786a82f2",
+    "R06.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R06.stdout.txt": "8244e3d704f8fee5732bc8ece98d868240ed1aa1cf847d83e90fdc32715118af",
+    "R07.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R07.stdout.txt": "5ab0a2b0f0b90291d718e9f9682eb489d93e677fd33f9dacb70f71153ee8d00b",
+    "events.jsonl": "e5e67c6ec20096a1482d9891ff8474766b110ff1bf771784b5269213c0f920f1",
+    "result.json": "5ea062aed5e802d698be972bc0d9407eb5e9c145f0886d69489add566f56f675"
+  },
+  "nonce": "1192d8c84816481f8e309c2c052972c1",
+  "outer_host": {
+    "evidence_hashes": {
+      "execution-package.json": "3f8e56a54f092ac58f30fda19e3e6e00cd05911dcf29a2add4f4d2aa91911a8a",
+      "outer-execution.json": "50b9dd5f520f431e63cf7cc75bba8a2a4a37f9cf361c830473e0d930af1e643a",
+      "outer-host-after.json": "7d567367d69baa9c1d3c6d1f8b683314c0401641b9dd2d8e12f2bbe8dff73995",
+      "outer-host-before.json": "e08be05101f4d1f6b5c11d83ce7f10f65095c66ce6ed76e6077fff26d192d5b6",
+      "outer-host-comparison.json": "cc0332fca5713247d7727f909393e8a2f5f2242344c5367eaac9f015a3f72b76",
+      "runner.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "runner.stdout.txt": "250fc1077f7ee385f07ffde73790ee9ee4b94944e01db5f7eee5e89ba8ec13b5"
+    },
+    "not_collected_network_observations": [
+      "windows.Adapters[].LinkSpeed"
+    ],
+    "runtime_absent_outer_recorded": true,
+    "windows_selected_configuration_equal": true,
+    "wsl_selected_configuration_equal": true
+  },
+  "pe_images": {
+    "V1": {
+      "dll": false,
+      "machine": 34404,
+      "optional_magic": 523,
+      "subsystem": 2
+    },
+    "V2": {
+      "dll": false,
+      "machine": 34404,
+      "optional_magic": 523,
+      "subsystem": 2
+    }
+  },
+  "production_authorized": false,
+  "runtime_removed_recorded": true,
+  "schema": "CNG_A706_READONLY_REPLAY_V1",
+  "scope": "recorded Windows AppID metadata for fictional files and bounded local processes only",
+  "semantics": {
+    "Note": "Measured comparisons only; no WFP policy inheritance or signature trust assertion",
+    "QueryMatchesSelfAfterUpdate": true,
+    "QueryMatchesSelfBeforeUpdate": true,
+    "SameBytesDifferentPaths_AppIdEqual": false,
+    "SamePathAfterUpdate_AppIdEqual": true,
+    "SamePathAfterUpdate_BytesChanged": true
+  },
+  "signature_trust_verified": false,
+  "source_hashes": {
+    "IdentityProbe.cs": "0930af72d933161c0090d3aeba3fcd5da7aee3b6ae8f2e97440234efa2b26396",
+    "JobSupervisor.cs": "4dee22240c7ee8a8ecce02bc57449a7eb700368f5b05fb41646e8478c2d670ef",
+    "Run-ReadOnlyAppId.ps1": "bcff283838d65e643be085f139fa558f9ad39bbbb1c1c06e1b80b7de8d32feb6"
+  },
+  "verified": true
+}

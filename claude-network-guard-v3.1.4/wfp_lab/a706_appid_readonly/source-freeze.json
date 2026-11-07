@@ -1,0 +1,61 @@
+{
+  "schema": "CNG_A706_SOURCE_FREEZE_V2",
+  "native_result_nonce": "1192d8c84816481f8e309c2c052972c1",
+  "files": [
+    {
+      "path": "IdentityProbe.cs",
+      "bytes": 8234,
+      "sha256": "0930af72d933161c0090d3aeba3fcd5da7aee3b6ae8f2e97440234efa2b26396"
+    },
+    {
+      "path": "JobSupervisor.cs",
+      "bytes": 9647,
+      "sha256": "4dee22240c7ee8a8ecce02bc57449a7eb700368f5b05fb41646e8478c2d670ef"
+    },
+    {
+      "path": "Run-ReadOnlyAppId.ps1",
+      "bytes": 12411,
+      "sha256": "bcff283838d65e643be085f139fa558f9ad39bbbb1c1c06e1b80b7de8d32feb6"
+    },
+    {
+      "path": "Preflight-CompileOnly.ps1",
+      "bytes": 1825,
+      "sha256": "215160b94d58439a63d803f0448600df57fcf2a4b12b6db23461d758ee5837c6"
+    },
+    {
+      "path": "Outer-Host-Snapshot.ps1",
+      "bytes": 1469,
+      "sha256": "2d59597e194695d795175ef6bd337ec453a7da4bd19e249358303760c5d165e1"
+    },
+    {
+      "path": "prepare_package.py",
+      "bytes": 2078,
+      "sha256": "d50c9d16cdd31b3d0b19e7cffca3f1b66a8cccc83b0792e6ceeb58188a11b0b1"
+    },
+    {
+      "path": "launch_readonly.py",
+      "bytes": 4452,
+      "sha256": "4735eb5a9e3b45adecad07c4d43439f7dba9e4e9751acbfca2c91fcd81661a1e"
+    },
+    {
+      "path": "review_appid.py",
+      "bytes": 26958,
+      "sha256": "4f5cc59abfbd9708298c4025e9723d07ecb112e70c7547449354610095c197e5"
+    },
+    {
+      "path": "test_review_appid.py",
+      "bytes": 6770,
+      "sha256": "d796d82b53e1d7238f2b20eb3b425c76ca9f6336f815df732ce9ea0c0daaf3e4"
+    },
+    {
+      "path": "test_source_contract.py",
+      "bytes": 5658,
+      "sha256": "ca4669f7299f68376362d90f501bc5c63f974c01472c0f892c1d1ed9ef2f639c"
+    },
+    {
+      "path": "READONLY-APPID-SCOPE.md",
+      "bytes": 7415,
+      "sha256": "305270d0b44031b84babb76b94ce1354940795dc07ed0d8757a0b5f1396a3769"
+    }
+  ]
+}

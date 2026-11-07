@@ -1,0 +1,12 @@
+test_consistent_raw_blob_wrong_target_rejects (test_review_appid.NativeTests.test_consistent_raw_blob_wrong_target_rejects) ... ok
+test_outer_host_change_rejects_even_with_passing_summary (test_review_appid.NativeTests.test_outer_host_change_rejects_even_with_passing_summary) ... ok
+test_raw_source_and_binary_mutations_reject (test_review_appid.NativeTests.test_raw_source_and_binary_mutations_reject) ... ok
+test_real_capture_and_mutations_reject (test_review_appid.NativeTests.test_real_capture_and_mutations_reject) ... ok
+test_duplicate_json_keys_reject (test_review_appid.PureTests.test_duplicate_json_keys_reject) ... ok
+test_fixed_plan_preserves_query_and_image_versions (test_review_appid.PureTests.test_fixed_plan_preserves_query_and_image_versions) ... ok
+test_missing_evidence_rejects (test_review_appid.PureTests.test_missing_evidence_rejects) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.092s
+
+OK
