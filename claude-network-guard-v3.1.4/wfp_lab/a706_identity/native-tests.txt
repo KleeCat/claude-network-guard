@@ -1,0 +1,16 @@
+test_actual_capture (test_review_a706.NativeControls.test_actual_capture) ... ok
+test_coherent_appid_and_wrong_nonce_ack_reject (test_review_a706.NativeControls.test_coherent_appid_and_wrong_nonce_ack_reject) ... ok
+test_coherent_wrong_child_version_rejects (test_review_a706.NativeControls.test_coherent_wrong_child_version_rejects) ... ok
+test_consistent_filter_replacement_rejects (test_review_a706.NativeControls.test_consistent_filter_replacement_rejects) ... ok
+test_missing_or_moved_native_rows_reject (test_review_a706.NativeControls.test_missing_or_moved_native_rows_reject) ... ok
+test_raw_binary_and_archive_mutations_reject (test_review_a706.NativeControls.test_raw_binary_and_archive_mutations_reject) ... ok
+test_replay_does_not_use_runtime_process_or_network (test_review_a706.NativeControls.test_replay_does_not_use_runtime_process_or_network) ... ok
+test_source_and_pe_substitution_reject (test_review_a706.NativeControls.test_source_and_pe_substitution_reject) ... ok
+test_text_mutations_reject (test_review_a706.NativeControls.test_text_mutations_reject) ... ok
+test_fixed_matrix_has_actual_parent_and_child_outcomes (test_review_a706.PureControls.test_fixed_matrix_has_actual_parent_and_child_outcomes) ... ok
+test_malformed_or_duplicate_fields_reject (test_review_a706.PureControls.test_malformed_or_duplicate_fields_reject) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 2.202s
+
+OK

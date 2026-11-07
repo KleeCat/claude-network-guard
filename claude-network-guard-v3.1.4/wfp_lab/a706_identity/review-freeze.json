@@ -1,0 +1,47 @@
+{
+  "schema": "CNG_A706_INDEPENDENT_REVIEW_FREEZE_V1",
+  "frozen": true,
+  "native_nonce": "f075f8df6f9e46ce81a1aab8b088376c",
+  "native_behavior_verified": true,
+  "native_test_methods_passed": 11,
+  "native_test_methods_skipped": 0,
+  "deliberate_native_mutations_rejected": 46,
+  "reviewer_windows_vm_wfp_compiler_network_git_execution": false,
+  "external_vm_transport_cleanup_verification_required_separately": true,
+  "entire_a706_or_production_claimed": false,
+  "native_source_sha256": "FC806D86863B2C6C22CEA0CF96516C138A3153E587F0F346EDEB9D1C73C3329D",
+  "native_stdout_sha256": "31E993057672CA1AACD4215D89C2A58FF6593FB7A5B1C3CCF55433D608B79957",
+  "native_receipt_archive_sha256": "34DB263CA14ACE281427E6665791CBAE0BCBC0D9F2E2AE685C271E6F3DE0C949",
+  "files": [
+    {
+      "name": "review_a706.py",
+      "bytes": 29037,
+      "sha256": "DDB35D75E195C85F3EA843387CD317CC989292984783ACEB90D70696035F4D06"
+    },
+    {
+      "name": "test_review_a706.py",
+      "bytes": 11155,
+      "sha256": "66D8161B14AB8D77431EDC1421D312C82CC63A63572AEAE98B9A7AE49B3C5FF1"
+    },
+    {
+      "name": "README.md",
+      "bytes": 3220,
+      "sha256": "C124ED383BEF0170E93FFBA573023E6F493482CD6C96FAA754EF97A220957860"
+    },
+    {
+      "name": "INDEPENDENT-REVIEW-NOTES.md",
+      "bytes": 10435,
+      "sha256": "B00A41ADDC40824C58C0304578F7C2321304E65CB64238F33736D750063F0374"
+    },
+    {
+      "name": "native-review.json",
+      "bytes": 30396,
+      "sha256": "508DF2E4FE20DC4B18E0D265A5B20BCEE4162AD926CCD0397CF9C5B56F832E07"
+    },
+    {
+      "name": "native-tests.txt",
+      "bytes": 1452,
+      "sha256": "9851ED6AF7EA2645D8CB85370B966A17282E436E0F2E1E2F98F433037C35C6BF"
+    }
+  ]
+}

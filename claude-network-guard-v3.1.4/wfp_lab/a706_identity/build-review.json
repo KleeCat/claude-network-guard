@@ -1,0 +1,45 @@
+{
+  "schema": "CNG_A706_WFP_BUILD_V1",
+  "source_sha256": "FC806D86863B2C6C22CEA0CF96516C138A3153E587F0F346EDEB9D1C73C3329D",
+  "compiler_sha256": "43BEFE0A8B6F3B40F54B5FAC3717B4BF1CF56A2373B7B9BBBE21956211C16046",
+  "flags": [
+    "-std=c++17",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-D_WIN32_WINNT=0x0A00",
+    "-municode",
+    "-mwindows",
+    "-static",
+    "-static-libgcc",
+    "-static-libstdc++",
+    "-Wl,--no-insert-timestamp,--dynamicbase,--nxcompat"
+  ],
+  "libraries": [
+    "-lfwpuclnt",
+    "-lws2_32",
+    "-liphlpapi",
+    "-ladvapi32",
+    "-lrpcrt4"
+  ],
+  "windows_executed": false,
+  "outputs": [
+    {
+      "name": "CNG-A706-Writer.exe",
+      "version": 1,
+      "bytes": 2632689,
+      "sha256": "DF7B76DFD55D53598532ADC213D1762BC9CBE0184D118AA999B51E2A217F2DE6",
+      "deterministic_second_build": true,
+      "pe_subsystem": 2
+    },
+    {
+      "name": "CNG-A706-Upgrade.exe",
+      "version": 2,
+      "bytes": 2574399,
+      "sha256": "506859FC5A50CD7E00B76A0A2332B7AFB8C47159C2F92BA03C6E8DDE08F4E63B",
+      "deterministic_second_build": true,
+      "pe_subsystem": 2
+    }
+  ]
+}

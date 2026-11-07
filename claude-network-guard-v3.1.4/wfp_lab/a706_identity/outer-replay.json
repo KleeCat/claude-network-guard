@@ -1,0 +1,15 @@
+{
+  "collection_original": 1,
+  "collection_restore_and_independent_readback_verified": true,
+  "five_final_pe_transfers_verified": true,
+  "guest_and_vm_nics_zero_recorded": true,
+  "independent_absence_process_pid": 4928,
+  "memory_gate_verified": true,
+  "native_wfp_flow_replay_required_separately": true,
+  "nonce": "f075f8df6f9e46ce81a1aab8b088376c",
+  "old_vm_and_switch_records_equal": true,
+  "schema": "CNG_A706_OUTER_REPLAY_V1",
+  "source_of_historical_boundary": "recorded host and guest snapshots; not a live host query",
+  "verified": true,
+  "vm_id": "6ef19826-16bb-4bdd-81d6-12fc3ce69d93"
+}

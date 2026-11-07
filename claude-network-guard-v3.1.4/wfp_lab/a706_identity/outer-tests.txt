@@ -1,0 +1,8 @@
+test_mutations_reject_even_without_native_byte_changes (test_review_outer.OuterCaptureTests.test_mutations_reject_even_without_native_byte_changes) ... ok
+test_native_outer_capture (test_review_outer.OuterCaptureTests.test_native_outer_capture) ... ok
+test_raw_absence_rejects_despite_matching_transfer_metadata (test_review_outer.OuterCaptureTests.test_raw_absence_rejects_despite_matching_transfer_metadata) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 4.221s
+
+OK

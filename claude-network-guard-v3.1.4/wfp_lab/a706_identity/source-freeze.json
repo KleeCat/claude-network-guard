@@ -1,0 +1,39 @@
+{
+  "schema": "CNG_A706_WFP_SOURCE_FREEZE_V1",
+  "frozen": true,
+  "implementation_agent_windows_execution": false,
+  "native_execution_status": "NOT_RUN_BY_IMPLEMENTATION_AGENT",
+  "source_audit": "Independent reviewer found no execution blocker for exact fresh zero-NIC guest",
+  "files": [
+    {
+      "path": "harness/A706.cpp",
+      "bytes": 46221,
+      "sha256": "FC806D86863B2C6C22CEA0CF96516C138A3153E587F0F346EDEB9D1C73C3329D"
+    },
+    {
+      "path": "harness/CNG-A706-Writer.exe",
+      "bytes": 2632689,
+      "sha256": "DF7B76DFD55D53598532ADC213D1762BC9CBE0184D118AA999B51E2A217F2DE6"
+    },
+    {
+      "path": "harness/CNG-A706-Upgrade.exe",
+      "bytes": 2574399,
+      "sha256": "506859FC5A50CD7E00B76A0A2332B7AFB8C47159C2F92BA03C6E8DDE08F4E63B"
+    },
+    {
+      "path": "harness/NATIVE-SCOPE.md",
+      "bytes": 8597,
+      "sha256": "E03F3976A00068F24684C1F3230F7B708EB3AE76A3CC450DC157A122139FA710"
+    },
+    {
+      "path": "build_fixture.py",
+      "bytes": 2158,
+      "sha256": "96F8497634F6017ABCC0F2F89E89F9BDF639FF72E9E0D2FFE3BD7A109D9FB05C"
+    },
+    {
+      "path": "build-review.json",
+      "bytes": 1132,
+      "sha256": "86E802D6019376DDC27DF2AC969B1DCF309EFB2FA8F4D9B69373725296D5FC53"
+    }
+  ]
+}
