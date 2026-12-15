@@ -1,3 +1,6 @@
-
-claude-network-guard-v3.1.4/** text eol=lf
-.github/workflows/*.yml text eol=lf
+* text=auto
+*.ps1 text eol=crlf
+*.cs text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.txt text eol=lf

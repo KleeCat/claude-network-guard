@@ -1,0 +1,10 @@
+*.exe
+*.ico
+*.lnk
+*.tmp
+*.log
+*.local.json
+config/*.local.*
+build/
+dist/
+.env

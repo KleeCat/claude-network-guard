@@ -1,0 +1,49 @@
+{
+  "configuredAt": "YYYY-MM-DD",
+  "scope": "Claude Desktop only (Fort Firewall)",
+  "fortVersion": "3.21.8",
+  "fortInstallDir": "<FortInstallDir>",
+  "ruleName": "Claude Proxy Only",
+  "ruleFilters": [
+    "127.0.0.1",
+    "[::1]",
+    "192.168.0.0/16:dir(out)",
+    "<optional-ssh-host-ip>:tcp(22):dir(out)"
+  ],
+  "baseline": {
+    "filterMode": "ignore",
+    "block": "no",
+    "filterEnabled": 1,
+    "filterLocals": 1,
+    "filterLocalNet": 1,
+    "askToConnect": 0
+  },
+  "claudeVersion": "<ClaudeVersion>",
+  "machineProxyPolicy": "HKLM\\SOFTWARE\\Policies\\Claude\\egressProxyUrl = http://127.0.0.1:7897",
+  "boundTargets": [
+    {
+      "path": "C:\\Program Files\\WindowsApps\\Claude_*__pzs8sxrjxfjjc\\app\\**\\*.exe",
+      "action": "allow",
+      "applyChild": 0
+    },
+    {
+      "path": "C:\\Program Files\\WindowsApps\\Claude_<ClaudeVersion>_x64__pzs8sxrjxfjjc\\app\\claude.exe",
+      "action": "allow",
+      "applyChild": 1
+    },
+    {
+      "path": "C:\\Program Files\\WindowsApps\\Claude_<ClaudeVersion>_x64__pzs8sxrjxfjjc\\app\\resources\\cowork-svc.exe",
+      "action": "allow",
+      "applyChild": 0
+    },
+    {
+      "path": "%APPDATA%\\Claude\\claude-code\\**\\claude.exe",
+      "action": "allow",
+      "applyChild": 0
+    }
+  ],
+  "desktopShortcut": "%USERPROFILE%\\Desktop\\Claude (Proxy).lnk",
+  "launcherExe": "<FortInstallDir>\\ClaudeProxyLauncher.exe",
+  "launcherSource": "<FortInstallDir>\\ClaudeProxyLauncher.cs",
+  "launcherIcon": "<FortInstallDir>\\ClaudeApp.ico"
+}
